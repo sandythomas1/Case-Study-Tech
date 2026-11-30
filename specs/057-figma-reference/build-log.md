@@ -38,3 +38,5 @@
 
 ## Phase 6: Ship
 - Standing dev-PR rule applies: verification passes, review.md has no open blocking finding.
+- Demo published to pr-media ad1d996. Commit 3a50b89, pushed. PR #145 into dev:
+  https://github.com/sandythomas1/Case-Study-Tech/pull/145. Board: Agent Review; comment issuecomment-7288048284.
