@@ -1,0 +1,7 @@
+# Reviewed false positives only, one gitleaks fingerprint per line (docs/CI.md "Secret scan hardening").
+# Never add a real secret here: rotate it, then remove it from history.
+
+# SECRET_SENTINEL in the #31 session tests: base64 of the literal text "secret-sentinel-value",
+# a synthetic value the tests use to prove the signing key is never logged. Not a credential.
+9e9d7a59fabe2b499d536a8e79a3058ba237bafc:services/session/tests/test_session_main.py:generic-api-key:19
+services/session/tests/test_session_main.py:generic-api-key:19
