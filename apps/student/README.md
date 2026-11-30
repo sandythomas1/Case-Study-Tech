@@ -86,3 +86,11 @@ That produces a local test artifact using the template debug signing identity. I
 ## Extension boundary
 
 Keep reusable UI outside `src/app` (`src/components`, `src/auth`); every file inside `src/app` is a route or layout. There is no competing `App.tsx` entry.
+
+## Accessible components
+
+Screens build on the shared primitives in `src/components`: `Button` (also exported from `Page.tsx` as `ActionButton`), `TextField`, `Checkbox`, `Banner`, `Dialog` and `SessionTimer`. Use them rather than styling a `Pressable` or `Modal` yourself, so focus, names, states and announcements stay consistent. Every colour comes from `src/theme/palette.ts`; `Page.tsx` `colors` maps screen roles onto it, and `tests/palette.test.ts` fails on a raw hex colour anywhere else in `src`. When a component draws a new text or control colour pair, add it to `contrastPairs` so the contrast test covers it. `border` is decorative only; control edges use `inputBorder`.
+
+Every control shows the same focus ring (`focusStyles.ring` in `foundation.ts`): 3px of teal drawn 3px outside the control's own edge, so the page shows as a gap. The tab bar uses it through `TabButton`. A `Banner` needs a `title`: a bold lead phrase, written by the screen, that names the situation in the student's words ("You're offline."). It is the banner's text label, so there is no category word such as "Error". An optional sentence follows it. Warnings and errors use role `alert`; information and success use role `status`. `SessionTimer` shows "mm:ss remaining", is named "<n minutes> remaining" for screen readers, says "<n minutes> remaining." politely at each threshold (5 and 2 minutes by default, provisional until #32) and "Time is up. The session has ended." assertively at zero.
+
+`npm test` runs two Jest projects. `native` holds the route and component tests (React Native Testing Library). `web` runs `tests/web/**` under `jest-expo/web` in jsdom: it renders the primitives with `react-dom`, checks every state with axe-core (WCAG 2.2 A/AA plus best practice; colour contrast is left to the palette test), and drives Tab, Shift+Tab, Enter, Space and Escape through `tests/web/support/dom.ts`. To run one: `npx jest --selectProjects web`.

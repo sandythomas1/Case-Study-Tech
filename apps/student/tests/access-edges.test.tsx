@@ -2,6 +2,7 @@ import { render, screen as componentScreen } from '@testing-library/react-native
 import { act, fireEvent, renderRouter, screen, waitFor } from 'expo-router/testing-library';
 import { GoogleButton as WebGoogleButton } from '../src/auth/GoogleButton.web';
 import { ApiError } from '../src/auth/transport';
+import { palette } from '../src/theme/palette';
 import {
   copy,
   googleSignInMock,
@@ -162,7 +163,7 @@ describe('web Google button without a configured client', () => {
     await render(<WebGoogleButton disabled={false} onCredential={onCredential} onError={onError} />);
     const alert = componentScreen.getByRole('alert');
     expect(alert).toHaveTextContent("Google sign-in isn't available right now. Please try again later.");
-    expect(alert).toHaveStyle({ color: '#9b2626' });
+    expect(alert).toHaveStyle({ color: palette.red });
     expect(onError).not.toHaveBeenCalled();
     expect(onCredential).not.toHaveBeenCalled();
   });

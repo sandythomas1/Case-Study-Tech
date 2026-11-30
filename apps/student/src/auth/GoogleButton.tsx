@@ -2,7 +2,7 @@ import {
   GoogleSignin,
   isSuccessResponse,
 } from "@react-native-google-signin/google-signin";
-import { ActionButton } from "../components/Page";
+import { Button } from "../components/Button";
 type Props = {
   onCredential(credential: string): void;
   onError(): void;
@@ -27,7 +27,7 @@ export function GoogleButton({ onCredential, onError, disabled }: Props) {
     }
   }
   return (
-    <ActionButton
+    <Button
       label="Continue with Google"
       disabled={disabled}
       onPress={() => {
