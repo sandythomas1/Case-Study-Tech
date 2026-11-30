@@ -188,3 +188,20 @@ HUMAN ACTION REQUIRED for T7 (owner live run). No dispatches.
 - Final roster: domain-expert (design, review), implementer (batch 1, batch 2, fix rounds 1–2), qa-tester, policy-reviewer, security-reviewer. 9 dispatches in all. Skipped: architect, ux-language-advocate, product-owner, critic.
 - Routing note: the domain review in T7 (generic and echo words) earned its spawn. The live miss map, not a specialist, found both prompt defects.
 - Lessons appended: "A persona withdraw rule can suppress the cue the scenario requires"; "Generic and echo words make a keyword on-topic check meaningless"; "Bash heredocs on Windows Git Bash mangle escape sequences inside Python strings".
+
+## 16. Post-merge: Linux CI fix (2026-11-30)
+- Resume: `/build continue building this issue in milestone 2: #67`. PR #141 was merged into dev 2026-11-26 20:29Z (d654280) while CI was red, so the board still says Agent Review, which is correct.
+- dev CI (run 45891373429) has three failing jobs, and only one of them comes from #67:
+  - **Python (services/session), #67:** `test_on_windows_taskkill_runs_by_absolute_path_on_the_tree` and `test_on_windows_a_taskkill_failure_still_kills_the_process` raise `NotImplementedError: cannot instantiate 'WindowsPath'`.
+    - Root cause: Python 3.12 `Path()` picks WindowsPath or PosixPath from `os.name` on every call. The tests patch `os.name = "nt"`, and `kill_process_tree` called `Path(SYSTEMROOT)`. That works on Windows and crashes on Linux, which is why the local suite was green.
+  - **Secret scan, from #31 (red since 42eb644):** gitleaks `generic-api-key` matches the synthetic `SECRET_SENTINEL` in `services/session/tests/test_session_main.py`. The scan covers history, so the fix is an entry in `.github/.gitleaksignore`, which the owner reviews. Not #67.
+  - **Student app, upstream drift:** `npx expo install --check` now wants expo ~58.1.0, plus patch bumps to expo-dev-client, expo-router and jest-expo. Lint, typecheck and the 101 tests pass. Not #67.
+- Routing: no specialist. This is a one-file fix with a test (the default pattern). No policy or security reviewer either: the diff is dev-only harness tooling with no session data, contract, logging or access change. Lead self-review.
+- Fix on `feature/67-ci-linux-path` (from dev d654280):
+  - The new `windows_system_root()` returns a `PureWindowsPath` and falls back to `C:\Windows` when SYSTEMROOT is unset, empty or relative. A relative root would have let taskkill resolve against the working directory, against the "absolute path, never PATH" intent.
+  - Tests pin `D:\WinRoot` and parametrize 5 bad roots.
+- Evidence:
+  - Windows: 1477 passed; ruff, format and mypy clean.
+  - Linux (WSL Ubuntu, Python 3.12.15, via `linux-check.sh`): 1477 passed with the fix. The control on plain dev reproduces exactly the 2 CI failures.
+  - Demo: `demo-ci-linux.py` writes `demo/067-ci-linux-fix.gif`. The frames were checked.
+- Lesson candidate: monkeypatching `os.name` corrupts pathlib on 3.12.
