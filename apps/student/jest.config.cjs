@@ -17,6 +17,12 @@ module.exports = {
       preset: 'jest-expo/web',
       testMatch: ['**/tests/web/**/*.test.[jt]s?(x)'],
       testPathIgnorePatterns: ['/node_modules/'],
+      // react-native-svg's web build asks for an asset registry that React Native 0.88 no longer
+      // ships. Expo's Metro resolver sends it to react-native-web's registry (until SDK 59); this
+      // does the same for Jest. jest-expo's own mappings still apply.
+      moduleNameMapper: {
+        '^@react-native/assets-registry/registry(\\.js)?$': 'react-native-web/asset-registry',
+      },
     },
   ],
 };

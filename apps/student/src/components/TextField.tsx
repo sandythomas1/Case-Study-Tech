@@ -1,6 +1,9 @@
 import { useId, useState } from 'react';
 import { StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-native';
 import { palette } from '../theme/palette';
+import { radii } from '../theme/radii';
+import { spacing } from '../theme/spacing';
+import { typography } from '../theme/typography';
 import { focusStyles } from './foundation';
 import { AlertText } from './Page';
 
@@ -56,20 +59,20 @@ export function TextField({ label, hint, error, onFocus, onBlur, ...inputProps }
 }
 
 const styles = StyleSheet.create({
-  field: { gap: 8, alignSelf: 'stretch' },
-  label: { color: palette.ink, fontSize: 18, fontWeight: '600' },
-  hint: { color: palette.muted, fontSize: 16, lineHeight: 24 },
+  field: { gap: spacing[2], alignSelf: 'stretch' },
+  label: { ...typography.label, color: palette.ink },
+  hint: { ...typography.body, color: palette.muted },
   input: {
+    ...typography.body,
     minHeight: 48,
     borderWidth: 2,
     borderColor: palette.inputBorder,
-    borderRadius: 8,
+    borderRadius: radii.control,
     backgroundColor: palette.white,
     color: palette.ink,
-    fontSize: 18,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
+    paddingHorizontal: spacing[4],
+    paddingVertical: spacing[3],
   },
   inputError: { borderColor: palette.red },
-  error: { fontSize: 16, lineHeight: 24 },
+  error: { ...typography.body, fontWeight: '600' },
 });

@@ -1,7 +1,7 @@
 import { Tabs } from 'expo-router';
-import { Text } from 'react-native';
 import { colors } from '../../components/Page';
 import { TabButton } from '../../components/TabButton';
+import { TabBarLabel } from '../../components/presentation/Navigation';
 import { palette } from '../../theme/palette';
 
 export default function StudentLayout() {
@@ -15,9 +15,7 @@ export default function StudentLayout() {
       tabBarIconStyle: { display: 'none' },
       tabBarItemStyle: { minHeight: 56 },
       tabBarStyle: { height: 'auto', minHeight: 64 },
-      tabBarLabel: ({ children, focused, color }) => (
-        <Text style={{ color, fontSize: 14, padding: 8, textAlign: 'center', fontWeight: focused ? '700' : '400', textDecorationLine: focused ? 'underline' : 'none' }}>{children}</Text>
-      ),
+      tabBarLabel: ({ children, focused, color }) => <TabBarLabel focused={focused} color={color}>{children}</TabBarLabel>,
     }}>
       <Tabs.Screen name="library" options={{ title: 'Library', tabBarAccessibilityLabel: 'Library' }} />
       <Tabs.Screen name="history" options={{ title: 'Score history', tabBarAccessibilityLabel: 'Score history' }} />

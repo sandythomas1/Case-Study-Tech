@@ -1,6 +1,11 @@
 import { useCallback, useEffect, useRef, type ReactNode, type RefObject } from 'react';
 import { Modal, Platform, StyleSheet, Text, View } from 'react-native';
+import { elevation } from '../theme/elevation';
+import { layout, useLayoutMode } from '../theme/layout';
 import { palette, scrim } from '../theme/palette';
+import { radii } from '../theme/radii';
+import { spacing } from '../theme/spacing';
+import { typeFor } from '../theme/typography';
 import { Button, type ButtonTone } from './Button';
 import { moveFocus, type FocusTarget } from './foundation';
 import { styles as pageStyles } from './Page';
@@ -37,6 +42,7 @@ export function Dialog({
   returnFocusTo,
 }: DialogProps) {
   const cancelButton = useRef<FocusTarget>(null);
+  const mode = useLayoutMode();
   const wasVisible = useRef(false);
 
   useEffect(() => {
@@ -67,7 +73,7 @@ export function Dialog({
     >
       <View style={styles.backdrop}>
         <View {...dialogSemantics} style={styles.dialog}>
-          <Text accessibilityRole="header" style={styles.title}>{title}</Text>
+          <Text accessibilityRole="header" style={[typeFor('cardTitle', mode), styles.title]}>{title}</Text>
           {children}
           <View style={pageStyles.actions}>
             <Button label={confirmLabel} tone={confirmTone} busy={busy} announceLabel onPress={onConfirm} />
@@ -79,8 +85,18 @@ export function Dialog({
   );
 }
 
+// The reference backdrop is a tinted ink with a blur. The app keeps #24's plain translucent scrim,
+// which the palette test pins, so the screen behind stays visible on every platform.
 const styles = StyleSheet.create({
-  backdrop: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: scrim, padding: 24 },
-  dialog: { backgroundColor: palette.white, padding: 24, maxWidth: 520, width: '100%', gap: 16, borderRadius: 16 },
-  title: { color: palette.ink, fontSize: 28, fontWeight: '700' },
+  backdrop: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: scrim, padding: spacing[6] },
+  dialog: {
+    ...elevation.dialog,
+    backgroundColor: palette.white,
+    padding: layout.dialog.padding,
+    maxWidth: layout.dialog.maxWidth,
+    width: '100%',
+    gap: spacing[4],
+    borderRadius: radii.card,
+  },
+  title: { color: palette.ink },
 });

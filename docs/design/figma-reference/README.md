@@ -78,6 +78,7 @@ out, and names a route and an owner Issue for each one.
 | [captures/INDEX.md](captures/INDEX.md) | 90 reference images: 30 screens and states on web, iOS and Android |
 | [tokens-assets.md](tokens-assets.md) | Colors and contrast, type, spacing, focus, motion, components, icons, avatars, font licences and asset use. The primitives #24 owns. |
 | [discrepancies.md](discrepancies.md) | What is approved, what is a defect, what accessibility and native changes are needed, and which assessment words are still placeholders |
+| [components.md](components.md) | The theme modules and components #58 built from this handoff: reference captures, consuming Issue, props, native differences, asset provenance and the screen work still to do |
 
 ## How to use the handoff
 

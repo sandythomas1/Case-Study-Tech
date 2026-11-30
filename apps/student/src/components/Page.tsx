@@ -1,6 +1,9 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import { AccessibilityInfo, ScrollView, StyleSheet, Text, View, type StyleProp, type TextStyle } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { radii } from '../theme/radii';
+import { spacing } from '../theme/spacing';
+import { typography } from '../theme/typography';
 import { colors, focusStyles } from './foundation';
 
 // Page.tsx is the entry point for screens. The shared pieces and the button live in their own
@@ -72,15 +75,22 @@ export function NoticeText({ children }: { children: string }) {
 
 export const styles = StyleSheet.create({
   safeArea: { flex: 1, backgroundColor: colors.background },
-  scroll: { flexGrow: 1, padding: 24 },
-  content: { width: '100%', maxWidth: 680, alignSelf: 'center', gap: 24, paddingVertical: 16 },
-  brand: { color: colors.body, fontSize: 16, fontWeight: '600' },
-  title: { color: colors.heading, fontSize: 32, fontWeight: '700' },
-  body: { color: colors.body, fontSize: 18, lineHeight: 28 },
-  alert: { color: colors.danger, fontSize: 18, lineHeight: 28, fontWeight: '600' },
-  notice: { backgroundColor: colors.noticeBackground, borderLeftWidth: 4, borderLeftColor: colors.noticeBorder, padding: 20, gap: 10 },
-  noticeTitle: { color: colors.heading, fontSize: 18, fontWeight: '700' },
-  noticeText: { color: colors.heading, fontSize: 18, lineHeight: 28 },
-  actions: { gap: 16, alignItems: 'flex-start' },
+  scroll: { flexGrow: 1, padding: spacing[6] },
+  content: { width: '100%', maxWidth: 680, alignSelf: 'center', gap: spacing[6], paddingVertical: spacing[4] },
+  brand: { ...typography.brand, color: colors.body },
+  title: { ...typography.h1, color: colors.heading },
+  body: { ...typography.lead, color: colors.body },
+  alert: { ...typography.lead, color: colors.danger, fontWeight: '600' },
+  notice: {
+    backgroundColor: colors.noticeBackground,
+    borderLeftWidth: 4,
+    borderLeftColor: colors.noticeBorder,
+    borderRadius: radii.notice,
+    padding: spacing[5],
+    gap: spacing[3],
+  },
+  noticeTitle: { ...typography.lead, color: colors.heading, fontWeight: '700' },
+  noticeText: { ...typography.lead, color: colors.heading },
+  actions: { gap: spacing[4], alignItems: 'flex-start' },
   focused: focusStyles.ring,
 });
