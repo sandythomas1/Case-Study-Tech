@@ -1,16 +1,9 @@
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { Modal, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { signOutGoogle } from '../../auth/GoogleButton';
 import { session } from '../../auth/runtime';
-import {
-  ActionButton,
-  AlertText,
-  BodyText,
-  colors,
-  moveFocus,
-  styles as pageStyles,
-  type FocusTarget,
-} from '../../components/Page';
+import { Button } from '../../components/Button';
+import { Dialog } from '../../components/Dialog';
+import { AlertText, BodyText, type FocusTarget } from '../../components/Page';
 import { PreviewScreen } from '../../components/PreviewScreen';
 
 const dialogTitle = 'Delete your account?';
@@ -30,22 +23,11 @@ export default function Account() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const signedIn = state.status === 'authenticated';
-  const cancelButton = useRef<FocusTarget>(null);
   const deleteButton = useRef<FocusTarget>(null);
-  const wasConfirming = useRef(false);
 
   useEffect(() => {
     if (!signedIn) setConfirming(false);
   }, [signedIn]);
-
-  // Returns focus to the control that opened the dialog, unless the session ended.
-  useEffect(() => {
-    if (wasConfirming.current && !confirming && signedIn) moveFocus(deleteButton.current);
-    wasConfirming.current = confirming;
-  }, [confirming, signedIn]);
-
-  // Stable, because the web Modal re-runs onShow whenever the callback changes.
-  const focusCancel = useCallback(() => moveFocus(cancelButton.current), []);
 
   async function signOut() {
     setError('');
@@ -69,52 +51,33 @@ export default function Account() {
   }
 
   const confirmation = (
-    <Modal
+    <Dialog
       visible={confirming && signedIn}
-      transparent
-      animationType="fade"
-      onShow={focusCancel}
-      onRequestClose={() => {
-        if (!busy) setConfirming(false);
-      }}
+      title={dialogTitle}
+      confirmLabel={busy ? 'Requesting deletion…' : 'Delete my account'}
+      confirmTone="danger"
+      onConfirm={() => void requestDeletion()}
+      onCancel={() => setConfirming(false)}
+      busy={busy}
+      // Focus returns to Delete account, unless the session ended and this screen is going away.
+      returnFocusTo={signedIn ? deleteButton : undefined}
     >
-      <View style={styles.backdrop}>
-        <View role="dialog" aria-modal aria-label={dialogTitle} accessibilityViewIsModal style={styles.dialog}>
-          <Text accessibilityRole="header" style={styles.dialogTitle}>{dialogTitle}</Text>
-          <BodyText>
-            Your account and saved scores will be permanently deleted within 30 days. This can&apos;t be undone.
-            You&apos;ll be signed out right away.
-          </BodyText>
-          {error ? <AlertText>{error}</AlertText> : null}
-          <View style={pageStyles.actions}>
-            <ActionButton
-              label={busy ? 'Requesting deletion…' : 'Delete my account'}
-              tone="danger"
-              disabled={busy}
-              announceLabel
-              onPress={() => void requestDeletion()}
-            />
-            <ActionButton ref={cancelButton} label="Cancel" tone="quiet" disabled={busy} onPress={() => setConfirming(false)} />
-          </View>
-        </View>
-      </View>
-    </Modal>
+      <BodyText>
+        Your account and saved scores will be permanently deleted within 30 days. This can&apos;t be undone.
+        You&apos;ll be signed out right away.
+      </BodyText>
+      {error ? <AlertText>{error}</AlertText> : null}
+    </Dialog>
   );
 
   return (
     <PreviewScreen title="Account" actions={<>
       {error && !confirming ? <AlertText>{error}</AlertText> : null}
-      <ActionButton label="Sign out" tone="quiet" onPress={() => void signOut()} />
-      <ActionButton ref={deleteButton} label="Delete account" tone="danger" onPress={() => setConfirming(true)} />
+      <Button label="Sign out" tone="quiet" onPress={() => void signOut()} />
+      <Button ref={deleteButton} label="Delete account" tone="danger" onPress={() => setConfirming(true)} />
       {confirmation}
     </>}>
       You are signed in with your Google account. You can sign out on this device or ask to delete your account and saved scores.
     </PreviewScreen>
   );
 }
-
-const styles = StyleSheet.create({
-  backdrop: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: '#00000077', padding: 24 },
-  dialog: { backgroundColor: colors.surface, padding: 24, maxWidth: 520, width: '100%', gap: 16, borderRadius: 16 },
-  dialogTitle: { color: colors.heading, fontSize: 28, fontWeight: '700' },
-});
