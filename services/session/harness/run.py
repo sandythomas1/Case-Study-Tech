@@ -35,7 +35,7 @@ import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from typing import Final, TextIO
 
 import httpx
@@ -61,6 +61,7 @@ OWNER_UID: Final = "synthHarness01"
 GCLOUD_NAMES: Final = ("gcloud.cmd", "gcloud")
 GCLOUD_TIMEOUT_S: Final = 15.0
 KILL_TIMEOUT_S: Final = 5.0
+DEFAULT_SYSTEM_ROOT: Final = PureWindowsPath(r"C:\Windows")
 TOKEN_TTL_S: Final = 600.0
 DEVELOPMENT_ENV: Final = Path("infra/environments/development.json")
 PINS_FILE: Final = Path("infra/session-grading/main.tf")
@@ -161,6 +162,17 @@ def find_on_path(names: Sequence[str], path: str) -> str | None:
     return None
 
 
+def windows_system_root() -> PureWindowsPath:
+    """Return ``%SystemRoot%`` when it is an absolute path, else ``C:\\Windows``.
+
+    A ``PureWindowsPath``, so the path follows Windows rules on any host. A
+    relative or empty value would make ``taskkill`` resolve against the working
+    directory, so it is ignored.
+    """
+    root = PureWindowsPath(os.environ.get("SYSTEMROOT", ""))
+    return root if root.is_absolute() else DEFAULT_SYSTEM_ROOT
+
+
 def kill_process_tree(proc: "subprocess.Popen[str]") -> None:
     """Kill ``proc`` and its children, then reap it. Every failure is dropped.
 
@@ -169,8 +181,7 @@ def kill_process_tree(proc: "subprocess.Popen[str]") -> None:
     ``%SystemRoot%\\System32`` by absolute path, never from PATH.
     """
     if os.name == "nt":
-        root = Path(os.environ.get("SYSTEMROOT", r"C:\Windows"))
-        taskkill = root / "System32" / "taskkill.exe"
+        taskkill = windows_system_root() / "System32" / "taskkill.exe"
         with contextlib.suppress(subprocess.SubprocessError, OSError, ValueError):
             subprocess.run(
                 [str(taskkill), "/T", "/F", "/PID", str(proc.pid)],
