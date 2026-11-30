@@ -1,6 +1,8 @@
 import { Link, type Href } from 'expo-router';
 import { useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { palette } from '../theme/palette';
+import { focusStyles } from './foundation';
 import { BodyText, PageFrame, styles as pageStyles } from './Page';
 
 export function PreviewLink({ href, children, replace = false }: { href: Href; children: string; replace?: boolean }) {
@@ -15,7 +17,7 @@ export function PreviewLink({ href, children, replace = false }: { href: Href; c
         onPressIn={() => setPressed(true)}
         onPressOut={() => setPressed(false)}
         // Router's asChild slot needs a flattened object rather than a style callback.
-        style={StyleSheet.flatten([styles.link, focused && styles.focused, pressed && styles.pressed])}
+        style={StyleSheet.flatten([styles.link, focused && focusStyles.ring, pressed && styles.pressed])}
       >
         <Text style={styles.linkText}>{children}</Text>
       </Pressable>
@@ -43,8 +45,7 @@ export function PreviewScreen({ title, children, actions }: { title: string; chi
 }
 
 const styles = StyleSheet.create({
-  link: { minHeight: 48, maxWidth: '100%', justifyContent: 'center', borderWidth: 3, borderColor: 'transparent', borderRadius: 8, paddingHorizontal: 16, paddingVertical: 12, backgroundColor: '#214f88' },
-  focused: { borderColor: '#ffffff', outlineColor: '#17263c', outlineWidth: 3, outlineStyle: 'solid' },
-  pressed: { backgroundColor: '#17375e' },
-  linkText: { color: '#ffffff', fontSize: 17, fontWeight: '600', textDecorationLine: 'underline' },
+  link: { minHeight: 48, maxWidth: '100%', justifyContent: 'center', borderWidth: 3, borderColor: 'transparent', borderRadius: 8, paddingHorizontal: 16, paddingVertical: 12, backgroundColor: palette.teal },
+  pressed: { backgroundColor: palette.tealDark },
+  linkText: { color: palette.white, fontSize: 17, fontWeight: '600', textDecorationLine: 'underline' },
 });

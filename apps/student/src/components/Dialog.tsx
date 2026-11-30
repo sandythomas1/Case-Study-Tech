@@ -1,0 +1,86 @@
+import { useCallback, useEffect, useRef, type ReactNode, type RefObject } from 'react';
+import { Modal, Platform, StyleSheet, Text, View } from 'react-native';
+import { palette, scrim } from '../theme/palette';
+import { Button, type ButtonTone } from './Button';
+import { moveFocus, type FocusTarget } from './foundation';
+import { styles as pageStyles } from './Page';
+
+type DialogProps = {
+  visible: boolean;
+  // Shown as the heading and used as the dialog's accessible name.
+  title: string;
+  children: ReactNode;
+  confirmLabel: string;
+  onConfirm(): void;
+  confirmTone?: ButtonTone;
+  cancelLabel?: string;
+  // Cancel, Escape on web and the Android back button all call this.
+  onCancel(): void;
+  // The confirmed action is running: the confirm button reports busy and nothing can close the dialog.
+  busy?: boolean;
+  // Where focus goes when the dialog closes, usually the control that opened it.
+  returnFocusTo?: RefObject<FocusTarget | null>;
+};
+
+// A modal confirmation. On open, focus moves to Cancel, the safe choice. On web, React Native Web's
+// Modal traps Tab inside the dialog and closes it on Escape.
+export function Dialog({
+  visible,
+  title,
+  children,
+  confirmLabel,
+  onConfirm,
+  confirmTone = 'primary',
+  cancelLabel = 'Cancel',
+  onCancel,
+  busy = false,
+  returnFocusTo,
+}: DialogProps) {
+  const cancelButton = useRef<FocusTarget>(null);
+  const wasVisible = useRef(false);
+
+  useEffect(() => {
+    if (wasVisible.current && !visible && returnFocusTo) moveFocus(returnFocusTo.current);
+    wasVisible.current = visible;
+  }, [visible, returnFocusTo]);
+
+  // Stable, because the web Modal re-runs onShow whenever the callback changes.
+  const focusCancel = useCallback(() => moveFocus(cancelButton.current), []);
+
+  // React Native Web makes the Modal's own element the dialog, so name that one on web.
+  // iOS and Android need the role and modal flag on the view inside the Modal.
+  const webDialog = Platform.OS === 'web';
+  const dialogSemantics = webDialog
+    ? {}
+    : ({ role: 'dialog', 'aria-modal': true, 'aria-label': title, accessibilityViewIsModal: true } as const);
+
+  return (
+    <Modal
+      visible={visible}
+      transparent
+      animationType="fade"
+      aria-label={webDialog ? title : undefined}
+      onShow={focusCancel}
+      onRequestClose={() => {
+        if (!busy) onCancel();
+      }}
+    >
+      <View style={styles.backdrop}>
+        <View {...dialogSemantics} style={styles.dialog}>
+          <Text accessibilityRole="header" style={styles.title}>{title}</Text>
+          {children}
+          <View style={pageStyles.actions}>
+            <Button label={confirmLabel} tone={confirmTone} busy={busy} announceLabel onPress={onConfirm} />
+            <Button ref={cancelButton} label={cancelLabel} tone="quiet" disabled={busy} onPress={onCancel} />
+          </View>
+        </View>
+      </View>
+    </Modal>
+  );
+}
+
+const styles = StyleSheet.create({
+  backdrop: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: scrim, padding: 24 },
+  dialog: { backgroundColor: palette.white, padding: 24, maxWidth: 520, width: '100%', gap: 16, borderRadius: 16 },
+  title: { color: palette.ink, fontSize: 28, fontWeight: '700' },
+});

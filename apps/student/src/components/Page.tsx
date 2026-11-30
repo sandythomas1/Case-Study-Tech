@@ -1,19 +1,12 @@
-import { useEffect, useRef, useState, type ComponentRef, type ReactNode, type Ref } from 'react';
-import { AccessibilityInfo, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useRef, type ReactNode } from 'react';
+import { AccessibilityInfo, ScrollView, StyleSheet, Text, View, type StyleProp, type TextStyle } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { colors, focusStyles } from './foundation';
 
-export const colors = {
-  background: '#f7f9fc',
-  heading: '#17263c',
-  body: '#34445b',
-  accent: '#214f88',
-  accentPressed: '#17375e',
-  noticeBackground: '#e7effa',
-  noticeBorder: '#245691',
-  danger: '#9b2626',
-  dangerPressed: '#741c1c',
-  surface: '#ffffff',
-};
+// Page.tsx is the entry point for screens. The shared pieces and the button live in their own
+// modules so the primitives can use them; these re-exports keep one implementation of each.
+export { colors, moveFocus, type FocusTarget } from './foundation';
+export { Button as ActionButton } from './Button';
 
 export function PageFrame({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -33,72 +26,47 @@ export function BodyText({ children }: { children: ReactNode }) {
   return <Text style={styles.body}>{children}</Text>;
 }
 
-export function AlertText({ children }: { children: ReactNode }) {
-  return <Text accessibilityRole="alert" accessibilityLiveRegion="assertive" style={styles.alert}>{children}</Text>;
+type AlertTextProps = {
+  children: ReactNode;
+  // Lets a field point at the message (aria-describedby on web).
+  nativeID?: string;
+  style?: StyleProp<TextStyle>;
+};
+
+// Errors and warnings: read out at once, interrupting other speech.
+export function AlertText({ children, nativeID, style }: AlertTextProps) {
+  return (
+    <Text nativeID={nativeID} accessibilityRole="alert" accessibilityLiveRegion="assertive" style={[styles.alert, style]}>
+      {children}
+    </Text>
+  );
 }
 
-// Neutral information, such as why the student was signed out. Errors use AlertText.
-export function NoticeText({ children }: { children: string }) {
-  const message = useRef(children);
+type StatusTextProps = {
+  children: ReactNode;
+  // What a screen reader says when the message first appears.
+  announcement: string;
+  style?: StyleProp<TextStyle>;
+};
+
+// Polite status messages. NoticeText and the information and success banners use this.
+export function StatusText({ children, announcement, style }: StatusTextProps) {
+  const message = useRef(announcement);
   useEffect(() => {
     // A live region present at mount is not read out, so announce the first message once.
     AccessibilityInfo.announceForAccessibility(message.current);
   }, []);
   return (
-    <View style={styles.notice}>
-      <Text role="status" accessibilityLiveRegion="polite" style={styles.noticeText}>{children}</Text>
-    </View>
+    <Text role="status" accessibilityLiveRegion="polite" style={[styles.noticeText, style]}>{children}</Text>
   );
 }
 
-export type FocusTarget = ComponentRef<typeof View>;
-
-// Moves keyboard focus on web and screen-reader focus on iOS and Android.
-export function moveFocus(target: FocusTarget | null) {
-  if (!target) return;
-  if (Platform.OS === 'web') target.focus();
-  else AccessibilityInfo.sendAccessibilityEvent(target, 'focus');
-}
-
-type ActionButtonProps = {
-  label: string;
-  onPress(): void;
-  disabled?: boolean;
-  tone?: 'primary' | 'danger' | 'quiet';
-  // Reads label changes aloud, for buttons whose label shows progress.
-  announceLabel?: boolean;
-  ref?: Ref<FocusTarget>;
-};
-
-export function ActionButton({ label, onPress, disabled = false, tone = 'primary', announceLabel = false, ref }: ActionButtonProps) {
-  const [focused, setFocused] = useState(false);
-  const [pressed, setPressed] = useState(false);
+// Neutral information, such as why the student was signed out. Errors use AlertText.
+export function NoticeText({ children }: { children: string }) {
   return (
-    <Pressable
-      ref={ref}
-      accessibilityRole="button"
-      accessibilityState={{ disabled }}
-      disabled={disabled}
-      onPress={onPress}
-      onFocus={() => setFocused(true)}
-      onBlur={() => setFocused(false)}
-      onPressIn={() => setPressed(true)}
-      onPressOut={() => setPressed(false)}
-      style={[
-        styles.button,
-        styles[tone],
-        pressed && pressedStyles[tone],
-        focused && styles.focused,
-        disabled && styles.disabled,
-      ]}
-    >
-      <Text
-        accessibilityLiveRegion={announceLabel ? 'polite' : undefined}
-        style={[styles.buttonText, tone === 'quiet' && styles.quietText]}
-      >
-        {label}
-      </Text>
-    </Pressable>
+    <View style={styles.notice}>
+      <StatusText announcement={children}>{children}</StatusText>
+    </View>
   );
 }
 
@@ -114,18 +82,5 @@ export const styles = StyleSheet.create({
   noticeTitle: { color: colors.heading, fontSize: 18, fontWeight: '700' },
   noticeText: { color: colors.heading, fontSize: 18, lineHeight: 28 },
   actions: { gap: 16, alignItems: 'flex-start' },
-  button: { minHeight: 48, maxWidth: '100%', justifyContent: 'center', borderWidth: 3, borderColor: 'transparent', borderRadius: 8, paddingHorizontal: 16, paddingVertical: 12 },
-  primary: { backgroundColor: colors.accent },
-  danger: { backgroundColor: colors.danger },
-  quiet: { backgroundColor: colors.surface, borderColor: colors.accent },
-  focused: { borderColor: colors.surface, outlineColor: colors.heading, outlineWidth: 3, outlineStyle: 'solid' },
-  disabled: { opacity: 0.6 },
-  buttonText: { color: colors.surface, fontSize: 17, fontWeight: '600' },
-  quietText: { color: colors.accent },
-});
-
-const pressedStyles = StyleSheet.create({
-  primary: { backgroundColor: colors.accentPressed },
-  danger: { backgroundColor: colors.dangerPressed },
-  quiet: { backgroundColor: colors.noticeBackground },
+  focused: focusStyles.ring,
 });

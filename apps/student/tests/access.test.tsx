@@ -2,6 +2,7 @@ import { router } from 'expo-router';
 import { act, fireEvent, renderRouter, screen, waitFor, within } from 'expo-router/testing-library';
 import { EDUCATIONAL_BOUNDARY } from '../src/auth/SignInPanel';
 import { ApiError } from '../src/auth/transport';
+import { palette } from '../src/theme/palette';
 import {
   copy,
   focusedLabels,
@@ -239,8 +240,8 @@ describe('Account', () => {
     const notice = screen.getByRole('status');
     expect(notice).toHaveTextContent(copy.deletionReceived);
     expect(notice).toHaveProp('accessibilityLiveRegion', 'polite');
-    expect(notice).toHaveStyle({ color: '#17263c', fontSize: 18, lineHeight: 28 });
-    expect(notice.parent).toHaveStyle({ backgroundColor: '#e7effa', borderLeftWidth: 4, borderLeftColor: '#245691' });
+    expect(notice).toHaveStyle({ color: palette.ink, fontSize: 18, lineHeight: 28 });
+    expect(notice.parent).toHaveStyle({ backgroundColor: palette.sage, borderLeftWidth: 4, borderLeftColor: palette.teal });
     expect(screen.queryByRole('alert')).toBeNull();
     expect(announce.mock.calls).toEqual([[copy.deletionReceived]]);
     expect(savedRefreshToken()).toBeNull();

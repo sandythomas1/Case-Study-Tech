@@ -1,13 +1,17 @@
 import { Tabs } from 'expo-router';
 import { Text } from 'react-native';
+import { colors } from '../../components/Page';
+import { TabButton } from '../../components/TabButton';
+import { palette } from '../../theme/palette';
 
 export default function StudentLayout() {
   return (
     <Tabs screenOptions={{
       headerShown: false,
-      tabBarActiveTintColor: '#173e70',
-      tabBarInactiveTintColor: '#34445b',
-      tabBarActiveBackgroundColor: '#e7effa',
+      tabBarActiveTintColor: palette.tealDark,
+      tabBarInactiveTintColor: colors.body,
+      tabBarActiveBackgroundColor: colors.noticeBackground,
+      tabBarButton: (props) => <TabButton {...props} />,
       tabBarIconStyle: { display: 'none' },
       tabBarItemStyle: { minHeight: 56 },
       tabBarStyle: { height: 'auto', minHeight: 64 },
