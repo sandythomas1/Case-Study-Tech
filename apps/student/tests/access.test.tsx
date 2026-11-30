@@ -217,6 +217,8 @@ describe('Account', () => {
   it('names the dialog, focuses Cancel when it opens, and returns focus to Delete account when it closes', async () => {
     const { focus } = spyOnAccessibility();
     await renderRouter('./src/app', { initialUrl: '/account' });
+    // Opening the app passes through the access check, which focuses its own heading first.
+    focus.mockClear();
     await fireEvent.press(screen.getByRole('button', { name: 'Delete account' }));
     const dialog = screen.getByLabelText('Delete your account?');
     expect(dialog).toHaveProp('role', 'dialog');

@@ -30,8 +30,8 @@ is in `apps/student/src`.
 | `icons/Icon` | All | All | `name` (14 icons), `color`, `size`, `label`. Hidden from assistive technology unless `label` is given |
 | `icons/ClientAvatar` | `*-03`, `*-04`, `*-10` | #28, #29, #43 | `tone` (`sage`, `lavender`, `amber`), `size`, `badge`, `label`. Decorative by default (D-19) |
 | `presentation/Brand` | `*-01`, `*-03` | #17 | `name` |
-| `presentation/PageHeader` | `*-03`, `*-25`, `*-27` | #28, #41, #25 | `eyebrow`, `title`, `intro`, `size` (`page` or `feature`). The title is the screen's level-1 heading |
-| `presentation/Notice` | `*-05`, `*-06`, `*-14` | #29, #44 | `kind` (`standard` sage, `content` amber), `title`, `children`. Always polite |
+| `presentation/PageHeader` | `*-03`, `*-25`, `*-27` | #28, #41, #25 | `eyebrow`, `title`, `intro`, `size` (`page` or `feature`), `headingRef` (lets a screen move focus to the heading). The title is the screen's level-1 heading |
+| `presentation/Notice` | `*-05`, `*-06`, `*-14` | #29, #44, #75 | `kind` (`standard` sage with the success tick, `neutral` sage with the information mark and no tick, `content` amber), `title`, `children`. Always polite. Use `neutral` for news that isn't a success, such as "Still waiting for approval." It reuses the Banner's `appearance` and `icon` props, with no new colours or glyph |
 | `presentation/SessionHeader` | `*-10`, `*-12`, `*-13`, `*-16`, `*-17` | #32, #43, #44, #33 | `title`, `subtitle`, `avatarTone`, `timer`, `endAction`. Leave `endAction` out, or pass it disabled, once the attempt has ended or lost content (D-5) |
 | `presentation/ScenarioCard` | `*-03` | #28 | `tone`, `eyebrow`, `clientName`, `objective`, `badge`, `actionLabel`, `onAction`. The client name is a level-2 heading. The action is a full-width quiet `Button` with the chevron at its end |
 | `presentation/HeaderTabs` | Web `*-03`, `*-25`, `*-27` | #17 | `label` (landmark name), `items` (`key`, `label`, `current`, `onPress`). The current page is exposed (D-23) |

@@ -29,6 +29,15 @@ describe('axe finds no WCAG 2.2 AA problems in the presentation components on th
     await expectNoAxeViolations();
   });
 
+  it('in a neutral Notice: polite, with no success tick', async () => {
+    await renderWeb(<Notice kind="neutral" title="Supplied title.">Supplied sentence.</Notice>);
+    expect(document.querySelector('[role="status"]')?.textContent).toBe('Supplied title. Supplied sentence.');
+    expect(document.querySelector('[role="alert"]')).toBeNull();
+    const marks = Array.from(document.querySelectorAll('path')).map((path) => path.getAttribute('d'));
+    expect(marks).not.toContain('m5 12.5 4.2 4.2L19 7');
+    await expectNoAxeViolations();
+  });
+
   it.each(['standard', 'content'] as const)('in a %s Notice', async (kind) => {
     await renderWeb(<Notice kind={kind} title="Supplied title.">Supplied sentence.</Notice>);
     expect(document.querySelector('[role="status"]')).not.toBeNull();

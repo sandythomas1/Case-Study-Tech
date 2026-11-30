@@ -1,4 +1,6 @@
+import type { Ref } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
+import { focusableFromCode, type FocusTarget } from '../foundation';
 import { useLayoutMode } from '../../theme/layout';
 import { palette } from '../../theme/palette';
 import { spacing } from '../../theme/spacing';
@@ -12,15 +14,17 @@ type PageHeaderProps = {
   intro?: string;
   // page: the usual screen title. feature: the larger title on a screen built around one thing.
   size?: 'page' | 'feature';
+  // Lets the screen move focus to the heading when it opens or its content changes.
+  headingRef?: Ref<FocusTarget>;
 };
 
 // The top of a screen: the screen's one level-1 heading, with an optional eyebrow and introduction.
-export function PageHeader({ eyebrow, title, intro, size = 'page' }: PageHeaderProps) {
+export function PageHeader({ eyebrow, title, intro, size = 'page', headingRef }: PageHeaderProps) {
   const mode = useLayoutMode();
   return (
     <View style={styles.header}>
       {eyebrow ? <Text style={styles.eyebrow}>{eyebrow}</Text> : null}
-      <Text role="heading" aria-level={1} style={[typeFor(size === 'feature' ? 'featureTitle' : 'pageTitle', mode), styles.title]}>
+      <Text ref={headingRef} role="heading" aria-level={1} {...focusableFromCode} style={[typeFor(size === 'feature' ? 'featureTitle' : 'pageTitle', mode), styles.title]}>
         {title}
       </Text>
       {intro ? <Text style={[typeFor('intro', mode), styles.intro]}>{intro}</Text> : null}

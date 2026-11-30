@@ -117,7 +117,7 @@ The prototype's `FlowTarget` names are the nodes on the flow page (Fig. 2). Each
 
 | US | Pass needs | Rows | Figures | Routes | Owners | Not shown in the prototype |
 |---|---|---|---|---|---|---|
-| US-01 Sign in with Google | Google is the only sign-in. Protected screens need it. Sign-out works | 01, 02, 27 | 3 | `/`, `/sign-in`, `/account` | #25 (closed), #30 | The separate Sign in screen, and the access states (#75) |
+| US-01 Sign in with Google | Google is the only sign-in. Protected screens need it. Sign-out works | 01, 02, 27 | 3 | `/`, `/sign-in`, `/account` | #25 (closed), #30 | The separate Sign in screen, and the access states (`/access`, #75) |
 | US-02 Select and review a scenario | Three scenarios. Preparation shows the objective, format, time limit and notice. Crisis needs an explicit opt-in | 03, 04, 05, 06 | 3, 4 | `/library`, `/library/preparation` | #28, #29 | None |
 | US-03 Choose voice or text | Either mode starts online. Text needs no microphone. No start after a denial or while offline | 04, 07, 08, 09, 10, 17 | 4, 5 | `/library/preparation`, `/library/session` | #29, #43, #32 | A working format choice (D-8) |
 | US-04 Complete or end a session | The student can end it. It ends at the time limit | 10, 11, 17, 18 | 5 | `/library/session` | #32, #43 | The time-limit end and timer warnings |
@@ -127,6 +127,38 @@ The prototype's `FlowTarget` names are the nodes on the flow page (Fig. 2). Each
 | US-08 Export a feedback report | Local export that matches the displayed report. Leave asks first | 20, 23, 24 | 6, 8 | `/library/report` | #42 | A real PDF and the system share sheet |
 | US-09 View score history | Own overall and category scores only. Empty state | 25, 26 | 8 | `/history` | #41, #40 | The crisis safety result shown before the numbers (REP-4, D-4) |
 
+## Access states
+
+A signed-in student sees `/access` until the service says their access is approved (#75). Only
+approved opens Library and the other student screens. Any other state, or a deep link to a student
+screen, shows `/access` and calls nothing protected. Every state has the "Your account" section with
+Sign out and Delete account (the same confirmation as Account). The layout is `Brand` plus `PageHeader`,
+nearest to rows 01 and 02. Copy and focus rules are in `specs/075-access-state-screens/ui.md`.
+
+| State | Heading (h1) | When | Action | Announced as |
+|---|---|---|---|---|
+| Checking | Checking your access | After sign-in or launch, until the service answers | None | Polite status "Checking your access…" |
+| Request access | Request access | The account has never asked | Request access, which sends one request per press | Heading |
+| Waiting | Waiting for approval | The request is waiting for the admin | Check again, which only reads access | Heading |
+| Access not granted | Access not granted | The admin denied or revoked access | None. The intro says to ask their instructor (owner decision 2026-11-30) | Heading |
+| Couldn't check | We couldn't check your access | The check failed or the answer couldn't be read. Never treated as approved | Try again, which only reads access | Heading, then an alert. A failed Try again reads the alert again and keeps focus on the button |
+
+Notices on `/access`. They appear on Request access, Waiting and Access not granted, never on
+Checking or Couldn't check.
+
+| Notice | When | Tone |
+|---|---|---|
+| Your request is saved. | Request access succeeded | Polite, with the success tick |
+| Still waiting for approval. | Check again found no change | Polite, neutral (no tick) |
+| Your access has changed. | Access was taken away from an approved student: a student screen was refused (one re-check runs, however many were refused), or a re-check on returning to the app found it | Polite, neutral (no tick) |
+| We couldn't send your request. | The request failed and access did not change. Focus stays on Request access | Alert |
+| We couldn't send your request. This account can't be used to request access. Sign out and try a different Google account, or ask your instructor. | This account can't be used to ask. Request access is hidden for this sign-in and focus moves to the heading | Alert |
+| We couldn't check right now. | Check again failed while waiting | Alert |
+
+When Waiting turns into approved (Check again, coming back to the app, or the timed re-check), the app
+says "Your access is approved." and opens Library with focus on its heading. If the delete confirmation
+is open at that moment, Library opens after it closes.
+
 ## States the prototype does not show
 
 These states are required by policy or the report contract, but the pinned prototype has no screen
@@ -134,7 +166,7 @@ for them. Build them from the policy and the Issue, using the nearest row's layo
 
 | State | Required by | Nearest row | Route | Owner |
 |---|---|---|---|---|
-| Access checking, request access, waiting, not granted, error | PA-12, ACC-4 to ACC-7 | 01, 02 | new: `/access` (proposed) | #75, with #72 for the guard |
+| Access checking, request access, waiting, not granted, error | PA-12, ACC-4 to ACC-7 | 01, 02 | `/access` (see Access states below) | #75, with #72 for the guard |
 | Separate Sign in screen | `apps/student/README.md` (Welcome leads to Sign in) | 01 | `/sign-in` | #25 (closed) |
 | Deletion request failed (message stays in the dialog) | `apps/student/README.md`, #46 | 28 | Dialog over `/account` | #46 (closed) |
 | Session ended at the time limit | SES-5, US-04 | 17, 10 | `/library/session` | #32 (text), #43 (voice) |

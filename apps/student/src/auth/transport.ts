@@ -1,17 +1,21 @@
-import { ApiError, DELETION_PENDING } from "./errors";
+import { ApiError, toRefusalCode, type RefusalCode } from "./errors";
 import type { Transport } from "./session";
 export { ApiError } from "./errors";
 
-// Reads a 403 body only to recognize the pending-deletion code.
-async function refusalCode(response: Response) {
+// Reads a 403 body only to recognize one of the known refusal codes in its own `detail`.
+async function refusalCode(
+  response: Response,
+): Promise<RefusalCode | undefined> {
   try {
     const body: unknown = await response.json();
-    return body &&
-      typeof body === "object" &&
-      "detail" in body &&
-      body.detail === DELETION_PENDING
-      ? DELETION_PENDING
-      : undefined;
+    if (
+      !body ||
+      typeof body !== "object" ||
+      Array.isArray(body) ||
+      !Object.prototype.hasOwnProperty.call(body, "detail")
+    )
+      return undefined;
+    return toRefusalCode((body as { detail: unknown }).detail);
   } catch {
     return undefined;
   }

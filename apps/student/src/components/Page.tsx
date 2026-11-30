@@ -1,10 +1,11 @@
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useContext, useEffect, useRef, type ReactNode } from 'react';
 import { AccessibilityInfo, ScrollView, StyleSheet, Text, View, type StyleProp, type TextStyle } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { radii } from '../theme/radii';
 import { spacing } from '../theme/spacing';
 import { typography } from '../theme/typography';
-import { colors, focusStyles } from './foundation';
+import { ArrivalFocus } from './arrivalFocus';
+import { colors, focusableFromCode, focusStyles, moveFocus, type FocusTarget } from './foundation';
 
 // Page.tsx is the entry point for screens. The shared pieces and the button live in their own
 // modules so the primitives can use them; these re-exports keep one implementation of each.
@@ -12,12 +13,17 @@ export { colors, moveFocus, type FocusTarget } from './foundation';
 export { Button as ActionButton } from './Button';
 
 export function PageFrame({ title, children }: { title: string; children: ReactNode }) {
+  const heading = useRef<FocusTarget>(null);
+  const takeArrivalFocus = useContext(ArrivalFocus);
+  useEffect(() => {
+    if (takeArrivalFocus()) moveFocus(heading.current);
+  }, [takeArrivalFocus]);
   return (
     <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right', 'bottom']}>
       <ScrollView contentContainerStyle={styles.scroll}>
         <View style={styles.content}>
           <Text style={styles.brand}>Case-Study-Tech</Text>
-          <Text accessibilityRole="header" style={styles.title}>{title}</Text>
+          <Text ref={heading} accessibilityRole="header" {...focusableFromCode} style={styles.title}>{title}</Text>
           {children}
         </View>
       </ScrollView>
