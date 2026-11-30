@@ -216,3 +216,9 @@ HUMAN ACTION REQUIRED for T7 (owner live run). No dispatches.
   - Owner review is required (`.github/`).
 - Risk noted: PRs #139 and #141 merged with the CI gate red. The dev ruleset doesn't seem to require **CI gate** yet (docs/CI.md setup step 2).
 - Dispatches this round: 0.
+- #143's first CI run failed Secret scan and Student app, though both had passed locally. Two parity gaps, fixed in 6d983fc and 740d0a9:
+  - `run-gitleaks.sh` scans the tree by absolute path, but the local check scanned `.`. The dir-mode entry now uses the runner path `/home/runner/work/Case-Study-Tech/Case-Study-Tech/...`.
+  - `setup-node` `'24'` resolves to Node 24.22.3 (npm 11.19.1), and that npm requires `@emnapi/core|runtime` in the lock. npm 11.6.2 omits them. The lock was re-resolved with 24.22.3.
+  - The new local check runs CI's own wrapper at the runner path (mount namespace in WSL) and `npm ci` on 24.22.3.
+- CI on 740d0a9: everything passes except `Python (services/session)`, which #142 fixes. #142's CI mirrors this. Demo re-recorded: pr-media e4d0cc6.
+- Follow-up for the owner (`.github/`): pin `node-version` in ci.yml to an exact version so lockfiles stay reproducible.
