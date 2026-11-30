@@ -205,3 +205,14 @@ HUMAN ACTION REQUIRED for T7 (owner live run). No dispatches.
   - Linux (WSL Ubuntu, Python 3.12.15, via `linux-check.sh`): 1477 passed with the fix. The control on plain dev reproduces exactly the 2 CI failures.
   - Demo: `demo-ci-linux.py` writes `demo/067-ci-linux-fix.gif`. The frames were checked.
 - Lesson candidate: monkeypatching `os.name` corrupts pathlib on 3.12.
+- PR #142 opened into dev (a09a556). Demo: pr-media cc83a39, `067-ci-linux-fix/`. Progress comment posted on #67. The board stays Agent Review until #142 merges.
+- L2 asked about the two non-#67 red jobs. Owner answers, verbatim:
+  - Secret scan: "Ignore-entry PR (Recommended)"
+  - Expo drift: "Bump-patches PR (Recommended)"
+- Shipped both as one no-Issue chore, PR #143 (`chore/dev-ci-green`, 836192a):
+  - `.github/.gitleaksignore` holds the 2 fingerprints. Pinned gitleaks on the branch: 0 findings (dev: 2).
+  - The Expo patches pass app lint, typecheck, 101 tests, both exports and `expo install --check`.
+  - Demo: pr-media 47925f7.
+  - Owner review is required (`.github/`).
+- Risk noted: PRs #139 and #141 merged with the CI gate red. The dev ruleset doesn't seem to require **CI gate** yet (docs/CI.md setup step 2).
+- Dispatches this round: 0.
