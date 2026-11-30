@@ -188,3 +188,37 @@ HUMAN ACTION REQUIRED for T7 (owner live run). No dispatches.
 - Final roster: domain-expert (design, review), implementer (batch 1, batch 2, fix rounds 1–2), qa-tester, policy-reviewer, security-reviewer. 9 dispatches in all. Skipped: architect, ux-language-advocate, product-owner, critic.
 - Routing note: the domain review in T7 (generic and echo words) earned its spawn. The live miss map, not a specialist, found both prompt defects.
 - Lessons appended: "A persona withdraw rule can suppress the cue the scenario requires"; "Generic and echo words make a keyword on-topic check meaningless"; "Bash heredocs on Windows Git Bash mangle escape sequences inside Python strings".
+
+## 16. Post-merge: Linux CI fix (2026-11-30)
+- Resume: `/build continue building this issue in milestone 2: #67`. PR #141 was merged into dev 2026-11-26 20:29Z (d654280) while CI was red, so the board still says Agent Review, which is correct.
+- dev CI (run 45891373429) has three failing jobs, and only one of them comes from #67:
+  - **Python (services/session), #67:** `test_on_windows_taskkill_runs_by_absolute_path_on_the_tree` and `test_on_windows_a_taskkill_failure_still_kills_the_process` raise `NotImplementedError: cannot instantiate 'WindowsPath'`.
+    - Root cause: Python 3.12 `Path()` picks WindowsPath or PosixPath from `os.name` on every call. The tests patch `os.name = "nt"`, and `kill_process_tree` called `Path(SYSTEMROOT)`. That works on Windows and crashes on Linux, which is why the local suite was green.
+  - **Secret scan, from #31 (red since 42eb644):** gitleaks `generic-api-key` matches the synthetic `SECRET_SENTINEL` in `services/session/tests/test_session_main.py`. The scan covers history, so the fix is an entry in `.github/.gitleaksignore`, which the owner reviews. Not #67.
+  - **Student app, upstream drift:** `npx expo install --check` now wants expo ~58.1.0, plus patch bumps to expo-dev-client, expo-router and jest-expo. Lint, typecheck and the 101 tests pass. Not #67.
+- Routing: no specialist. This is a one-file fix with a test (the default pattern). No policy or security reviewer either: the diff is dev-only harness tooling with no session data, contract, logging or access change. Lead self-review.
+- Fix on `feature/67-ci-linux-path` (from dev d654280):
+  - The new `windows_system_root()` returns a `PureWindowsPath` and falls back to `C:\Windows` when SYSTEMROOT is unset, empty or relative. A relative root would have let taskkill resolve against the working directory, against the "absolute path, never PATH" intent.
+  - Tests pin `D:\WinRoot` and parametrize 5 bad roots.
+- Evidence:
+  - Windows: 1477 passed; ruff, format and mypy clean.
+  - Linux (WSL Ubuntu, Python 3.12.15, via `linux-check.sh`): 1477 passed with the fix. The control on plain dev reproduces exactly the 2 CI failures.
+  - Demo: `demo-ci-linux.py` writes `demo/067-ci-linux-fix.gif`. The frames were checked.
+- Lesson candidate: monkeypatching `os.name` corrupts pathlib on 3.12.
+- PR #142 opened into dev (a09a556). Demo: pr-media cc83a39, `067-ci-linux-fix/`. Progress comment posted on #67. The board stays Agent Review until #142 merges.
+- L2 asked about the two non-#67 red jobs. Owner answers, verbatim:
+  - Secret scan: "Ignore-entry PR (Recommended)"
+  - Expo drift: "Bump-patches PR (Recommended)"
+- Shipped both as one no-Issue chore, PR #143 (`chore/dev-ci-green`, 836192a):
+  - `.github/.gitleaksignore` holds the 2 fingerprints. Pinned gitleaks on the branch: 0 findings (dev: 2).
+  - The Expo patches pass app lint, typecheck, 101 tests, both exports and `expo install --check`.
+  - Demo: pr-media 47925f7.
+  - Owner review is required (`.github/`).
+- Risk noted: PRs #139 and #141 merged with the CI gate red. The dev ruleset doesn't seem to require **CI gate** yet (docs/CI.md setup step 2).
+- Dispatches this round: 0.
+- #143's first CI run failed Secret scan and Student app, though both had passed locally. Two parity gaps, fixed in 6d983fc and 740d0a9:
+  - `run-gitleaks.sh` scans the tree by absolute path, but the local check scanned `.`. The dir-mode entry now uses the runner path `/home/runner/work/Case-Study-Tech/Case-Study-Tech/...`.
+  - `setup-node` `'24'` resolves to Node 24.22.3 (npm 11.19.1), and that npm requires `@emnapi/core|runtime` in the lock. npm 11.6.2 omits them. The lock was re-resolved with 24.22.3.
+  - The new local check runs CI's own wrapper at the runner path (mount namespace in WSL) and `npm ci` on 24.22.3.
+- CI on 740d0a9: everything passes except `Python (services/session)`, which #142 fixes. #142's CI mirrors this. Demo re-recorded: pr-media e4d0cc6.
+- Follow-up for the owner (`.github/`): pin `node-version` in ci.yml to an exact version so lockfiles stay reproducible.

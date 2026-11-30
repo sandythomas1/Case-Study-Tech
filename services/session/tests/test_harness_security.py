@@ -11,7 +11,7 @@ import os
 import ssl
 import subprocess
 from collections.abc import Callable
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from typing import Any, cast
 
 import httpx
@@ -297,9 +297,10 @@ class KillablePopen:
         return "", ""
 
 
-def test_on_windows_taskkill_runs_by_absolute_path_on_the_tree(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def capture_taskkill(
+    monkeypatch: pytest.MonkeyPatch,
+) -> list[tuple[list[str], dict[str, Any]]]:
+    """Pretend to be Windows and record each ``subprocess.run`` call instead of running it."""
     ran: list[tuple[list[str], dict[str, Any]]] = []
 
     def fake_run(argv: list[str], **kwargs: Any) -> "subprocess.CompletedProcess[str]":
@@ -307,23 +308,42 @@ def test_on_windows_taskkill_runs_by_absolute_path_on_the_tree(
         return subprocess.CompletedProcess(argv, 0, "", "")
 
     monkeypatch.setattr(run.os, "name", "nt")
-    monkeypatch.setenv("SYSTEMROOT", str(tmp_path / "Windows"))
     monkeypatch.setattr(run.subprocess, "run", fake_run)
+    return ran
+
+
+def test_on_windows_taskkill_runs_by_absolute_path_on_the_tree(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    ran = capture_taskkill(monkeypatch)
+    monkeypatch.setenv("SYSTEMROOT", r"D:\WinRoot")
     proc = KillablePopen()
 
     kill_process_tree(proc)  # type: ignore[arg-type]
 
     [(argv, kwargs)] = ran
-    assert argv == [
-        str(tmp_path / "Windows" / "System32" / "taskkill.exe"),
-        "/T",
-        "/F",
-        "/PID",
-        "4242",
-    ]
-    assert Path(argv[0]).is_absolute()
+    assert argv == [r"D:\WinRoot\System32\taskkill.exe", "/T", "/F", "/PID", "4242"]
+    assert PureWindowsPath(argv[0]).is_absolute()
     assert "shell" not in kwargs
     assert proc.events == ["kill", "reap"]
+
+
+@pytest.mark.parametrize(
+    "system_root", [None, "", r"Windows", r"..\Windows", r"\Windows"]
+)
+def test_on_windows_a_missing_or_relative_system_root_falls_back_to_c_windows(
+    monkeypatch: pytest.MonkeyPatch, system_root: str | None
+) -> None:
+    ran = capture_taskkill(monkeypatch)
+    if system_root is None:
+        monkeypatch.delenv("SYSTEMROOT", raising=False)
+    else:
+        monkeypatch.setenv("SYSTEMROOT", system_root)
+
+    kill_process_tree(KillablePopen())  # type: ignore[arg-type]
+
+    [(argv, _)] = ran
+    assert argv[0] == r"C:\Windows\System32\taskkill.exe"
 
 
 def test_on_windows_a_taskkill_failure_still_kills_the_process(
