@@ -64,3 +64,16 @@
 - Not re-running security and policy: their findings were non-blocking. The fixes are proven by tests (the session-privacy runtime spies, the reason-aware ended tests), and review.md will cite them.
 - 02:29 Lead wrote review.md (consolidated, 0 open blocking) and tasks.md.
 - 02:35 qa-tester re-verify PASS: AC1–4, e2e 26/26 (adds a pagehide test), demo 3/3, GIF 25.1 s/4.40 MB, 26 screenshots refreshed, no app defects.
+- 02:36 Lead checked GIF frames (synthetic data only; one caption lags the 00:00 frame, cosmetic). Committed cf7fef2 (80 files, demo/ excluded), pushed feature/32-text-session, published demo to pr-media 9d4d5c2.
+- PR #154 into dev (non-draft): https://github.com/sandythomas1/Case-Study-Tech/pull/154
+- Demo: https://github.com/sandythomas1/Case-Study-Tech/blob/9d4d5c200d43522c7b711ec62467a6126cf7ffc4/032-text-session/032-text-session.gif?raw=true
+- #32 set to Agent Review; progress comment issuecomment-7308434276.
+- Lessons appended: "Size specialist batches by turn budget, not by task count"; "Read-only reviewers in audit mode return blocks, not files".
+- Closed. Final roster:
+  - implementer (build + 2 fix rounds; one parallel round-2 instance)
+  - qa-tester (×2)
+  - policy-reviewer
+  - security-reviewer (audit)
+  - ux-language-advocate (review)
+- Dispatches: 9, plus 4 SendMessage continuations after turn limits.
+- The plan file docs/current_feature_plans/032-text-session.md is to be archived after merge.
