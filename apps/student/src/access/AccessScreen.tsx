@@ -10,6 +10,7 @@ import { colors, moveFocus, StatusText, styles as pageStyles, type FocusTarget }
 import { Brand } from '../components/presentation/Brand';
 import { Notice } from '../components/presentation/Notice';
 import { PageHeader } from '../components/presentation/PageHeader';
+import { useDocumentTitle } from '../components/useDocumentTitle';
 import { useLayoutMode } from '../theme/layout';
 import { palette } from '../theme/palette';
 import { spacing } from '../theme/spacing';
@@ -40,22 +41,6 @@ function NoticeSlot({ notice }: { notice: AccessNotice }) {
     <Banner tone="error" title={copy.title}>{copy.body}</Banner>
   ) : (
     <Notice kind={copy.tone === 'done' ? 'standard' : 'neutral'} title={copy.title}>{copy.body}</Notice>
-  );
-}
-
-// On the web, names the page after the screen's heading, and gives the previous title back on leaving.
-function useDocumentTitle(title: string) {
-  const previous = useRef<string | undefined>(undefined);
-  useEffect(() => {
-    if (Platform.OS !== 'web') return;
-    previous.current ??= document.title;
-    document.title = title;
-  }, [title]);
-  useEffect(
-    () => () => {
-      if (Platform.OS === 'web' && previous.current !== undefined) document.title = previous.current;
-    },
-    [],
   );
 }
 

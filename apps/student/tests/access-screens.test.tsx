@@ -27,6 +27,9 @@ const headings = {
   error: "We couldn't check your access",
 } as const;
 
+// The Library screen's heading on iOS, where the native tests run.
+const libraryHeading = 'Choose a practice';
+
 const protectedRoutes = ['/library', '/library/session', '/library/preparation', '/library/report', '/history', '/account'];
 // Everything a student who is not approved may call. Any other path is a protected call.
 const allowedPaths = ['/v1/auth/google', '/v1/auth/refresh', '/v1/access', '/v1/access/request', '/v1/account/deletion'];
@@ -53,7 +56,7 @@ async function expectAccessScreen(heading: string) {
   await waitFor(() => expect(screen.getByRole('heading', { name: heading })).toBeVisible());
   expect(screen).toHavePathname('/access');
   expect(screen.queryByRole('tab')).toBeNull();
-  expect(screen.queryByRole('header', { name: 'Library' })).toBeNull();
+  expect(screen.queryByRole('heading', { name: libraryHeading })).toBeNull();
 }
 
 // Signs in with `access`, then opens `path` the way a returning student would.
@@ -111,9 +114,9 @@ describe('each access state has its own screen and only approved opens the stude
     await waitFor(() => expect(screen.getByRole('heading', { name: headings.checking })).toBeVisible());
     expect(screen.getByRole('status')).toHaveTextContent('Checking your access…');
     expect(screen.getByRole('button', { name: 'Sign out' })).toBeVisible();
-    expect(screen.queryByRole('header', { name: 'Library' })).toBeNull();
+    expect(screen.queryByRole('heading', { name: libraryHeading })).toBeNull();
     await act(async () => held[0].resolve({ state: 'approved' }));
-    await waitFor(() => expect(screen.getByRole('header', { name: 'Library' })).toBeVisible());
+    await waitFor(() => expect(screen.getByRole('heading', { name: libraryHeading })).toBeVisible());
   });
 
   it.each([
@@ -131,7 +134,7 @@ describe('each access state has its own screen and only approved opens the stude
 
   it('opens Library for an approved student', async () => {
     await openAs('approved');
-    await waitFor(() => expect(screen.getByRole('header', { name: 'Library' })).toBeVisible());
+    await waitFor(() => expect(screen.getByRole('heading', { name: libraryHeading })).toBeVisible());
     expect(screen).toHavePathname('/library');
   });
 
@@ -276,10 +279,10 @@ describe('waiting for approval', () => {
     const { focus, announce } = spyOnAccessibility();
     setTestAccess('approved');
     await fireEvent.press(screen.getByRole('button', { name: 'Check again' }));
-    await waitFor(() => expect(screen.getByRole('header', { name: 'Library' })).toBeVisible());
+    await waitFor(() => expect(screen.getByRole('heading', { name: libraryHeading })).toBeVisible());
     expect(screen).toHavePathname('/library');
     expect(announce).toHaveBeenCalledWith('Your access is approved.');
-    expect(focusedLabels(focus)).toEqual(['Library']);
+    expect(focusedLabels(focus)).toEqual([libraryHeading]);
   });
 
   it('moves to Access not granted with focus on its heading', async () => {
@@ -304,7 +307,7 @@ describe('waiting for approval', () => {
     expect(screen.getByLabelText('Delete your account?')).toBeVisible();
     expect(screen.getByRole('heading', { name: headings.pending })).toBeVisible();
     await fireEvent.press(screen.getByRole('button', { name: 'Cancel' }));
-    await waitFor(() => expect(screen.getByRole('header', { name: 'Library' })).toBeVisible());
+    await waitFor(() => expect(screen.getByRole('heading', { name: libraryHeading })).toBeVisible());
   });
 });
 
@@ -340,7 +343,7 @@ describe("couldn't check", () => {
 describe('access taken away while using the app', () => {
   it('turns three refused requests into one re-check and the access screen with a notice', async () => {
     await openAs('approved');
-    await waitFor(() => expect(screen.getByRole('header', { name: 'Library' })).toBeVisible());
+    await waitFor(() => expect(screen.getByRole('heading', { name: libraryHeading })).toBeVisible());
     const before = callsTo('/v1/access').length;
     testApi.mockImplementation(async (path) => {
       if (path === '/v1/scores') throw new ApiError(403, 'access_not_approved');
@@ -360,7 +363,7 @@ describe('access taken away while using the app', () => {
 describe('a re-check that finds access was taken away', () => {
   it('leaves the student screens and says access has changed', async () => {
     await openAs('approved');
-    await waitFor(() => expect(screen.getByRole('header', { name: 'Library' })).toBeVisible());
+    await waitFor(() => expect(screen.getByRole('heading', { name: libraryHeading })).toBeVisible());
     setTestAccess('denied');
     await act(async () => {
       await testSession.checkAccess();

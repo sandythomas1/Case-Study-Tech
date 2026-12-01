@@ -43,6 +43,23 @@ VALUES = {
 REAL_TEMPLATE = (_ROOT / "infra" / "gateway.yaml.template").read_text(encoding="utf-8")
 
 
+def path_operations(document: str, path: str) -> dict[str, str]:
+    """Each operation under `path` in a rendered config, mapped to its indented lines."""
+    lines = document.splitlines(keepends=True)
+    start = lines.index(f"  {path}:\n") + 1
+    operations: dict[str, str] = {}
+    method = ""
+    for line in lines[start:]:
+        if not line.startswith("    "):
+            break
+        if not line.startswith("     "):
+            method = line.strip().removesuffix(":")
+            operations[method] = ""
+        else:
+            operations[method] += line
+    return operations
+
+
 def live_json(document: str) -> dict[str, object]:
     encoded = base64.b64encode(document.encode("utf-8")).decode("ascii")
     return {"openapiDocuments": [{"document": {"path": "accounts.yaml", "contents": encoded}}]}
@@ -75,8 +92,27 @@ class RenderTest(unittest.TestCase):
             self.assertNotIn("%{", text)
         self.assertIn("/v1/sessions/health:", with_session)
         self.assertNotIn("/v1/sessions", without)
+        self.assertIn("/v1/scenarios:", with_session)
+        self.assertNotIn("/v1/scenarios", without)
         routes = [line.strip() for line in with_session.splitlines() if line.startswith("  /")]
         self.assertFalse([r for r in routes if "grading" in r.lower()], "grading has no route (AD-3)")
+
+    def test_scenario_library_routes_to_the_session_service_like_sessions(self) -> None:
+        # #28 R4: an open CORS preflight and a JWT-checked GET, nothing else.
+        rendered = gateway_config.render(REAL_TEMPLATE, VALUES)
+        operations = path_operations(rendered, "/v1/scenarios")
+        self.assertEqual(set(operations), {"options", "get"})
+        backend = (
+            "      x-google-backend:\n"
+            "        address: https://s.run.app\n"
+            "        jwt_audience: https://s.run.app\n"
+            "        path_translation: APPEND_PATH_TO_ADDRESS\n"
+        )
+        for method, body in operations.items():
+            with self.subTest(method):
+                self.assertIn(backend, body)
+        self.assertIn("      security: []\n", operations["options"])
+        self.assertNotIn("security:", operations["get"], "GET keeps the global firebase JWT check")
 
     def test_unsupported_constructs_fail_closed(self) -> None:
         cases = {

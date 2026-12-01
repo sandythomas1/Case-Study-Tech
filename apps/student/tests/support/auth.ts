@@ -1,6 +1,7 @@
 import { AccessibilityInfo } from 'react-native';
 import { Session, type ServerAccessState, type TokenStore, type Transport } from '../../src/auth/session';
 import { ApiError } from '../../src/auth/transport';
+import { libraryBody } from './scenarios';
 
 // A real Session wired to a fake accounts API and an in-memory token store, so
 // route tests exercise the production session logic without network or device storage.
@@ -32,6 +33,7 @@ export function respond(path: string): unknown {
   if (path === '/v1/access') return { state: testAccess };
   if (path === '/v1/access/request') return { state: 'pending' };
   if (path === '/v1/account/deletion') return { accepted: true };
+  if (path === '/v1/scenarios') return libraryBody();
   throw new ApiError(404);
 }
 

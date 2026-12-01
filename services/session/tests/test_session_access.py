@@ -24,6 +24,7 @@ PROTECTED = {
     ("POST", "/v1/sessions"),
     ("POST", "/v1/sessions/turns"),
     ("POST", "/v1/sessions/end"),
+    ("GET", "/v1/scenarios"),
 }
 
 
@@ -34,10 +35,11 @@ def calls(target: Api) -> dict[str, Callable[..., Any]]:
         "start": lambda **kw: target.start(**kw),
         "turn": lambda **kw: target.turn(state, **kw),
         "end": lambda **kw: target.end(state, **kw),
+        "library": lambda **kw: target.library(**kw),
     }
 
 
-ROUTES = ["start", "turn", "end"]
+ROUTES = ["start", "turn", "end", "library"]
 
 
 def assert_refused(response: Any, status: int, detail: str, target: Api) -> None:
@@ -205,8 +207,11 @@ def test_t2_inventory_fails_on_a_mount() -> None:
         route_inventory(target)
 
 
-def test_t2_no_route_path_names_a_scenario() -> None:
-    assert all("scenario" not in path for _, path in route_inventory(app()))
+def test_t2_the_only_route_that_names_a_scenario_is_the_library_read() -> None:
+    # Owner decision D1 (#28): the library is one guarded read. No route takes a
+    # scenario in its path, and none writes one (AG-6).
+    named = {route for route in route_inventory(app()) if "scenario" in route[1]}
+    assert named == {("GET", "/v1/scenarios")}
 
 
 def test_t2_no_setting_turns_the_gate_off(monkeypatch: pytest.MonkeyPatch) -> None:

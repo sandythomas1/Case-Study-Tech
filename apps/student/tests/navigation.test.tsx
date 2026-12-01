@@ -1,11 +1,14 @@
 import { fireEvent } from '@testing-library/react-native';
-import { renderRouter, screen, testRouter, waitFor } from 'expo-router/testing-library';
+import { renderRouter, screen, testRouter, waitFor, within } from 'expo-router/testing-library';
 import { copy, resetSession, signInForTest } from './support/auth';
 
 jest.mock('../src/auth/runtime', () => ({ session: jest.requireActual('./support/auth').testSession }));
 jest.mock('@react-native-google-signin/google-signin', () => jest.requireActual('./support/auth').googleSignInMock);
 
 const previewNotice = copy.previewNotice;
+// The Library screen's heading on iOS, where the native tests run, and its first card's action.
+const libraryHeading = 'Choose a practice';
+const viewRoutineIntake = 'View scenario: Jordan, Routine intake';
 
 beforeEach(async () => {
   process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID = 'test-web-client-id';
@@ -18,17 +21,21 @@ describe('student navigation preview before sign-in', () => {
     expect(screen.getByRole('header', { name: 'Welcome' })).toBeVisible();
     await fireEvent.press(screen.getByRole('button', { name: 'Continue with Google' }));
     await waitFor(() => expect(screen).toHavePathname('/library'));
+    await fireEvent.press(await screen.findByRole('button', { name: viewRoutineIntake }));
+    expect(screen).toHavePathname('/library/preparation');
     for (const [label, path] of [
-      ['Preview Preparation', '/library/preparation'],
       ['Preview Session', '/library/session'],
       ['Preview Report', '/library/report'],
-      ['Return to Library', '/library'],
     ]) {
       await fireEvent.press(screen.getByRole('link', { name: label }));
       expect(screen).toHavePathname(path);
       expect(screen.getByText('Preview')).toBeVisible();
       expect(screen.getByRole('button', { name: 'Library', selected: true })).toBeVisible();
     }
+    await fireEvent.press(screen.getByRole('link', { name: 'Return to Library' }));
+    expect(screen).toHavePathname('/library');
+    expect(screen.getByRole('heading', { name: libraryHeading })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Library', selected: true })).toBeVisible();
   });
 
   it('discloses preview limitations when Welcome opens directly', async () => {
@@ -61,7 +68,8 @@ describe('student navigation preview after sign-in', () => {
 
   it('backs through consecutive practice screens in navigation order', async () => {
     await renderRouter('./src/app', { initialUrl: '/library' });
-    for (const label of ['Preview Preparation', 'Preview Session', 'Preview Report']) {
+    await fireEvent.press(await screen.findByRole('button', { name: viewRoutineIntake }));
+    for (const label of ['Preview Session', 'Preview Report']) {
       await fireEvent.press(screen.getByRole('link', { name: label }));
     }
     for (const path of ['/library/session', '/library/preparation', '/library']) {
@@ -73,19 +81,26 @@ describe('student navigation preview after sign-in', () => {
 
   it('offers exactly three main destinations and preserves native back navigation', async () => {
     await renderRouter('./src/app', { initialUrl: '/library' });
-    expect(screen.getAllByRole('button')).toHaveLength(3);
-    for (const [name, path] of [['Score history', '/history'], ['Account', '/account'], ['Library', '/library']]) {
+    await screen.findByRole('button', { name: viewRoutineIntake });
+    // Three tabs; every other button on Library is a scenario card's one action.
+    const cards = screen.getAllByTestId('scenario-card');
+    cards.forEach((card) => expect(within(card).getAllByRole('button')).toHaveLength(1));
+    expect(screen.getAllByRole('button')).toHaveLength(3 + cards.length);
+    for (const [name, path] of [['Score history', '/history'], ['Account', '/account']]) {
       await fireEvent.press(screen.getByRole('button', { name }));
       expect(screen).toHavePathname(path);
       expect(screen.getByRole('header', { name })).toBeVisible();
     }
-    await fireEvent.press(screen.getByRole('link', { name: 'Preview Preparation' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Library' }));
+    expect(screen).toHavePathname('/library');
+    expect(screen.getByRole('heading', { name: libraryHeading })).toBeVisible();
+    await fireEvent.press(await screen.findByRole('button', { name: viewRoutineIntake }));
     await testRouter.back();
     expect(screen).toHavePathname('/library');
   });
 
   it.each([
-    ['/library', 'Library'], ['/library/preparation', 'Preparation'], ['/library/session', 'Session'],
+    ['/library/preparation', 'Preparation'], ['/library/session', 'Session'],
     ['/library/report', 'Report'], ['/history', 'Score history'], ['/account', 'Account'],
   ])('discloses preview limitations when %s opens directly', async (path, title) => {
     await renderRouter('./src/app', { initialUrl: path });
@@ -93,5 +108,13 @@ describe('student navigation preview after sign-in', () => {
     expect(screen.getByText(previewNotice)).toBeVisible();
     expect(screen.queryByRole('textbox')).toBeNull();
     expect(screen.queryByRole('button', { name: /sign in|start practice|submit|finish/i })).toBeNull();
+  });
+
+  it('shows Library as the real scenario list, not a preview', async () => {
+    await renderRouter('./src/app', { initialUrl: '/library' });
+    await screen.findByRole('button', { name: viewRoutineIntake });
+    expect(screen.getByRole('heading', { name: libraryHeading })).toBeVisible();
+    expect(screen.queryByText(previewNotice)).toBeNull();
+    expect(screen.queryByText('Preview')).toBeNull();
   });
 });

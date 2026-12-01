@@ -34,6 +34,7 @@ from .identity.domain import (
 )
 from .lifecycle import EndedBy, EndReason, InvalidTurn, Sessions, StartRefused
 from .persona.port import PersonaUnavailable
+from .scenarios import Scenario
 from .state import MAX_STATE_CHARS, StateRejected
 
 MAX_BODY_BYTES: Final = 1024 * 1024
@@ -80,6 +81,44 @@ class EndResponse(BaseModel):
     outcome: Literal["unscored"]
     reason: EndReason
     ended_by: EndedBy
+
+
+class LibraryScenario(BaseModel):
+    """What the library and preparation screens show. No ``released`` or ``version``."""
+
+    id: str
+    title: str
+    client_name: str
+    summary: str
+    learning_objective: str
+    session_format: str
+    time_limit_minutes: int
+    feedback_timing: str
+    content_notice: str
+    crisis: bool
+    requires_opt_in: bool
+    opt_in_statement: str | None
+
+    @classmethod
+    def of(cls, scenario: Scenario) -> "LibraryScenario":
+        return cls(
+            id=scenario.id,
+            title=scenario.title,
+            client_name=scenario.client_name,
+            summary=scenario.summary,
+            learning_objective=scenario.learning_objective,
+            session_format=scenario.session_format,
+            time_limit_minutes=scenario.time_limit_minutes,
+            feedback_timing=scenario.feedback_timing,
+            content_notice=scenario.content_notice,
+            crisis=scenario.crisis,
+            requires_opt_in=scenario.requires_opt_in,
+            opt_in_statement=scenario.opt_in_statement,
+        )
+
+
+class LibraryResponse(BaseModel):
+    scenarios: list[LibraryScenario]
 
 
 def _fixed(status: int, code: str) -> JSONResponse:
@@ -300,6 +339,19 @@ def create_app(
 
     # Every other route depends on `approved`. tests/test_session_access.py
     # walks the route table, so a new route that skips it fails the build.
+    @app.get("/v1/scenarios", response_model=LibraryResponse)
+    async def scenario_library(
+        student: Annotated[Student, Depends(approved)],
+    ) -> LibraryResponse:
+        # Released scenarios only, from the catalogue session start checks
+        # (CD-3). Read-only: no route creates or edits a scenario (AG-6).
+        return LibraryResponse(
+            scenarios=[
+                LibraryScenario.of(scenario)
+                for scenario in sessions.catalogue.library()
+            ]
+        )
+
     @app.post("/v1/sessions", response_model=StartResponse)
     async def start_session(
         body: StartRequest, student: Annotated[Student, Depends(approved)]

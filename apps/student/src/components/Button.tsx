@@ -23,6 +23,10 @@ type ButtonProps = {
   iconPosition?: 'leading' | 'trailing';
   // Fills the width of its container, with the label at the start and a trailing icon at the end.
   fullWidth?: boolean;
+  // A fuller name for screen readers when the label alone is ambiguous, such as several "View
+  // scenario" buttons. It must start with the label, so voice control still finds the button by
+  // what it shows (WCAG 2.5.3).
+  accessibilityLabel?: string;
   ref?: Ref<FocusTarget>;
 };
 
@@ -36,6 +40,7 @@ export function Button({
   icon,
   iconPosition = 'leading',
   fullWidth = false,
+  accessibilityLabel,
   ref,
 }: ButtonProps) {
   const [focused, setFocused] = useState(false);
@@ -47,6 +52,7 @@ export function Button({
     <Pressable
       ref={ref}
       accessibilityRole="button"
+      aria-label={accessibilityLabel}
       aria-disabled={unavailable}
       aria-busy={busy}
       disabled={unavailable}

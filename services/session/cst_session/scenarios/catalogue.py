@@ -32,6 +32,7 @@ _MAX_TEXT = 300
 _MAX_MINUTES = 60
 _TEXT_KEYS: Final = (
     "title",
+    "client_name",
     "summary",
     "learning_objective",
     "session_format",
@@ -63,6 +64,8 @@ class Scenario:
     id: str
     version: str
     title: str
+    # The simulated client's first name, shared with its persona prompt (#67).
+    client_name: str
     summary: str
     learning_objective: str
     session_format: str
@@ -146,6 +149,7 @@ def _parse(name: str, raw: bytes) -> Scenario:
         id=data["id"],
         version=data["version"],
         title=_text(name, "title", data["title"]),
+        client_name=_text(name, "client_name", data["client_name"]),
         summary=_text(name, "summary", data["summary"]),
         learning_objective=_text(
             name, "learning_objective", data["learning_objective"]

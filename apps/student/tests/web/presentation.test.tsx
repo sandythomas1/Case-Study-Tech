@@ -84,6 +84,35 @@ describe('axe finds no WCAG 2.2 AA problems in the presentation components on th
     await expectNoAxeViolations();
   });
 
+  it('in a ScenarioCard with a fuller action name and a middle dot in its badge', async () => {
+    await renderWeb(
+      <ScenarioCard
+        tone="amber"
+        eyebrow="Supplied eyebrow"
+        clientName="Supplied client"
+        objective="Supplied objective."
+        badge="First part · second part"
+        actionLabel="Supplied action"
+        actionAccessibilityLabel="Supplied action: Supplied client, Supplied eyebrow"
+        onAction={noop}
+      />,
+    );
+    const action = document.querySelector('[role="button"]');
+    expect(action?.getAttribute('aria-label')).toBe('Supplied action: Supplied client, Supplied eyebrow');
+    expect(action?.textContent).toBe('Supplied action');
+    // The dot is drawn but hidden from screen readers; an unseen comma is read in its place.
+    const dot = Array.from(document.querySelectorAll('[aria-hidden="true"]')).find((node) => node.textContent === ' · ');
+    expect(dot).toBeDefined();
+    const spoken = (node: Node): string =>
+      node.nodeType === Node.TEXT_NODE
+        ? node.textContent ?? ''
+        : (node as Element).getAttribute('aria-hidden') === 'true'
+          ? ''
+          : Array.from(node.childNodes).map(spoken).join('');
+    expect(spoken(dot!.parentElement!)).toBe('First part, second part');
+    await expectNoAxeViolations();
+  });
+
   it('in HeaderTabs, with the current page exposed (D-23)', async () => {
     await renderWeb(
       <HeaderTabs

@@ -20,7 +20,7 @@ service keeps no session content: the whole conversation travels in the signed `
 | `cst_session/handoff/validation.py` | `parse_handoff` and `validate_handoff`: accept a completed session or raise `HandoffRejected` with one fixed reason, logging content-free. `encode_handoff` writes the body the session service sends |
 | `cst_session/handoff/export.py` | Writes `handoff/completed-session.v1.schema.json`. Run `uv run python -m cst_session.handoff.export` after changing the models |
 | `tests/test_handoff_contract.py`, `tests/test_handoff_logging.py`, `tests/test_handoff_schema.py` | Run every fixture in `handoff/fixtures/v1/`, prove validation logs no turn text or UID, and fail when the committed schema is stale |
-| `cst_session/api.py` | `create_app`: `/health`, `POST /v1/sessions`, `/v1/sessions/turns` and `/v1/sessions/end`, the approval guard, the fixed error codes, and `RequestLimits` (no query string, 1 MiB body cap) |
+| `cst_session/api.py` | `create_app`: `/health`, `GET /v1/scenarios`, `POST /v1/sessions`, `/v1/sessions/turns` and `/v1/sessions/end`, the approval guard, the fixed error codes, and `RequestLimits` (no query string, 1 MiB body cap) |
 | `cst_session/main.py` | `Settings` and `app_factory`, which refuses a bad key, origin or persona setting before creating any cloud client |
 | `cst_session/identity/` | The token and approval check, copied verbatim from `services/accounts` (`tests/test_identity_copy.py` fails on drift). Reads only |
 | `cst_session/lifecycle.py` | `Sessions`: start, turn and end, the time limit, the 60 s end grace and the handoff |
@@ -89,7 +89,10 @@ Regenerate `requirements.txt` after changing dependencies, from the repo root:
 
 ## Scenarios
 
-The library and preparation screens read `Catalogue.library()`. Session start must call
+The library and preparation screens read `Catalogue.library()` through `GET /v1/scenarios` (#28),
+behind the approval guard. It returns `{"scenarios": [...]}` in library order, each item with the
+display fields and the flags, but never `released` or `version`. `client_name` is the persona's name
+from its prompt (#67). Session start must call
 `Catalogue.startable(scenario_id)` and refuse on `ScenarioUnavailable`, which is raised the same way
 for an unknown id and an unreleased one, so a scenario held back under CD-3 can't be probed. `startable()`
 checks only the release flag. Session start must also refuse a scenario with `requires_opt_in`

@@ -21,8 +21,11 @@ import {
 jest.mock('../src/auth/runtime', () => ({ session: jest.requireActual('./support/auth').testSession }));
 jest.mock('@react-native-google-signin/google-signin', () => jest.requireActual('./support/auth').googleSignInMock);
 
+// The Library screen's heading on iOS, where the native tests run.
+const libraryHeading = 'Choose a practice';
+
 const protectedRoutes = [
-  ['/library', 'Library'],
+  ['/library', libraryHeading],
   ['/library/preparation', 'Preparation'],
   ['/library/session', 'Session'],
   ['/library/report', 'Report'],
@@ -52,7 +55,7 @@ describe('protected routes when signed out', () => {
   it.each(protectedRoutes)('sends a deep link to %s to Sign in', async (path, title) => {
     await renderRouter('./src/app', { initialUrl: path });
     await expectSignInShown();
-    expect(screen.queryByRole('header', { name: title })).toBeNull();
+    expect(screen.queryByRole(title === libraryHeading ? 'heading' : 'header', { name: title })).toBeNull();
     expect(screen.queryByText('Preview')).toBeNull();
   });
 
@@ -92,7 +95,7 @@ describe('public routes when signed in', () => {
   it.each(['/', '/sign-in'])('sends a signed-in student from %s to Library', async (path) => {
     await renderRouter('./src/app', { initialUrl: path });
     await waitFor(() => expect(screen).toHavePathname('/library'));
-    expect(screen.getByRole('header', { name: 'Library' })).toBeVisible();
+    expect(screen.getByRole('heading', { name: libraryHeading })).toBeVisible();
   });
 });
 
@@ -193,7 +196,7 @@ describe('Account', () => {
     for (const [path, title] of protectedRoutes) {
       await act(async () => router.push(path as Parameters<typeof router.push>[0]));
       await expectSignInShown();
-      expect(screen.queryByRole('header', { name: title })).toBeNull();
+      expect(screen.queryByRole(title === libraryHeading ? 'heading' : 'header', { name: title })).toBeNull();
     }
   });
 

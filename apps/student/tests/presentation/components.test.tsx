@@ -196,6 +196,37 @@ describe('ScenarioCard', () => {
     expect(within(parts[1]).getByTestId('icon-chevron', hiddenToo)).toBeDefined();
   });
 
+  it('passes a fuller accessible name to its action and still shows the short label', async () => {
+    const onAction = jest.fn();
+    await render(
+      <ScenarioCard tone="sage" eyebrow="E" clientName="C" objective="O" actionLabel="A" actionAccessibilityLabel="A: C, E" onAction={onAction} />,
+    );
+    const action = screen.getByRole('button', { name: 'A: C, E' });
+    expect(action).toHaveTextContent('A');
+    fireEvent.press(action);
+    expect(onAction).toHaveBeenCalledTimes(1);
+  });
+
+  it('speaks a middle dot in the badge as a comma and shows it as written', async () => {
+    await render(<ScenarioCard tone="amber" eyebrow="E" clientName="C" objective="O" badge="First part · second part" actionLabel="A" onAction={noop} />);
+    expect(screen.getByText('First part · second part')).toHaveProp('accessibilityLabel', 'First part, second part');
+  });
+
+  it('lets a long badge shrink and wrap beside an avatar that keeps its size', async () => {
+    await render(
+      <ScenarioCard tone="amber" eyebrow="E" clientName="C" objective="O" badge="Sensitive content · explicit opt-in" actionLabel="A" onAction={noop} />,
+    );
+    expect(screen.getByTestId('scenario-card-badge')).toHaveStyle({ flexShrink: 1, minWidth: 0 });
+    expect(screen.getByText('Sensitive content · explicit opt-in')).toHaveStyle({ textAlign: 'center' });
+    expect(screen.getByText('Sensitive content · explicit opt-in')).not.toHaveProp('numberOfLines');
+    expect(screen.getByTestId('scenario-card-avatar')).toHaveStyle({ flexShrink: 0 });
+  });
+
+  it('gives a badge without a middle dot no separate spoken name', async () => {
+    await render(<ScenarioCard tone="sage" eyebrow="E" clientName="C" objective="O" badge="Plain badge" actionLabel="A" onAction={noop} />);
+    expect(screen.getByText('Plain badge')).not.toHaveProp('accessibilityLabel');
+  });
+
   it('leaves out the badge when none is given', async () => {
     await render(<ScenarioCard tone="sage" eyebrow="E" clientName="C" objective="O" actionLabel="A" onAction={noop} />);
     expect(screen.getAllByText(/./).map((node) => node.props.children)).toEqual(['E', 'C', 'O', 'A']);
