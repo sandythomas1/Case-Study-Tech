@@ -2,6 +2,7 @@ import { useRouter } from 'expo-router';
 import { useId } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Button } from '../components/Button';
+import type { AvatarTone } from '../components/icons/ClientAvatar';
 import type { LibraryScenario } from '../library/scenarios';
 import { setStartRequest, type PracticeFormat } from '../session/startRequest';
 import { palette } from '../theme/palette';
@@ -13,6 +14,8 @@ import type { StartGate } from './startGate';
 
 type StartButtonsProps = {
   scenario: LibraryScenario;
+  // The client's portrait colour, which the session screen shows beside the name.
+  avatarTone: AvatarTone;
   gate: StartGate;
   optedIn: boolean;
   mode: LayoutMode;
@@ -23,9 +26,9 @@ type StartButtonsProps = {
 // stacked screens put them side by side at equal height. Both are disabled while the start gate is
 // closed (R5, SES-2, SES-3), and an unticked opt-in shows a hint above them that both buttons are
 // described by. A start hands the scenario, the format and the opt-in to the session screen in app
-// memory, never in the URL (R7). Both formats open /library/session until the voice check (#43) and
-// the text session (#32) replace its preview.
-export function StartButtons({ scenario, gate, optedIn, mode }: StartButtonsProps) {
+// memory, never in the URL (R7), with the client's name and portrait colour for the session header.
+// Both formats open /library/session, which says voice isn't available until the voice check (#43).
+export function StartButtons({ scenario, avatarTone, gate, optedIn, mode }: StartButtonsProps) {
   const router = useRouter();
   const hintId = `${useId()}-start-hint`;
   const closed = gate !== null;
@@ -33,7 +36,7 @@ export function StartButtons({ scenario, gate, optedIn, mode }: StartButtonsProp
 
   function start(format: PracticeFormat) {
     if (closed) return;
-    setStartRequest({ scenarioId: scenario.id, format, optedIn });
+    setStartRequest({ scenarioId: scenario.id, format, optedIn, clientName: scenario.clientName, avatarTone });
     router.push('/library/session');
   }
 

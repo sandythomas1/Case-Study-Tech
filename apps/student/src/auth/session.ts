@@ -12,11 +12,14 @@ export type TokenStore = {
   write(value: string): Promise<void>;
   clear(): Promise<void>;
 };
+// Per-request settings. Only a session turn waits longer than the default 15 seconds.
+export type RequestOptions = Readonly<{ timeoutMs?: number }>;
 export type Transport = (
   path: string,
   method: "GET" | "POST",
   body?: unknown,
   token?: string,
+  options?: RequestOptions,
 ) => Promise<unknown>;
 
 // The four states the accounts service reports for an account's access.
@@ -406,6 +409,7 @@ export class Session {
     path: string,
     method: "GET" | "POST" = "GET",
     body?: unknown,
+    options?: RequestOptions,
   ): Promise<unknown> {
     const state = this.snapshot;
     if (state.status !== "authenticated" || state.access !== "approved")
@@ -419,7 +423,10 @@ export class Session {
     if (!stillApproved()) throw new AccessUnavailable();
     let result: unknown;
     try {
-      result = await this.api(path, method, body, token);
+      // Options are passed only when given, so every other request is sent exactly as before.
+      result = await (options
+        ? this.api(path, method, body, token, options)
+        : this.api(path, method, body, token));
     } catch (error) {
       if (account === this.generation) {
         if (endsSession(error))

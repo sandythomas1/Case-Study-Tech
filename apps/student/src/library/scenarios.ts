@@ -1,5 +1,4 @@
-import { isAccessRefused, isDeletionPending, isUnauthorized } from '../auth/errors';
-import { AccessUnavailable, type Session } from '../auth/session';
+import { handedOff, type ProtectedSession } from '../auth/handedOff';
 
 // The vetted scenarios the session service can release (#27). The app never shows any other id.
 export const scenarioIds = ['routine_intake', 'resistant_client', 'crisis_risk'] as const;
@@ -125,21 +124,8 @@ export function parseScenarioLibrary(body: unknown): LibraryScenario[] | undefin
   return scenarios;
 }
 
-type LibrarySession = Pick<Session, 'protectedRequest' | 'state'>;
-
-const stillApproved = (session: LibrarySession) =>
-  session.state.status === 'authenticated' && session.state.access === 'approved';
-
-// A failure the session has already acted on: it signed the student out or left the student screens.
-const handedOff = (error: unknown, session: LibrarySession) =>
-  error instanceof AccessUnavailable ||
-  isUnauthorized(error) ||
-  isDeletionPending(error) ||
-  isAccessRefused(error) ||
-  !stillApproved(session);
-
 // Reads the released scenarios. Never throws: a network, server or format problem is `failed`.
-export async function loadScenarios(session: LibrarySession): Promise<LibraryLoad> {
+export async function loadScenarios(session: ProtectedSession): Promise<LibraryLoad> {
   let body: unknown;
   try {
     body = await session.protectedRequest('/v1/scenarios');

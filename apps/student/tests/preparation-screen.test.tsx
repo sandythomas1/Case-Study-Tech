@@ -536,17 +536,27 @@ describe('the start buttons (R5, R7, D-8)', () => {
     await fireEvent.press(screen.getByRole('button', { name }));
     await waitFor(() => expect(screen).toHavePathname('/library/session'));
     expect(screen).toHaveSearchParams({});
-    expect(readStartRequest()).toEqual({ scenarioId: item.id, format, optedIn: optIn });
+    // The session screen takes the handoff once and spends it (#32).
+    expect(readStartRequest()).toBeUndefined();
+    if (format === 'voice') {
+      expect(screen.getByRole('heading', { name: "Voice practice isn't available yet." })).toBeVisible();
+      expect(callsTo('/v1/sessions')).toHaveLength(0);
+    } else {
+      await waitFor(() => expect(callsTo('/v1/sessions')).toHaveLength(1));
+      expect(callsTo('/v1/sessions')[0][2]).toMatchObject({ scenario_id: item.id, crisis_opt_in: optIn });
+      expect(screen.getByRole('heading', { name: item.client_name })).toBeVisible();
+    }
   });
 });
 
-describe('the session preview after a start (R7)', () => {
+describe('the session screen after a start (R7)', () => {
   it('goes back to the preparation for the same scenario, with the opt-in unticked again', async () => {
     await openLoaded(crisis);
     await fireEvent.press(screen.getByRole('checkbox', { name: crisis.opt_in_statement }));
     await fireEvent.press(screen.getByRole('button', { name: text }));
     await waitFor(() => expect(screen).toHavePathname('/library/session'));
-    await fireEvent.press(screen.getByRole('link', { name: 'Back to preparation' }));
+    // The fake API has no session service, so the start fails and offers the way back.
+    await fireEvent.press(await screen.findByRole('button', { name: 'Back to preparation' }));
     await waitFor(() => expect(screen.getByRole('heading', { name: preparationHeading(crisis.client_name) })).toBeVisible());
     expect(screen).toHavePathname('/library/preparation');
     expect(screen).toHaveSearchParams({ scenario: 'crisis_risk' });
@@ -559,7 +569,6 @@ describe('the session preview after a start (R7)', () => {
     await fireEvent.press(box());
     await fireEvent.press(screen.getByRole('button', { name }));
     await waitFor(() => expect(screen).toHavePathname('/library/session'));
-    expect(readStartRequest()).toBeDefined();
     const loads = callsTo('/v1/scenarios').length;
     await act(async () => router.back());
     await waitFor(() => expect(screen.getByRole('heading', { name: preparationHeading(crisis.client_name) })).toBeVisible());
@@ -577,10 +586,11 @@ describe('the session preview after a start (R7)', () => {
   it('ignores a format or opt-in in a deep link, and goes back to the library', async () => {
     await signInForTest('approved');
     await renderRouter('./src/app', { initialUrl: '/library/session?scenario=crisis_risk&format=voice&optedIn=true' });
-    expect(screen.getByRole('header', { name: 'Session' })).toBeVisible();
+    expect(screen.getByRole('heading', { name: 'No practice session is open.' })).toBeVisible();
     expect(readStartRequest()).toBeUndefined();
-    expect(screen.queryByRole('link', { name: 'Back to preparation' })).toBeNull();
-    await fireEvent.press(screen.getByRole('link', { name: 'Back to library' }));
+    expect(callsTo('/v1/sessions')).toHaveLength(0);
+    expect(screen.queryByRole('button', { name: 'Back to preparation' })).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: 'Back to library' }));
     await waitFor(() => expect(screen).toHavePathname('/library'));
   });
 });

@@ -13,6 +13,17 @@ describe('the start request (R7)', () => {
     expect(readStartRequest()).toEqual({ scenarioId: 'crisis_risk', format: 'text', optedIn: true });
   });
 
+  it("carries the client's name and portrait colour for the session screen (#32)", () => {
+    setStartRequest({ scenarioId: 'crisis_risk', format: 'text', optedIn: true, clientName: 'Riley', avatarTone: 'amber' });
+    expect(readStartRequest()).toEqual({
+      scenarioId: 'crisis_risk',
+      format: 'text',
+      optedIn: true,
+      clientName: 'Riley',
+      avatarTone: 'amber',
+    });
+  });
+
   it('keeps its own copy, which nothing can change afterwards', () => {
     const request: { -readonly [K in keyof StartRequest]: StartRequest[K] } = {
       scenarioId: 'crisis_risk',

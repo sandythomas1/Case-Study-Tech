@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, type ReactNode, type RefObject } from 'react';
+import { useCallback, useEffect, useRef, type ComponentRef, type ReactNode, type RefObject } from 'react';
 import { Modal, Platform, StyleSheet, Text, View } from 'react-native';
 import { elevation } from '../theme/elevation';
 import { layout, useLayoutMode } from '../theme/layout';
@@ -25,6 +25,9 @@ type DialogProps = {
   busy?: boolean;
   // Where focus goes when the dialog closes, usually the control that opened it.
   returnFocusTo?: RefObject<FocusTarget | null>;
+  // Called once the dialog has fully closed. On web that is after the fade, when React Native Web
+  // has released its focus trap and put focus back, so a focus move made here sticks.
+  onClosed?(): void;
 };
 
 // A modal confirmation. On open, focus moves to Cancel, the safe choice. On web, React Native Web's
@@ -40,15 +43,37 @@ export function Dialog({
   onCancel,
   busy = false,
   returnFocusTo,
+  onClosed,
 }: DialogProps) {
   const cancelButton = useRef<FocusTarget>(null);
   const mode = useLayoutMode();
   const wasVisible = useRef(false);
 
+  const closedRef = useRef(onClosed);
+  closedRef.current = onClosed;
+  const returnRef = useRef(returnFocusTo);
+  returnRef.current = returnFocusTo;
+  const backdrop = useRef<ComponentRef<typeof View>>(null);
   useEffect(() => {
-    if (wasVisible.current && !visible && returnFocusTo) moveFocus(returnFocusTo.current);
+    if (wasVisible.current && !visible) {
+      if (Platform.OS === 'web') {
+        // The dialog fades out for a moment, and its focus trap holds on until it is gone. Let go of
+        // the pressed button now, so nothing in the closing dialog is focused or read out; focus moves
+        // on in `dismissed`, once the trap has been released.
+        const element = backdrop.current as unknown as HTMLElement | null;
+        const focused = document.activeElement as HTMLElement | null;
+        if (focused && element?.contains(focused)) focused.blur();
+      } else {
+        if (returnRef.current) moveFocus(returnRef.current.current);
+        closedRef.current?.();
+      }
+    }
     wasVisible.current = visible;
-  }, [visible, returnFocusTo]);
+  }, [visible]);
+  const dismissed = useCallback(() => {
+    if (returnRef.current) moveFocus(returnRef.current.current);
+    closedRef.current?.();
+  }, []);
 
   // Stable, because the web Modal re-runs onShow whenever the callback changes.
   const focusCancel = useCallback(() => moveFocus(cancelButton.current), []);
@@ -67,11 +92,12 @@ export function Dialog({
       animationType="fade"
       aria-label={webDialog ? title : undefined}
       onShow={focusCancel}
+      onDismiss={Platform.OS === 'web' ? dismissed : undefined}
       onRequestClose={() => {
         if (!busy) onCancel();
       }}
     >
-      <View style={styles.backdrop}>
+      <View ref={backdrop} style={styles.backdrop}>
         <View {...dialogSemantics} style={styles.dialog}>
           <Text accessibilityRole="header" style={[typeFor('cardTitle', mode), styles.title]}>{title}</Text>
           {children}

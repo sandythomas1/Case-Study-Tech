@@ -16,6 +16,8 @@ import {
 
 jest.mock('../src/auth/runtime', () => ({ session: jest.requireActual('./support/auth').testSession }));
 jest.mock('@react-native-google-signin/google-signin', () => jest.requireActual('./support/auth').googleSignInMock);
+// The session screen watches the device connection (#32).
+jest.mock('expo-network', () => jest.requireActual('./support/expoNetwork'));
 
 const deletionNotice = copy.deletionReceived;
 const deletionFailed = copy.deletionFailed;
@@ -55,14 +57,14 @@ describe('session changes while a protected screen is open', () => {
 
   it('returns the student to Sign in when the session is revoked during a token refresh', async () => {
     await renderRouter('./src/app', { initialUrl: '/library/session' });
-    expect(screen.getByRole('header', { name: 'Session' })).toBeVisible();
+    expect(screen.getByRole('heading', { name: 'No practice session is open.' })).toBeVisible();
     expireIdToken();
     testApi.mockRejectedValueOnce(new Error('revoked'));
     await act(async () => {
       await expect(testSession.accessToken()).rejects.toThrow('Sign in again.');
     });
     await expectSignInShown();
-    expect(screen.queryByRole('header', { name: 'Session' })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'No practice session is open.' })).toBeNull();
     expect(savedRefreshToken()).toBeNull();
     expect(screen.getByRole('status')).toHaveTextContent(copy.expired);
   });

@@ -236,7 +236,7 @@ describe('the preparation screen on the web', () => {
     await press(key);
     expect(push).toHaveBeenCalledTimes(1);
     expect(push).toHaveBeenCalledWith('/library/session');
-    expect(readStartRequest()).toEqual({ scenarioId: 'crisis_risk', format, optedIn: true });
+    expect(readStartRequest()).toEqual({ scenarioId: 'crisis_risk', format, optedIn: true, clientName: 'Riley', avatarTone: 'amber' });
   });
 
   it('does not start from a disabled button', async () => {

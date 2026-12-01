@@ -18,12 +18,46 @@ export function toRefusalCode(value: unknown): RefusalCode | undefined {
   return refusalCodes.find((code) => code === value);
 }
 
-// An HTTP failure from the accounts service. Carries the status and, at most,
+// The session service's stable error codes (#31), listed under the one status that carries each.
+// Read only from a session route (transport.ts); any other `detail` is dropped unread.
+const sessionCodesByStatus = {
+  400: ["invalid_turn", "invalid_request"],
+  403: ["opt_in_required"],
+  404: ["scenario_unavailable"],
+  409: [
+    "state_invalid",
+    "session_time_limit",
+    "session_expired",
+    "turn_limit_reached",
+  ],
+  503: ["persona_unavailable"],
+} as const;
+
+type SessionStatus = keyof typeof sessionCodesByStatus;
+export type SessionCode = (typeof sessionCodesByStatus)[SessionStatus][number];
+
+// Whether a session route's `status` can carry a code, so the transport reads no other body.
+export const carriesSessionCode = (status: number): status is SessionStatus =>
+  Object.prototype.hasOwnProperty.call(sessionCodesByStatus, status);
+
+// The session code strictly equal to `value` and allowed for `status`, or undefined.
+export function toSessionCode(
+  status: number,
+  value: unknown,
+): SessionCode | undefined {
+  if (!carriesSessionCode(status)) return undefined;
+  const allowed: readonly SessionCode[] = sessionCodesByStatus[status];
+  return allowed.find((code) => code === value);
+}
+
+export type ApiErrorCode = RefusalCode | SessionCode;
+
+// An HTTP failure from the accounts or session service. Carries the status and, at most,
 // one allowlisted code; never the response body.
 export class ApiError extends Error {
   constructor(
     readonly status: number,
-    readonly code?: RefusalCode,
+    readonly code?: ApiErrorCode,
   ) {
     super(
       status === 401 ? "Sign in again." : "The request could not be completed.",

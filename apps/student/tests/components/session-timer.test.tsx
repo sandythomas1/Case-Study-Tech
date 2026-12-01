@@ -53,13 +53,13 @@ describe('thresholdCrossed', () => {
   it.each([
     [301, 300, '5 minutes remaining.'],
     [121, 120, '2 minutes remaining.'],
-    [400, 250, '4 minutes 10 seconds remaining.'],
+    [400, 250, 'Less than 5 minutes remaining.'],
   ])('politely announces going from %i to %i', (before, after, message) => {
     expect(thresholdCrossed(before, after, thresholds)).toEqual({ message, assertive: false });
   });
 
-  it('announces only the current time left when one tick skips past several thresholds', () => {
-    expect(thresholdCrossed(400, 30, thresholds)).toEqual({ message: '30 seconds remaining.', assertive: false });
+  it('announces only the lowest threshold when one tick skips past several', () => {
+    expect(thresholdCrossed(400, 30, thresholds)).toEqual({ message: 'Less than 2 minutes remaining.', assertive: false });
   });
 
   it('says "1 minute" for a one-minute threshold', () => {
