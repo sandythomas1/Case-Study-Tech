@@ -24,9 +24,14 @@ jest.mock('@react-native-google-signin/google-signin', () => jest.requireActual(
 // The Library screen's heading on iOS, where the native tests run.
 const libraryHeading = 'Choose a practice';
 
+// Preparation opened without a scenario says it isn't available (#29).
+const preparationHeading = "This scenario isn't available.";
+// The screens whose title is a heading rather than a preview header.
+const headingTitles = [libraryHeading, preparationHeading];
+
 const protectedRoutes = [
   ['/library', libraryHeading],
-  ['/library/preparation', 'Preparation'],
+  ['/library/preparation', preparationHeading],
   ['/library/session', 'Session'],
   ['/library/report', 'Report'],
   ['/history', 'Score history'],
@@ -55,7 +60,7 @@ describe('protected routes when signed out', () => {
   it.each(protectedRoutes)('sends a deep link to %s to Sign in', async (path, title) => {
     await renderRouter('./src/app', { initialUrl: path });
     await expectSignInShown();
-    expect(screen.queryByRole(title === libraryHeading ? 'heading' : 'header', { name: title })).toBeNull();
+    expect(screen.queryByRole(headingTitles.includes(title) ? 'heading' : 'header', { name: title })).toBeNull();
     expect(screen.queryByText('Preview')).toBeNull();
   });
 
@@ -196,7 +201,7 @@ describe('Account', () => {
     for (const [path, title] of protectedRoutes) {
       await act(async () => router.push(path as Parameters<typeof router.push>[0]));
       await expectSignInShown();
-      expect(screen.queryByRole(title === libraryHeading ? 'heading' : 'header', { name: title })).toBeNull();
+      expect(screen.queryByRole(headingTitles.includes(title) ? 'heading' : 'header', { name: title })).toBeNull();
     }
   });
 

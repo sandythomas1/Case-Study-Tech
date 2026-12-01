@@ -133,6 +133,30 @@ describe('Button', () => {
     expect(screen.getByText('Cancel')).not.toHaveProp('accessibilityLiveRegion', 'polite');
   });
 
+  it('fills its container and keeps the label centred when asked to', async () => {
+    await render(<Button label="Go" fill onPress={jest.fn()} />);
+    expect(screen.getByRole('button', { name: 'Go' })).toHaveStyle({ alignSelf: 'stretch', flexGrow: 1, justifyContent: 'center' });
+  });
+
+  it('keeps its own size by default', async () => {
+    await render(<Button label="Go" onPress={jest.fn()} />);
+    expect(screen.getByRole('button', { name: 'Go' })).not.toHaveStyle({ flexGrow: 1 });
+  });
+
+  it('is described by nearby words: the hint on iOS and Android, the id on the web', async () => {
+    await render(<Button label="Go" description={{ id: 'go-hint', text: 'Tick the box first.' }} onPress={jest.fn()} />);
+    const button = screen.getByRole('button', { name: 'Go' });
+    expect(button).toHaveProp('accessibilityHint', 'Tick the box first.');
+    expect(button).toHaveProp('aria-describedby', 'go-hint');
+  });
+
+  it('has no description unless given one', async () => {
+    await render(<Button label="Go" onPress={jest.fn()} />);
+    const button = screen.getByRole('button', { name: 'Go' });
+    expect(button.props.accessibilityHint).toBeUndefined();
+    expect(button.props['aria-describedby']).toBeUndefined();
+  });
+
   it('gives callers a ref so focus can be moved to it', async () => {
     const ref = createRef<FocusTarget>();
     await render(<Button ref={ref} label="Go" onPress={jest.fn()} />);

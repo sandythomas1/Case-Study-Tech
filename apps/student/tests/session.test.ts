@@ -1,5 +1,10 @@
 import { Session, type Transport, type TokenStore } from "../src/auth/session";
 import { ApiError } from "../src/auth/transport";
+import {
+  clearStartRequest,
+  readStartRequest,
+  setStartRequest,
+} from "../src/session/startRequest";
 
 const notDeleted =
   "Your sign-in expired, so your account was not deleted. Sign in again to request deletion.";
@@ -86,6 +91,40 @@ describe("student session", () => {
     expect(session.state.status).toBe("anonymous");
     expect(saved()).toBeNull();
     await expect(session.accessToken()).rejects.toThrow();
+  });
+  describe("a start handed to the session screen", () => {
+    afterEach(() => clearStartRequest());
+    const startAs = async (session: Session) => {
+      await session.signIn("google-credential");
+      setStartRequest({ scenarioId: "crisis_risk", format: "text", optedIn: true });
+    };
+    it("is forgotten on sign-out, so the next student never inherits it", async () => {
+      const { session } = setup();
+      await startAs(session);
+      await session.signOut();
+      expect(readStartRequest()).toBeUndefined();
+    });
+    it("is forgotten when the account is deleted", async () => {
+      const { session } = setup();
+      await startAs(session);
+      await session.deleteAccount(true);
+      expect(readStartRequest()).toBeUndefined();
+    });
+    it("is forgotten when the sign-in expires", async () => {
+      const { session, api } = setup();
+      await startAs(session);
+      expireIdToken();
+      api.mockRejectedValueOnce(new ApiError(401));
+      await expect(session.accessToken()).rejects.toThrow();
+      expect(session.state.status).toBe("anonymous");
+      expect(readStartRequest()).toBeUndefined();
+    });
+    it("stays while the student is still signed in", async () => {
+      const { session } = setup();
+      await startAs(session);
+      await session.accessToken();
+      expect(readStartRequest()).toEqual({ scenarioId: "crisis_risk", format: "text", optedIn: true });
+    });
   });
   it("requires explicit deletion confirmation and clears the session after acceptance", async () => {
     const { session, api, saved } = setup();

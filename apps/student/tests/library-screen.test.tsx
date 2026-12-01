@@ -16,6 +16,8 @@ import { libraryBody, libraryItems } from './support/scenarios';
 
 jest.mock('../src/auth/runtime', () => ({ session: jest.requireActual('./support/auth').testSession }));
 jest.mock('@react-native-google-signin/google-signin', () => jest.requireActual('./support/auth').googleSignInMock);
+// Preparation, opened from a card, reads the phone's network (#29).
+jest.mock('expo-network', () => jest.requireActual('./support/expoNetwork'));
 
 // The native tests run as iOS, which has its own heading (Fig. 3).
 const heading = 'Choose a practice';
