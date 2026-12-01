@@ -1,4 +1,5 @@
 import { Tabs, useSegments } from 'expo-router';
+import type { ComponentType } from 'react';
 import { colors } from '../../components/Page';
 import { TabButton } from '../../components/TabButton';
 import { TabBarLabel } from '../../components/presentation/Navigation';
@@ -9,7 +10,19 @@ import { palette } from '../../theme/palette';
 const tabBar = { height: 'auto', minHeight: 64 } as const;
 const noTabBar = { display: 'none' } as const;
 
+// The speech bench (#20) replaces the tabs only in a build made with EXPO_PUBLIC_SPEECH_BENCH=1. The
+// flag is inlined at build time, so without it the require below is dropped and no bench code ships (T12).
+const BenchScreen: ComponentType | undefined =
+  process.env.EXPO_PUBLIC_SPEECH_BENCH === '1'
+    ? // eslint-disable-next-line @typescript-eslint/no-require-imports
+      require('../../bench/BenchScreen').BenchScreen
+    : undefined;
+
 export default function StudentLayout() {
+  return BenchScreen ? <BenchScreen /> : <StudentTabs />;
+}
+
+function StudentTabs() {
   const inSession = useSegments().at(-1) === 'session';
   return (
     <Tabs screenOptions={{

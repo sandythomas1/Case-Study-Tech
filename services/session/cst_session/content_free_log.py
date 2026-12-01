@@ -22,8 +22,13 @@ a sentence squashed into one word cannot pass as an id:
   pass as a scenario id.
 - ``scenario_version``: semantic version ``MAJOR.MINOR.PATCH``, up to four
   digits each.
+- ``provider``: a configured provider key, one lowercase word of up to 32
+  letters, digits, ``_`` or ``-``. Callers pass the key from configuration,
+  never free text.
 
-Counts (``completed``, ``failed``, ``overdue``) and ``duration_ms`` must be
+Counts (``completed``, ``failed``, ``overdue``, ``chars``) and the durations
+(``duration_ms`` and the speech stage timings ``stt_ms``, ``persona_ms``,
+``tts_first_chunk_ms``, ``tts_ms``, ``total_ms``, ``audio_ms``) must be
 non-negative and below ``2**63``; ``status_code`` must be 100 to 599.
 
 ``ContentFreeErrors`` is a pure ASGI middleware that turns an unhandled
@@ -78,10 +83,22 @@ _IDENTIFIER_FIELDS: dict[str, re.Pattern[str]] = {
     "session_id": _OPAQUE_ID,
     "scenario_id": re.compile(r"routine_intake|resistant_client|crisis_risk", re.ASCII),
     "scenario_version": re.compile(r"[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}", re.ASCII),
+    "provider": re.compile(r"[a-z][a-z0-9_-]{0,31}", re.ASCII),
 }
 # Named counts. infra/accounts/main.tf log metrics filter on jsonPayload.failed
 # and jsonPayload.overdue, so these stay top-level integers.
-_COUNT_FIELDS = frozenset({"completed", "failed", "overdue"})
+_COUNT_FIELDS = frozenset({"completed", "failed", "overdue", "chars"})
+_DURATION_FIELDS = frozenset(
+    {
+        "duration_ms",
+        "stt_ms",
+        "persona_ms",
+        "tts_first_chunk_ms",
+        "tts_ms",
+        "total_ms",
+        "audio_ms",
+    }
+)
 _NUMBER_LIMIT = 2**63
 
 _WRITE_LOCK = threading.Lock()
@@ -129,7 +146,7 @@ def _allowed(key: str, value: object) -> object | None:
         return value if 0 <= value < _NUMBER_LIMIT else None
     if key == "status_code" and isinstance(value, int):
         return value if 100 <= value <= 599 else None
-    if key == "duration_ms" and isinstance(value, int | float):
+    if key in _DURATION_FIELDS and isinstance(value, int | float):
         # Range first: math.isfinite raises on an int too large for a float.
         in_range = 0 <= value < _NUMBER_LIMIT and math.isfinite(value)
         return value if in_range else None

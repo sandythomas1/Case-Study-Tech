@@ -30,6 +30,11 @@ export default ts.config(
         window: 'readonly',
         document: 'readonly',
         fetch: 'readonly',
+        atob: 'readonly',
+        performance: 'readonly',
+        setImmediate: 'readonly',
+        beforeAll: 'readonly',
+        afterAll: 'readonly',
         URL: 'readonly',
         AbortSignal: 'readonly',
         HTMLElement: 'readonly',
@@ -50,4 +55,6 @@ export default ts.config(
       ],
     },
   },
+  // The speech bench (#20) must never log what it measures (L3).
+  { files: ['src/bench/**'], rules: { 'no-console': 'error' } },
 );

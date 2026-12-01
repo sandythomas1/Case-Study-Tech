@@ -140,6 +140,12 @@ class WorkflowInvariantsTest(unittest.TestCase):
         self.assertIn('--accounts-url "$accounts_url" --session-url "$session_url"', development)
         self.assertNotIn('--accounts-url "$ACCOUNTS_URL"', development)
 
+    def test_speech_bench_routes_follow_the_development_file_only(self) -> None:
+        # #20 T2: the gateway emits the bench paths only when this file sets speechBench.
+        development = _uncommented(self.jobs["development"])
+        self.assertIn("--environment infra/environments/development.json", development)
+        self.assertNotIn("--environment", _uncommented(self.jobs["production"]))
+
 
 class ProviderMatchesWorkflowTest(unittest.TestCase):
     @classmethod

@@ -16,14 +16,18 @@ only when it is no longer valid, and is never logged.
 import asyncio
 import json
 import re
-import threading
 import unicodedata
 from collections.abc import Sequence
-from typing import Any, Final, Literal, Protocol
+from typing import Any, Final, Literal
 
 import httpx
 from pydantic import BaseModel, ConfigDict, Field
 
+# Re-exported so existing callers keep importing the token seam from here.
+from cst_session.gcp_auth import CLOUD_PLATFORM_SCOPE as CLOUD_PLATFORM_SCOPE
+from cst_session.gcp_auth import AdcTokenSource as AdcTokenSource
+from cst_session.gcp_auth import TokenSource as TokenSource
+from cst_session.gcp_auth import TokenUnavailable as TokenUnavailable
 from cst_session.persona.port import (
     PersonaFailure,
     PersonaMessage,
@@ -35,7 +39,6 @@ from cst_session.persona.port import (
 AGENT_PLATFORM_HOSTS: Final = {"us": "https://aiplatform.us.rep.googleapis.com"}
 PERSONA_DEADLINE_S: Final = 20
 MAX_RESPONSE_BYTES: Final = 256 * 1024
-CLOUD_PLATFORM_SCOPE: Final = "https://www.googleapis.com/auth/cloud-platform"
 ACCEPTED_FINISH_REASONS: Final = frozenset({"STOP", "MAX_TOKENS"})
 
 _MODEL = re.compile(r"gemini-[a-z0-9.-]{1,48}", re.ASCII)
@@ -46,48 +49,6 @@ _ROLES: Final = {"student": "user", "client": "model"}
 
 class PersonaConfigError(ValueError):
     """The persona endpoint settings are not allowed. Stops startup."""
-
-
-class TokenUnavailable(Exception):
-    """No access token could be obtained. The message is fixed."""
-
-    def __init__(self) -> None:
-        super().__init__("token_unavailable")
-
-
-class TokenSource(Protocol):
-    def token(self) -> str:
-        """A valid access token. Blocking; raises ``TokenUnavailable``."""
-        ...
-
-
-class AdcTokenSource:
-    """Application Default Credentials, loaded on first use and refreshed when invalid."""
-
-    def __init__(self) -> None:
-        self._lock = threading.Lock()
-        self._credentials: Any = None
-
-    def token(self) -> str:
-        # Imported here so the module imports without the auth stack loaded.
-        import google.auth
-        import google.auth.exceptions
-        import google.auth.transport.requests
-
-        with self._lock:
-            try:
-                if self._credentials is None:
-                    self._credentials, _ = google.auth.default(
-                        scopes=[CLOUD_PLATFORM_SCOPE]
-                    )
-                if not self._credentials.valid:
-                    self._credentials.refresh(google.auth.transport.requests.Request())
-                token = self._credentials.token
-            except (google.auth.exceptions.GoogleAuthError, OSError, ValueError):
-                raise TokenUnavailable() from None
-        if not isinstance(token, str) or not token:
-            raise TokenUnavailable()
-        return token
 
 
 def endpoint_url(*, project: str, location: str, model: str) -> str:

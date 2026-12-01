@@ -12,6 +12,17 @@ mock_provider "google" {
   }
 }
 
+# A mock provider cannot import, so the imported Deepgram secret (#20) needs an override.
+# tests/speech_bakeoff.tftest.hcl checks the import itself.
+override_resource {
+  target          = google_secret_manager_secret.deepgram_api_key
+  override_during = plan
+  values = {
+    id        = "projects/casestudy-tech-dev-2e03d0/secrets/deepgram-api-key"
+    secret_id = "deepgram-api-key"
+  }
+}
+
 variables {
   # Synthetic digests: the plan only needs syntactically valid pinned images.
   session_image = "us-docker.pkg.dev/cloudrun/container/hello@sha256:0000000000000000000000000000000000000000000000000000000000000000"

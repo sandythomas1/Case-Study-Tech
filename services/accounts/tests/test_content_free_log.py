@@ -453,3 +453,54 @@ def test_other_scopes_pass_through_untouched():
     run_middleware(lifespan_app, "lifespan", FakeServer())
 
     assert seen == ["lifespan"]
+
+
+# --- Speech bench fields (#20) ---------------------------------------------------
+
+SPEECH_DURATIONS = (
+    "stt_ms",
+    "persona_ms",
+    "tts_first_chunk_ms",
+    "tts_ms",
+    "total_ms",
+    "audio_ms",
+)
+
+
+def test_the_speech_stage_timings_and_chars_are_kept(capsys):
+    fields: dict[str, Any] = dict.fromkeys(SPEECH_DURATIONS, 125)
+    log_event("speech_bench_turn", provider="alpha", chars=42, **fields)
+
+    line = only_line(capsys)
+    assert line["provider"] == "alpha"
+    assert line["chars"] == 42
+    assert all(line[name] == 125 for name in SPEECH_DURATIONS)
+
+
+@pytest.mark.parametrize("field", [*SPEECH_DURATIONS, "chars"])
+@pytest.mark.parametrize("value", [-1, True, "12", float("nan"), 2**63])
+def test_a_bad_speech_number_is_dropped(capsys, field, value):
+    log_event("speech_bench_turn", **{field: value})
+
+    assert field not in only_line(capsys)
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        SYNTHETIC_TURN,
+        "Alpha",
+        "two words",
+        "9alpha",
+        "a" * 33,
+        "",
+        7,
+        "alpha\n",
+    ],
+)
+def test_a_provider_that_is_not_one_key_is_dropped(capsys, value):
+    log_event("speech_bench_turn", provider=value)
+
+    line = only_line(capsys)
+    assert "provider" not in line
+    assert "hopeless" not in json.dumps(line)

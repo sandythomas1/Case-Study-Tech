@@ -24,7 +24,7 @@ dev = [
 pythonpath = ["."]
 testpaths = ["tests"]
 markers = [
-    "live: calls the real persona model on the dev project; owner-run only (uv run pytest -m live)",
+    "live: calls the real persona or speech providers on the dev project; owner-run only (uv run pytest -m live)",
 ]
 addopts = "-m 'not live'"
 

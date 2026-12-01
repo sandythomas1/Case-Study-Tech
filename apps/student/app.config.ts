@@ -12,5 +12,11 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     'expo-secure-store',
     ...(iosUrlScheme ? [['@react-native-google-signin/google-signin', { iosUrlScheme }] as PluginEntry] : []),
   ];
-  return { ...config, name, slug, plugins: [...(config.plugins ?? []), ...accountPlugins] };
+  // The speech bench (#20) only plays audio from memory. Listed with every default off so a prebuild
+  // never adds background audio, a foreground service or a permission (T3).
+  const audioPlugin: PluginEntry = [
+    'react-native-audio-api',
+    { iosBackgroundMode: false, androidForegroundService: false, androidPermissions: [] },
+  ];
+  return { ...config, name, slug, plugins: [...(config.plugins ?? []), ...accountPlugins, audioPlugin] };
 };

@@ -502,6 +502,49 @@ def test_carryover_no_route_takes_audio_or_a_websocket() -> None:
     }
 
 
+def test_carryover_with_the_bench_on_only_the_bench_turn_takes_audio() -> None:
+    # #20 A7: the dev-only speech bench adds two POST routes and still no
+    # websocket. Only the turn route takes uploaded audio.
+    from typing import get_type_hints
+
+    from fastapi.routing import APIRoute
+
+    from cst_session.bench.routes import (
+        CLIPS_PATH,
+        TURNS_PATH,
+        BenchTurnRequest,
+        register_bench_routes,
+    )
+    from tests.api_fakes import api
+
+    target = api()
+    app = target.client.app
+    register_bench_routes(
+        app,  # type: ignore[arg-type]
+        target.h.sessions,
+        {},
+        guard=app.state.approval_guard,  # type: ignore[attr-defined]
+    )
+    routes = app.routes  # type: ignore[attr-defined]
+    assert all(isinstance(route, APIRoute) for route in routes)
+    added = {route.path for route in routes} - {
+        "/health",
+        "/v1/sessions",
+        "/v1/sessions/turns",
+        "/v1/sessions/end",
+        "/v1/scenarios",
+    }
+    assert added == {CLIPS_PATH, TURNS_PATH}
+    takes_audio = {
+        route.path
+        for route in routes
+        if "audio"
+        in getattr(get_type_hints(route.endpoint).get("body"), "model_fields", {})
+    }
+    assert takes_audio == {TURNS_PATH}
+    assert "audio" in BenchTurnRequest.model_fields
+
+
 # --- carry-over #72: the copied guard with the real identity adapters -----------
 
 

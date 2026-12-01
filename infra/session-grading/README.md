@@ -26,6 +26,8 @@ in the table below.
 | `cst-session` | `cstSessionIdentity`: `firebaseauth.users.get`, `datastore.databases.get`, `datastore.entities.get` | Project |
 | `cst-grading` | `cstGrading`: `datastore.databases.get`, `datastore.entities.get`, `datastore.entities.create` | Project |
 | `cst-session`, `cst-grading` | `cstAgentPlatformInvoke`: `aiplatform.endpoints.predict` | Project |
+| `cst-session` | `cstSpeechRecognize`: `speech.recognizers.recognize` | Project (#20) |
+| `cst-session` | `roles/secretmanager.secretAccessor` | `deepgram-api-key` secret only (authoritative binding, #20) |
 | `cst-build` (from `infra/accounts`) | `roles/artifactregistry.writer` | `practice` repository only |
 
 No primitive role, no `allUsers` invoker, no downloaded key. The session's read-only identity role
@@ -46,6 +48,34 @@ overwriting a score.
 and training jobs. It is also a zero-retention control: without `cachedContents.create` or
 `batchPredictionJobs.create`, neither service can create a context cache or a batch job. Adding any
 permission needs an owner decision and an update to `docs/decisions/agent-platform-governance.md`.
+
+## Speech bake-off (#20)
+
+`speech.googleapis.com` and `texttospeech.googleapis.com` are enabled. `local.speech` pins the `us`
+location and the `us-speech.googleapis.com` and `us-texttospeech.googleapis.com` hosts, passed to
+the session as `CST_SPEECH_LOCATION`, `CST_SPEECH_STT_HOST` and `CST_SPEECH_TTS_HOST`. They are
+locals, so no tfvars can select `global`.
+
+`cstSpeechRecognize` holds only `speech.recognizers.recognize`, for sync recognize on the implicit
+`_` recognizer with inline config. No identity can create, update or delete a recognizer, and no
+predefined `roles/speech.*` role is granted. **Cloud TTS has no data-plane permission to grant:
+any identity in this project can call `text:synthesize` once the API is on.** The live smoke test
+(`services/session/tests/live/test_live_speech.py`) confirms `cst-session` can synthesize with no role.
+
+The hand-created `deepgram-api-key` secret is adopted with an `import` block. Terraform manages its
+metadata only: there is no `secret_version` resource, so the value never enters configuration or
+state. `prevent_destroy` and `deletion_protection` block any delete. The owner checks the plan reads
+"1 to import" and "0 to destroy" before applying (`specs/020-speech-bakeoff/runbook.md`).
+
+| Variable | Default | Effect when true |
+|---|---|---|
+| `inject_deepgram_api_key` | `false` | Sets `CST_DEEPGRAM_API_KEY` from the secret by reference, and offers Deepgram to the bench |
+| `speech_bench_enabled` | `false` | Sets `CST_SPEECH_BENCH=enabled` and `CST_SPEECH_BENCH_PROVIDERS`. Refused outside `casestudy-tech-dev-2e03d0` |
+
+`CST_SPEECH_PROVIDER` stays unset until the #20 ADR is approved. No Data Access audit config exists
+for the speech APIs (T6-2), and `test_speech_terraform.py` keeps it that way. The Speech quota cap
+is set in the console, not here: the provider has no Service Usage quota-override resource and the
+Speech V2 metric names are unverified.
 
 ## Gemini Enterprise Agent Platform models and region (#65)
 

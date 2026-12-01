@@ -125,7 +125,8 @@ jobs:
           mkdir -p "$work"
           python3 -I scripts/ci/deploy/gateway_config.py render --template infra/gateway.yaml.template \
             --out "$work/accounts.yaml" --project-id "$PROJECT_ID" \
-            --accounts-url "$accounts_url" --session-url "$session_url"
+            --accounts-url "$accounts_url" --session-url "$session_url" \
+            --environment infra/environments/development.json
           live="$(gcloud api-gateway gateways describe accounts --project="$PROJECT_ID" --location="$REGION" --format='value(apiConfig)')"
           gcloud api-gateway api-configs describe "${live##*/}" --api=accounts --project="$PROJECT_ID" \
             --view=FULL --format=json > "$work/live.json"

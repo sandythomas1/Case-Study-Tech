@@ -14,5 +14,6 @@
   "sessionImage": "us-docker.pkg.dev/cloudrun/container/hello@sha256:04e460afdf4c4c8e615b809d3b41249f89af11ef5358a81fc62b3f09a70c6169",
   "gradingImage": "us-docker.pkg.dev/cloudrun/container/hello@sha256:04e460afdf4c4c8e615b809d3b41249f89af11ef5358a81fc62b3f09a70c6169",
   "iosBundleIdentifier": "com.casestudytech.student",
-  "androidPackage": "com.casestudytech.student"
+  "androidPackage": "com.casestudytech.student",
+  "speechBench": true
 }

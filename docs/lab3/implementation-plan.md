@@ -201,7 +201,8 @@ Architecture: speech APIs and Agent Platform persona and scoring inference (Fig.
 
 - A speech provider interface in the session service (speech-to-text and text-to-speech, or
   speech-to-speech) with a fake implementation for tests.
-- Prototype adapters for OpenAI and Google Cloud Speech behind that interface.
+- Prototype adapters for Google Cloud Speech and Deepgram behind that interface. OpenAI was dropped
+  (owner decision 2026-11-22) and Azure parked (owner decision 2026-12-01, #102).
 - A benchmark harness that drives scripted synthetic turns and records round-trip latency, voice
   quality ratings and cost per 10-minute session.
 - A provider decision record (ADR) covering latency p50/p95, quality, cost, availability and
@@ -235,7 +236,7 @@ Fig. 1: speech API and Agent Platform boxes and the zero-retention note. This ph
 #### Candidate GitHub Issues
 
 - Define the replaceable speech provider interface and its fake
-- Benchmark OpenAI and Google speech for latency, quality and cost
+- Benchmark Google and Deepgram speech for latency, quality and cost
 - Obtain written zero-retention and no-training terms for speech and Agent Platform
 - Configure Agent Platform for zero data retention and record the settings
 - Record the speech provider decision as an ADR
@@ -705,7 +706,7 @@ board fields for each change, and the NEW-n IDs used while it was proposed, are 
 | #30 | State the educational boundary across the product | 1 | RC-21 | #28 | keep | The report disclaimer lands with #38. Figs. 3, 4, 6 |
 | #19 | Verify zero-retention and no-training terms for AI and speech providers | 2 | RC-05, OQ-02, DD-04 | — (day one) | keep | Waits on vendors and blocks only the release. Feeds CD-1 and CD-2 |
 | #64 | Define the replaceable speech provider interface and its fake | 2 | RC-16, DD-09 | #18 | new | Contract for #20 and #43; includes the contract test |
-| #20 | Benchmark OpenAI and Google speech and record the provider ADR | 2 | OQ-01, RISK-02, PA-2 | #64; #19 only at the release gate (no link) | rewrite | The latency target is already set (PA-2). Measures from a device and web client (IR-3). Interface work moves to #64 |
+| #20 | Benchmark Google and Deepgram speech and record the provider ADR (retitled 2026-12-01: OpenAI dropped, Azure parked) | 2 | OQ-01, RISK-02, PA-2 | #64; #19 only at the release gate (no link) | rewrite | The latency target is already set (PA-2). Measures from a device and web client (IR-3). Interface work moves to #64 |
 | #65 | Configure Agent Platform for zero data retention and record the governance settings | 2 | RC-05, DD-04, OD-2 | #18; #19 for terms status only (no link) | new | Settles OD-2 (which models). Signed vendor documents stay out of the repo |
 | #66 | Define the completed-session handoff contract | 3 | RC-09, RC-10, DD-02 | #63 | new | Phase 5 builds against it (§4 rule 3) |
 | #31 | Session service for lifecycle, persona turns, and time limits | 3 | US-04, RC-03, RC-09, RC-10 | #63, #66, #26, #27, **OD-1** | keep | Went back to Backlog for OD-1. OD-1 was resolved on 2026-10-31 (ARCHITECTURE AD-1: signed, client-held state), so only its Issue blockers remain |

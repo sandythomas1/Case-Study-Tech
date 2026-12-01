@@ -5,13 +5,13 @@ the accounts service (``tests/test_identity_copy.py`` keeps the copies equal).
 The owner always comes from the verified token: no request carries a UID.
 
 A request passes, outermost first: the no-store headers, CORS, the request
-limits (no query string, a 1 MiB body cap), the content-free error wrapper and
-then the router. Every error body is a fixed code, so nothing a student wrote
+limits (no query string, a 1 MiB body cap, 2 MiB on the speech bench turn
+path), the content-free error wrapper and then the router. Every error body is a fixed code, so nothing a student wrote
 and nothing from the persona call is echoed (T3).
 """
 
 import json
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Mapping
 from typing import Annotated, Final, Literal
 
 from fastapi import Depends, FastAPI, Request
@@ -38,6 +38,12 @@ from .scenarios import Scenario
 from .state import MAX_STATE_CHARS, StateRejected
 
 MAX_BODY_BYTES: Final = 1024 * 1024
+# Per-path caps that differ from MAX_BODY_BYTES, set in code only (#20, T5).
+# The bench turn carries up to 20 s of base64 audio. With the bench off the
+# path does not exist, so its larger cap only reaches a 404.
+PATH_BODY_CAPS: Final[Mapping[str, int]] = {
+    "/v1/sessions/speech-bench/turns": 2 * 1024 * 1024,
+}
 REFUSED_ORIGINS: Final = frozenset({"*", "null"})
 _START_REFUSED_STATUS: Final = {"scenario_unavailable": 404, "opt_in_required": 403}
 
@@ -128,14 +134,21 @@ def _fixed(status: int, code: str) -> JSONResponse:
 class RequestLimits:
     """Refuses a query string (400) and a body over the cap (413) before parsing (T9).
 
-    A declared ``Content-Length`` over the cap is refused without reading. A
+    The cap is ``path_caps[path]`` when the path is listed, else
+    ``max_body_bytes``. A declared ``Content-Length`` over the cap is refused without reading. A
     chunked body is read only up to the cap. The accepted body is replayed to
     the app unchanged.
     """
 
-    def __init__(self, app: ASGIApp, max_body_bytes: int = MAX_BODY_BYTES) -> None:
+    def __init__(
+        self,
+        app: ASGIApp,
+        max_body_bytes: int = MAX_BODY_BYTES,
+        path_caps: Mapping[str, int] = PATH_BODY_CAPS,
+    ) -> None:
         self.app = app
         self.max_body_bytes = max_body_bytes
+        self.path_caps = dict(path_caps)
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http":
@@ -144,11 +157,12 @@ class RequestLimits:
         if scope.get("query_string"):
             await _send_fixed(send, 400, "invalid_request")
             return
+        cap = self.path_caps.get(scope.get("path", ""), self.max_body_bytes)
         declared = _content_length(scope)
         if declared == "invalid":
             await _send_fixed(send, 400, "invalid_request")
             return
-        if declared is not None and declared > self.max_body_bytes:
+        if declared is not None and declared > cap:
             await _send_fixed(send, 413, "request_too_large")
             return
         body = bytearray()
@@ -157,7 +171,7 @@ class RequestLimits:
             if message["type"] == "http.disconnect":
                 return
             body += message.get("body", b"")
-            if len(body) > self.max_body_bytes:
+            if len(body) > cap:
                 await _send_fixed(send, 413, "request_too_large")
                 return
             if not message.get("more_body", False):
