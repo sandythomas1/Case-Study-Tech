@@ -60,3 +60,6 @@
 - D5 DONE qa-tester re-check: PASS 5/5; P-1, Q-1, Q-2 resolved in browser; 462/462 jest (one env-timeout flake, rerun
   green), 5/5 Playwright, axe 0. GIF re-recorded at true 1280 px. Gallery route removed.
 - Phase 6: shipping #58 under the standing dev-PR rule.
+- Shipped: commit 6a9c1be, PR #148 into dev. Demo on pr-media 62e7940. #58 → Agent Review with progress comment, ACs
+  ticked. #75 Backlog → Ready (comment). Merge waits for the owner's OK (gh runs as the owner identity).
+- Merged: the owner merged PR #148 into dev on 2026-12-01. #58 is Done in Dev.
