@@ -139,3 +139,30 @@ Lead run: 2026-11-30 · Branch: `feature/28-scenario-library` from `origin/dev` 
   - `specs/028-scenario-library/demo/`, because the media goes to pr-media;
   - `docs/current_feature_plans/028-scenario-library.md`, the process file, deleted after merge;
   - the unrelated `output/` changes, the specs/058 log and other specs' demo folders.
+- Shipped: commit bcb1cf5, PR #151 into dev, media on pr-media at 4b52804. Board → Agent Review;
+  progress comment issuecomment-7301436537.
+- CI on #151: every #28 job passed. The Student app job failed at `npm audit --audit-level=high`:
+  GHSA-ghv9-86vm-4v8m (cross-spawn < 7.1.0, critical) was published 2026-12-01 02:58 UTC, after dev's
+  last green run, so it fails every branch. Not #28's change. L2 DECISION NEEDED sent.
+- **Owner decision D4 (2026-11-30), verbatim choice:** "Separate chore PR (Recommended)".
+  - PR #152 (`chore/cross-spawn-7.1.0`) bumps cross-spawn to 7.1.2 in the lockfile, +3/−3. I edited
+    it by hand because `npm update` on Windows also dropped the Linux-only `@emnapi/*` entries.
+  - Checks: audit exit 0, npm ci, lint, typecheck, and npm test 665/665.
+  - **Owner decision D5 (2026-11-30), verbatim choice:** "You merge it now (Recommended)". It covers
+    this one chore merge only. Merged at 7c8d145, and dev is merged into this branch to re-run CI.
+
+## Phase 7: Learn and close
+- Lessons appended to `memory/lessons/2026-11.md`:
+  - A flag another open Issue governs is a conflict at intake, not later
+  - A client allow-list of server ids must skip unknown ids, not reject the list
+  - Agents hit maxTurns on two-component batches and on Playwright QA
+  - `npm update <pkg>` on Windows prunes other platforms' optional lockfile entries
+- Final roster: implementer, ux-language-advocate, qa-tester, security-reviewer, policy-reviewer.
+  Skipped: architect, domain-expert, product-owner, critic.
+- Dispatches: 11 in total.
+  - implementer 4: batch 1, batch 2, its continuation, fix round 1
+  - ux-language-advocate 2: design, review
+  - qa-tester 3: verify, its continuation, re-check
+  - security-reviewer 1
+  - policy-reviewer 1
+- Owner decisions: D1 data source, D2 client names, D3 crisis flag, D4 chore PR, D5 merging #152.
