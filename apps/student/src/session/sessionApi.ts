@@ -1,0 +1,170 @@
+import { ApiError } from '../auth/errors';
+import { handedOff, type ProtectedSession } from '../auth/handedOff';
+import type { ScenarioId } from '../library/scenarios';
+
+// The client for a text practice session on the session service (#31). The signed `state` the
+// server returns is the whole conversation: it is passed back on every call and held only in the
+// screen's memory (R5, DAT-1). Nothing here logs, stores or tracks it.
+
+// The server's persona deadline is 20 seconds, so a turn waits longer than the default 15.
+export const TURN_TIMEOUT_MS = 25_000;
+
+// Transcript storage D4 requires a per-session "don't save" notice before a transcript may be
+// saved. That notice has no owner Issue yet, so every session is started with saving off (R1).
+const SAVE_TRANSCRIPT = false;
+
+export type EndedBy = 'student' | 'time_limit';
+// Why the session went unscored. `unknown` stands for a reason this version doesn't know yet: the
+// session still ended unscored, so the screen says so in general words.
+export type EndReason = 'grading_unavailable' | 'empty_session' | 'not_gradable' | 'unknown';
+const knownReasons = ['grading_unavailable', 'empty_session', 'not_gradable'] as const;
+
+// `left` in every result means the sign-in or access screens took over (an expired sign-in, an
+// account being deleted, or access no longer approved). The session moves the student on.
+export type SessionStart =
+  | { kind: 'started'; state: string; timeLimitMs: number; remainingMs: number }
+  | { kind: 'unavailable' }
+  | { kind: 'opt-in' }
+  | { kind: 'failed' }
+  | { kind: 'left' };
+
+// `lost`: the held state can't be used again, so the caller drops it and the attempt is unscored.
+// `retryable`: nothing changed on the server; the same text can be sent again with the same state.
+export type TurnResult =
+  | { kind: 'reply'; reply: string; state: string; remainingMs: number }
+  | { kind: 'time-up' }
+  | { kind: 'lost' }
+  | { kind: 'turn-limit' }
+  | { kind: 'rejected' }
+  | { kind: 'retryable' }
+  | { kind: 'left' };
+
+// `failed` keeps the state, so ending can be tried again. `lost` means it can't be ended.
+export type EndResult =
+  | { kind: 'ended'; endedBy: EndedBy; reason: EndReason }
+  | { kind: 'lost' }
+  | { kind: 'failed' }
+  | { kind: 'left' };
+
+type Fields = Record<string, unknown>;
+
+// `body` as a record with exactly `keys` as its own keys, or undefined.
+function exactly(body: unknown, keys: readonly string[]): Fields | undefined {
+  if (typeof body !== 'object' || body === null || Array.isArray(body)) return undefined;
+  const own = Object.keys(body);
+  if (own.length !== keys.length || !keys.every((key) => own.includes(key))) return undefined;
+  return body as Fields;
+}
+
+const isText = (value: unknown): value is string => typeof value === 'string' && value.trim() !== '';
+
+const isMilliseconds = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
+
+const oneOf = <T extends string>(allowed: readonly T[], value: unknown): T | undefined =>
+  allowed.find((known) => known === value);
+
+function parseStarted(body: unknown): SessionStart | undefined {
+  const fields = exactly(body, ['session_id', 'state', 'time_limit_ms', 'remaining_ms']);
+  if (!fields) return undefined;
+  const { session_id: sessionId, state, time_limit_ms: limit, remaining_ms: remaining } = fields;
+  if (!isText(sessionId) || !isText(state) || !isMilliseconds(limit) || limit === 0) return undefined;
+  if (!isMilliseconds(remaining) || remaining > limit) return undefined;
+  return { kind: 'started', state, timeLimitMs: limit, remainingMs: remaining };
+}
+
+function parseReply(body: unknown): TurnResult | undefined {
+  const fields = exactly(body, ['reply', 'state', 'remaining_ms']);
+  if (!fields) return undefined;
+  const { reply, state, remaining_ms: remaining } = fields;
+  if (!isText(reply) || !isText(state) || !isMilliseconds(remaining)) return undefined;
+  return { kind: 'reply', reply, state, remainingMs: remaining };
+}
+
+function parseEnded(body: unknown): EndResult | undefined {
+  const fields = exactly(body, ['outcome', 'reason', 'ended_by']);
+  if (!fields || fields.outcome !== 'unscored') return undefined;
+  const endedBy = oneOf<EndedBy>(['student', 'time_limit'], fields.ended_by);
+  if (!isText(fields.reason) || !endedBy) return undefined;
+  return { kind: 'ended', endedBy, reason: oneOf(knownReasons, fields.reason) ?? 'unknown' };
+}
+
+const failedWith = (error: unknown, status: number, code?: string) =>
+  error instanceof ApiError && error.status === status && (code === undefined || error.code === code);
+
+// The signed state can no longer be used: forged, foreign or rebound (`state_invalid`), or past the
+// end grace (`session_expired`, which lifecycle.py raises only once the time limit plus 60 s has
+// passed, so it is never a time-up the server would still record).
+const stateUnusable = (error: unknown) =>
+  failedWith(error, 409, 'state_invalid') || failedWith(error, 409, 'session_expired');
+
+function startFailure(error: unknown): SessionStart {
+  if (failedWith(error, 404, 'scenario_unavailable')) return { kind: 'unavailable' };
+  if (failedWith(error, 403, 'opt_in_required')) return { kind: 'opt-in' };
+  return { kind: 'failed' };
+}
+
+function turnFailure(error: unknown): TurnResult {
+  if (failedWith(error, 409, 'session_time_limit')) return { kind: 'time-up' };
+  if (failedWith(error, 409, 'turn_limit_reached')) return { kind: 'turn-limit' };
+  // The persona failed, and the server signs no state for a failed turn (#31 owner decision).
+  if (stateUnusable(error) || failedWith(error, 503, 'persona_unavailable')) return { kind: 'lost' };
+  // The server refused this text; sending it again would be refused again.
+  if (failedWith(error, 400) || failedWith(error, 413)) return { kind: 'rejected' };
+  return { kind: 'retryable' };
+}
+
+function endFailure(error: unknown): EndResult {
+  return stateUnusable(error) ? { kind: 'lost' } : { kind: 'failed' };
+}
+
+// Calls `path` and reads the answer with `parse`. Never throws.
+async function call<T extends { kind: string }>(
+  session: ProtectedSession,
+  request: { path: string; body: unknown; timeoutMs?: number },
+  parse: (body: unknown) => T | undefined,
+  onFailure: (error: unknown) => T,
+  malformed: T,
+): Promise<T | { kind: 'left' }> {
+  let body: unknown;
+  try {
+    body =
+      request.timeoutMs === undefined
+        ? await session.protectedRequest(request.path, 'POST', request.body)
+        : await session.protectedRequest(request.path, 'POST', request.body, { timeoutMs: request.timeoutMs });
+  } catch (error) {
+    return handedOff(error, session) ? { kind: 'left' } : onFailure(error);
+  }
+  return parse(body) ?? malformed;
+}
+
+// Starts a text session for `scenarioId` with this visit's opt-in. The server checks both (SES-2).
+export function startSession(
+  session: ProtectedSession,
+  request: Readonly<{ scenarioId: ScenarioId; optedIn: boolean }>,
+): Promise<SessionStart> {
+  const body = {
+    scenario_id: request.scenarioId,
+    crisis_opt_in: request.optedIn,
+    save_transcript: SAVE_TRANSCRIPT,
+    modality: 'text',
+  };
+  return call(session, { path: '/v1/sessions', body }, parseStarted, startFailure, { kind: 'failed' });
+}
+
+// Sends the student's `text` with the held `state`. A malformed reply changed nothing the app
+// holds, so it is worth retrying with the same state.
+export function sendTurn(session: ProtectedSession, state: string, text: string): Promise<TurnResult> {
+  return call(
+    session,
+    { path: '/v1/sessions/turns', body: { state, text }, timeoutMs: TURN_TIMEOUT_MS },
+    parseReply,
+    turnFailure,
+    { kind: 'retryable' },
+  );
+}
+
+// Ends the session with the held `state`. The outcome is always unscored until #68.
+export function endSession(session: ProtectedSession, state: string): Promise<EndResult> {
+  return call(session, { path: '/v1/sessions/end', body: { state } }, parseEnded, endFailure, { kind: 'failed' });
+}

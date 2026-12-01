@@ -14,6 +14,8 @@ const libraryHeading = 'Choose a practice';
 const viewRoutineIntake = 'View scenario: Jordan, Routine intake';
 const preparationHeading = 'Prepare to meet Jordan';
 const startInText = 'Start in text';
+const sessionStartFailed = "We couldn't start your session.";
+const noSession = 'No practice session is open.';
 
 beforeEach(async () => {
   process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID = 'test-web-client-id';
@@ -23,7 +25,7 @@ beforeEach(async () => {
 });
 
 describe('student navigation preview before sign-in', () => {
-  it('signs in from Welcome, prepares a scenario, explores the practice preview, and returns to Library without creating a result', async () => {
+  it('signs in from Welcome, prepares a scenario, opens the session without the tab bar, and returns to Library without creating a result', async () => {
     await renderRouter('./src/app', { initialUrl: '/' });
     expect(screen.getByRole('header', { name: 'Welcome' })).toBeVisible();
     await fireEvent.press(screen.getByRole('button', { name: 'Continue with Google' }));
@@ -35,14 +37,15 @@ describe('student navigation preview before sign-in', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: startInText })).toBeEnabled());
     await fireEvent.press(screen.getByRole('button', { name: startInText }));
     await waitFor(() => expect(screen).toHavePathname('/library/session'));
-    for (const [label, path] of [['Preview Report', '/library/report']]) {
-      await fireEvent.press(screen.getByRole('link', { name: label }));
-      expect(screen).toHavePathname(path);
-      expect(screen.getByText('Preview')).toBeVisible();
-      expect(screen.getByRole('button', { name: 'Library', selected: true })).toBeVisible();
-    }
-    await fireEvent.press(screen.getByRole('link', { name: 'Return to Library' }));
-    expect(screen).toHavePathname('/library');
+    // The fake API has no session service, so the start fails and nothing is created.
+    expect(await screen.findByRole('heading', { name: sessionStartFailed })).toBeVisible();
+    expect(screen.getByRole('heading', { name: 'Jordan' })).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Library' })).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: 'Back to preparation' }));
+    await waitFor(() => expect(screen).toHavePathname('/library/preparation'));
+    expect(screen.getByRole('button', { name: 'Library', selected: true })).toBeVisible();
+    await fireEvent.press(screen.getByRole('link', { name: 'Back to library' }));
+    await waitFor(() => expect(screen).toHavePathname('/library'));
     expect(screen.getByRole('heading', { name: libraryHeading })).toBeVisible();
     expect(screen.getByRole('button', { name: 'Library', selected: true })).toBeVisible();
   });
@@ -65,14 +68,21 @@ describe('student navigation preview after sign-in', () => {
   beforeEach(signInForTest);
 
   it.each([
-    // Without a start from Preparation, the session preview has no scenario to go back to.
-    ['/library/session', 'Session', 'Back to library', '/library'],
     ['/library/report', 'Report', 'Back to Session', '/library/session'],
   ])('opens %s directly and provides a working backward destination', async (path, title, back, destination) => {
     await renderRouter('./src/app', { initialUrl: path });
     expect(screen.getByRole('header', { name: title })).toBeVisible();
     await fireEvent.press(screen.getByRole('link', { name: back }));
     expect(screen).toHavePathname(destination);
+  });
+
+  it('opens the session directly, says none is open, and goes back to Library', async () => {
+    await renderRouter('./src/app', { initialUrl: '/library/session' });
+    expect(screen.getByRole('heading', { name: noSession })).toBeVisible();
+    expect(screen.queryByText(previewNotice)).toBeNull();
+    expect(screen.queryByRole('textbox')).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: 'Back to library' }));
+    await waitFor(() => expect(screen).toHavePathname('/library'));
   });
 
   it('opens Preparation directly and goes back to Library', async () => {
@@ -90,8 +100,8 @@ describe('student navigation preview after sign-in', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: startInText })).toBeEnabled());
     await fireEvent.press(screen.getByRole('button', { name: startInText }));
     await waitFor(() => expect(screen).toHavePathname('/library/session'));
-    await fireEvent.press(screen.getByRole('link', { name: 'Preview Report' }));
-    for (const path of ['/library/session', '/library/preparation', '/library']) {
+    await screen.findByRole('heading', { name: sessionStartFailed });
+    for (const path of ['/library/preparation', '/library']) {
       await testRouter.back();
       expect(screen).toHavePathname(path);
       expect(screen.getByRole('button', { name: 'Library', selected: true })).toBeVisible();
@@ -119,7 +129,6 @@ describe('student navigation preview after sign-in', () => {
   });
 
   it.each([
-    ['/library/session', 'Session'],
     ['/library/report', 'Report'], ['/history', 'Score history'], ['/account', 'Account'],
   ])('discloses preview limitations when %s opens directly', async (path, title) => {
     await renderRouter('./src/app', { initialUrl: path });

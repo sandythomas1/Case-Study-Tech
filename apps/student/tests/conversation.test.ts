@@ -1,0 +1,470 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import {
+  MAX_MESSAGE_CHARACTERS,
+  canEdit,
+  canEnd,
+  canSend,
+  conversationReducer,
+  initialConversation,
+  mustEndNow,
+  prepareMessage,
+  remainingMsAt,
+  type Conversation,
+  type ConversationAction,
+} from '../src/session/conversation';
+
+const run = (actions: ConversationAction[], from: Conversation = initialConversation) =>
+  actions.reduce(conversationReducer, from);
+
+const startedAt = 1_000;
+const begin: ConversationAction[] = [
+  { type: 'start-result', at: startedAt, result: { kind: 'started', state: 'state-1', timeLimitMs: 600000, remainingMs: 600000 } },
+];
+const active = () => run(begin);
+const typed = (text: string, from = active()) => run([{ type: 'draft', text }], from);
+const sending = (text = 'How are you feeling today?') => run([{ type: 'draft', text }, { type: 'send' }], active());
+const replied = (from: Conversation, reply = 'Honestly, kind of tired.', state = 'state-2', at = 5_000, remainingMs = 590000) =>
+  run([{ type: 'turn-result', at, result: { kind: 'reply', reply, state, remainingMs } }], from);
+const turnResult = (from: Conversation, result: Extract<ConversationAction, { type: 'turn-result' }>['result']) =>
+  run([{ type: 'turn-result', at: 9_000, result }], from);
+
+// The parts of a conversation that hold what the student or the client said, or the signed state.
+const content = (conversation: Conversation) => ({
+  turns: conversation.turns,
+  token: conversation.token,
+  pending: conversation.pending,
+  draft: conversation.draft,
+  clock: conversation.clock,
+});
+const cleared = { turns: [], token: undefined, pending: undefined, draft: '', clock: undefined };
+
+describe('prepareMessage', () => {
+  it.each([
+    ['empty text', ''],
+    ['spaces only', '     '],
+    ['tabs and new lines only', '\t\n \r\n'],
+    ['a zero-width space only', '​'],
+    ['a word joiner and spaces only', ' ⁠ '],
+    ['a byte-order mark only', '﻿'],
+    [`${MAX_MESSAGE_CHARACTERS + 1} characters`, 'a'.repeat(MAX_MESSAGE_CHARACTERS + 1)],
+    [`${MAX_MESSAGE_CHARACTERS + 1} emoji`, '😀'.repeat(MAX_MESSAGE_CHARACTERS + 1)],
+  ])('refuses %s', (_label, text) => {
+    expect(prepareMessage(text)).toBeUndefined();
+  });
+
+  it.each([
+    ['one character', 'a', 'a'],
+    ['one emoji', '😀', '😀'],
+    ['text with surrounding space, trimmed', '  I hear you.\n', 'I hear you.'],
+    ['text with inner new lines', 'First.\n\nSecond.', 'First.\n\nSecond.'],
+    [`exactly ${MAX_MESSAGE_CHARACTERS} characters`, 'a'.repeat(MAX_MESSAGE_CHARACTERS), 'a'.repeat(MAX_MESSAGE_CHARACTERS)],
+    [`${MAX_MESSAGE_CHARACTERS} characters inside spaces`, `   ${'b'.repeat(MAX_MESSAGE_CHARACTERS)}   `, 'b'.repeat(MAX_MESSAGE_CHARACTERS)],
+    [`exactly ${MAX_MESSAGE_CHARACTERS} emoji, counted as characters`, '😀'.repeat(MAX_MESSAGE_CHARACTERS), '😀'.repeat(MAX_MESSAGE_CHARACTERS)],
+    ['a joined emoji', '👩‍🎓', '👩‍🎓'],
+    ['text in another script', 'سلام', 'سلام'],
+  ])('accepts %s', (_label, text, sent) => {
+    expect(prepareMessage(text)).toBe(sent);
+  });
+
+  it('has the handoff limit of 2,000 characters', () => {
+    expect(MAX_MESSAGE_CHARACTERS).toBe(2000);
+  });
+});
+
+describe('starting', () => {
+  it('begins in the starting state with nothing held', () => {
+    expect(initialConversation.phase).toEqual({ name: 'starting' });
+    expect(content(initialConversation)).toEqual(cleared);
+    expect(initialConversation.afterLostAttempt).toBe(false);
+    expect(canEdit(initialConversation)).toBe(false);
+    expect(canEnd(initialConversation)).toBe(false);
+  });
+
+  it('holds the state and syncs the clock once started', () => {
+    const conversation = active();
+    expect(conversation.phase).toEqual({ name: 'active' });
+    expect(conversation.token).toBe('state-1');
+    expect(conversation.clock).toEqual({ remainingMs: 600000, receivedAt: startedAt });
+    expect(conversation.turns).toEqual([]);
+    expect(canEdit(conversation)).toBe(true);
+    expect(canEnd(conversation)).toBe(true);
+  });
+
+  it.each([
+    ['unavailable', { name: 'start-refused', reason: 'unavailable' }],
+    ['opt-in', { name: 'start-refused', reason: 'opt-in' }],
+    ['failed', { name: 'start-failed' }],
+    ['left', { name: 'left' }],
+  ] as const)('shows a %s start', (kind, phase) => {
+    const conversation = run([{ type: 'start-result', at: 1, result: { kind } }]);
+    expect(conversation.phase).toEqual(phase);
+    expect(content(conversation)).toEqual(cleared);
+    expect(canEnd(conversation)).toBe(false);
+  });
+
+  it('starts again after a failed start', () => {
+    const conversation = run([{ type: 'start-result', at: 1, result: { kind: 'failed' } }, { type: 'start' }]);
+    expect(conversation.phase).toEqual({ name: 'starting' });
+    expect(conversation.afterLostAttempt).toBe(false);
+  });
+
+  it('ignores a start while a session is running', () => {
+    const conversation = typed('Hello');
+    expect(run([{ type: 'start' }], conversation)).toBe(conversation);
+  });
+
+  it('ignores a start result that arrives when not starting', () => {
+    const conversation = typed('Hello');
+    const late = run([{ type: 'start-result', at: 2, result: { kind: 'started', state: 'other', timeLimitMs: 1, remainingMs: 1 } }], conversation);
+    expect(late).toBe(conversation);
+  });
+});
+
+describe('writing and sending', () => {
+  it('keeps the draft as typed', () => {
+    expect(typed('  Hello  ').draft).toBe('  Hello  ');
+  });
+
+  it.each([
+    ['blank', '   '],
+    ['too long', 'a'.repeat(2001)],
+  ])('cannot send a %s message', (_label, text) => {
+    const conversation = typed(text);
+    expect(canSend(conversation)).toBe(false);
+    expect(run([{ type: 'send' }], conversation)).toBe(conversation);
+  });
+
+  it('sends the trimmed message and keeps the draft until the reply', () => {
+    const conversation = sending('  How are you feeling today?  ');
+    expect(conversation.phase).toEqual({ name: 'sending' });
+    expect(conversation.pending).toBe('How are you feeling today?');
+    expect(conversation.draft).toBe('  How are you feeling today?  ');
+    expect(canSend(conversation)).toBe(false);
+    expect(canEdit(conversation)).toBe(false);
+    expect(canEnd(conversation)).toBe(true);
+  });
+
+  it('allows one turn in flight: a second send and edits wait', () => {
+    const conversation = sending();
+    expect(run([{ type: 'send' }], conversation)).toBe(conversation);
+    expect(run([{ type: 'draft', text: 'changed' }], conversation)).toBe(conversation);
+  });
+
+  it('adds both turns, keeps the new state, resyncs the clock and clears the draft on a reply', () => {
+    const conversation = replied(sending());
+    expect(conversation.phase).toEqual({ name: 'active' });
+    expect(conversation.turns).toEqual([
+      { role: 'student', text: 'How are you feeling today?' },
+      { role: 'client', text: 'Honestly, kind of tired.' },
+    ]);
+    expect(conversation.token).toBe('state-2');
+    expect(conversation.clock).toEqual({ remainingMs: 590000, receivedAt: 5_000 });
+    expect(conversation.pending).toBeUndefined();
+    expect(conversation.draft).toBe('');
+  });
+
+  it('keeps every turn in order across replies', () => {
+    const first = replied(sending('One'), 'Reply one', 'state-2');
+    const second = replied(run([{ type: 'draft', text: 'Two' }, { type: 'send' }], first), 'Reply two', 'state-3', 8_000, 580000);
+    expect(second.turns.map((turn) => turn.text)).toEqual(['One', 'Reply one', 'Two', 'Reply two']);
+    expect(second.token).toBe('state-3');
+  });
+
+  it('ignores a turn result that arrives when nothing is in flight', () => {
+    const conversation = typed('Hello');
+    expect(replied(conversation)).toBe(conversation);
+  });
+});
+
+describe('turn failures', () => {
+  it('keeps the conversation and the message for a retry, and sends it again', () => {
+    const before = replied(sending('One'));
+    const failed = turnResult(run([{ type: 'draft', text: ' Two ' }, { type: 'send' }], before), { kind: 'retryable' });
+    expect(failed.phase).toEqual({ name: 'retry' });
+    expect(failed.turns).toEqual(before.turns);
+    expect(failed.token).toBe('state-2');
+    expect(failed.pending).toBe('Two');
+    expect(failed.draft).toBe(' Two ');
+    expect(canSend(failed)).toBe(true);
+    const again = run([{ type: 'send' }], failed);
+    expect(again.phase).toEqual({ name: 'sending' });
+    expect(again.pending).toBe('Two');
+  });
+
+  it('leaves the retry when the student rewrites the message', () => {
+    const failed = turnResult(sending('One'), { kind: 'retryable' });
+    const rewritten = run([{ type: 'draft', text: 'One, rephrased' }], failed);
+    expect(rewritten.phase).toEqual({ name: 'active' });
+    expect(rewritten.pending).toBeUndefined();
+    expect(rewritten.draft).toBe('One, rephrased');
+  });
+
+  it('keeps a refused message editable and says it was not sent', () => {
+    const before = replied(sending('One'));
+    const refused = turnResult(run([{ type: 'draft', text: 'Two' }, { type: 'send' }], before), { kind: 'rejected' });
+    expect(refused.phase).toEqual({ name: 'active' });
+    expect(refused.notice).toBe('not-sent');
+    expect(refused.draft).toBe('Two');
+    expect(refused.pending).toBeUndefined();
+    expect(refused.turns).toEqual(before.turns);
+    expect(canEdit(refused)).toBe(true);
+    expect(run([{ type: 'draft', text: 'Two!' }], refused).notice).toBeUndefined();
+  });
+
+  it('closes the message box at the turn limit and keeps End session', () => {
+    const closed = turnResult(run([{ type: 'draft', text: 'Two' }, { type: 'send' }], replied(sending('One'))), { kind: 'turn-limit' });
+    expect(closed.phase).toEqual({ name: 'turn-limit' });
+    expect(closed.token).toBe('state-2');
+    expect(closed.turns).toHaveLength(2);
+    expect(closed.draft).toBe('');
+    expect(closed.pending).toBeUndefined();
+    expect(canEdit(closed)).toBe(false);
+    expect(canSend(closed)).toBe(false);
+    expect(canEnd(closed)).toBe(true);
+  });
+
+  it('drops the turns and the state when the attempt is lost', () => {
+    const fromSending = turnResult(run([{ type: 'draft', text: 'Two' }, { type: 'send' }], replied(sending('One'))), { kind: 'lost' });
+    expect(fromSending.phase).toEqual({ name: 'lost' });
+    expect(content(fromSending)).toEqual(cleared);
+    expect(canEnd(fromSending)).toBe(false);
+    expect(canEdit(fromSending)).toBe(false);
+  });
+
+  it('clears everything when the session layer takes over', () => {
+    const left = turnResult(run([{ type: 'draft', text: 'Two' }, { type: 'send' }], replied(sending('One'))), { kind: 'left' });
+    expect(left.phase).toEqual({ name: 'left' });
+    expect(content(left)).toEqual(cleared);
+  });
+
+  it('closes the box and ends at the server time limit', () => {
+    const timeUp = turnResult(run([{ type: 'draft', text: 'Two' }, { type: 'send' }], replied(sending('One'))), { kind: 'time-up' });
+    expect(timeUp.phase).toEqual({ name: 'time-up' });
+    expect(timeUp.token).toBe('state-2');
+    expect(timeUp.draft).toBe('');
+    expect(timeUp.pending).toBeUndefined();
+    expect(canEdit(timeUp)).toBe(false);
+    expect(mustEndNow(timeUp)).toBe(true);
+  });
+});
+
+describe('a new session after a lost attempt', () => {
+  it('starts fresh and remembers the earlier attempt was lost', () => {
+    const lost = turnResult(sending('One'), { kind: 'lost' });
+    const restarting = run([{ type: 'start' }], lost);
+    expect(restarting.phase).toEqual({ name: 'starting' });
+    expect(restarting.afterLostAttempt).toBe(true);
+    const restarted = run(begin, restarting);
+    expect(restarted.phase).toEqual({ name: 'active' });
+    expect(restarted.afterLostAttempt).toBe(true);
+  });
+
+  it('still remembers the loss when the new start fails and is tried again', () => {
+    const lost = turnResult(sending('One'), { kind: 'lost' });
+    const retried = run([{ type: 'start' }, { type: 'start-result', at: 1, result: { kind: 'failed' } }, { type: 'start' }], lost);
+    expect(retried.afterLostAttempt).toBe(true);
+  });
+});
+
+describe('the timer', () => {
+  it('counts down from the server time received', () => {
+    const conversation = active();
+    expect(remainingMsAt(conversation, startedAt)).toBe(600000);
+    expect(remainingMsAt(conversation, startedAt + 61_000)).toBe(539000);
+    expect(remainingMsAt(conversation, startedAt + 700_000)).toBe(0);
+  });
+
+  it('never counts up when the local clock moves back', () => {
+    expect(remainingMsAt(active(), startedAt - 5_000)).toBe(600000);
+  });
+
+  it('has no time before the session starts or after it ends', () => {
+    expect(remainingMsAt(initialConversation, 10)).toBeUndefined();
+    const ended = run([{ type: 'end' }, { type: 'end-result', result: { kind: 'ended', endedBy: 'student', reason: 'empty_session' } }], active());
+    expect(remainingMsAt(ended, 10)).toBeUndefined();
+  });
+
+  it.each([
+    ['active', () => typed('Unsent words')],
+    ['retry', () => turnResult(sending(), { kind: 'retryable' })],
+    ['turn-limit', () => turnResult(sending(), { kind: 'turn-limit' })],
+  ])('closes the box from %s when the time runs out', (_label, from) => {
+    const timeUp = run([{ type: 'time-up' }], from());
+    expect(timeUp.phase).toEqual({ name: 'time-up' });
+    expect(timeUp.draft).toBe('');
+    expect(timeUp.pending).toBeUndefined();
+    expect(timeUp.token).toBe('state-1');
+    expect(canSend(timeUp)).toBe(false);
+    expect(canEdit(timeUp)).toBe(false);
+    expect(mustEndNow(timeUp)).toBe(true);
+  });
+
+  it('waits for a turn in flight before ending, and ends with its state without showing its reply', () => {
+    const timeUp = run([{ type: 'time-up' }], sending('Last words'));
+    expect(timeUp.phase).toEqual({ name: 'time-up' });
+    expect(timeUp.pending).toBe('Last words');
+    expect(mustEndNow(timeUp)).toBe(false);
+    const landed = replied(timeUp, 'Last reply', 'state-2', 9_000, 0);
+    expect(landed.phase).toEqual({ name: 'time-up' });
+    expect(landed.token).toBe('state-2');
+    expect(landed.pending).toBeUndefined();
+    expect(landed.turns).toEqual([{ role: 'student', text: 'Last words' }]);
+    expect(mustEndNow(landed)).toBe(true);
+  });
+
+  it.each(['time-up', 'turn-limit', 'rejected', 'retryable'] as const)(
+    'ends with the held state when the turn in flight comes back %s',
+    (kind) => {
+      const settled = turnResult(run([{ type: 'time-up' }], sending()), { kind });
+      expect(settled.phase).toEqual({ name: 'time-up' });
+      expect(settled.token).toBe('state-1');
+      expect(settled.pending).toBeUndefined();
+      expect(mustEndNow(settled)).toBe(true);
+    },
+  );
+
+  it('loses the attempt when the turn in flight is lost after the time ran out', () => {
+    const lost = turnResult(run([{ type: 'time-up' }], sending()), { kind: 'lost' });
+    expect(lost.phase).toEqual({ name: 'lost' });
+    expect(content(lost)).toEqual(cleared);
+  });
+
+  it.each([
+    ['starting', () => initialConversation],
+    ['ended', () => run([{ type: 'end' }, { type: 'end-result', result: { kind: 'ended', endedBy: 'student', reason: 'empty_session' } }], active())],
+  ])('ignores the time running out while %s', (_label, from) => {
+    const conversation = from();
+    expect(run([{ type: 'time-up' }], conversation)).toBe(conversation);
+  });
+});
+
+describe('ending', () => {
+  it.each([
+    ['active', () => typed('Draft'), 'active'],
+    ['sending', () => sending(), 'retry'],
+    ['retry', () => turnResult(sending(), { kind: 'retryable' }), 'retry'],
+    ['turn-limit', () => turnResult(sending(), { kind: 'turn-limit' }), 'turn-limit'],
+    ['time-up', () => run([{ type: 'time-up' }], active()), 'time-up'],
+  ])('ends from %s and disables End session while ending', (_label, from, resume) => {
+    const ending = run([{ type: 'end' }], from());
+    expect(ending.phase).toEqual({ name: 'ending', resume });
+    expect(canEnd(ending)).toBe(false);
+    expect(canSend(ending)).toBe(false);
+    expect(canEdit(ending)).toBe(false);
+    expect(run([{ type: 'end' }], ending)).toBe(ending);
+  });
+
+  it('drops the conversation and the state once ended (DAT-1)', () => {
+    const conversation = run(
+      [{ type: 'draft', text: 'Unsent' }, { type: 'end' }, { type: 'end-result', result: { kind: 'ended', endedBy: 'time_limit', reason: 'grading_unavailable' } }],
+      replied(sending('One')),
+    );
+    expect(conversation.phase).toEqual({ name: 'ended', endedBy: 'time_limit', reason: 'grading_unavailable' });
+    expect(content(conversation)).toEqual(cleared);
+    expect(canEnd(conversation)).toBe(false);
+    expect(canEdit(conversation)).toBe(false);
+  });
+
+  it('loses the attempt when the server cannot end it', () => {
+    const conversation = run([{ type: 'end' }, { type: 'end-result', result: { kind: 'lost' } }], replied(sending('One')));
+    expect(conversation.phase).toEqual({ name: 'lost' });
+    expect(content(conversation)).toEqual(cleared);
+  });
+
+  it('clears everything when the session layer takes over during the end', () => {
+    const conversation = run([{ type: 'end' }, { type: 'end-result', result: { kind: 'left' } }], replied(sending('One')));
+    expect(conversation.phase).toEqual({ name: 'left' });
+    expect(content(conversation)).toEqual(cleared);
+  });
+
+  it('goes back with everything kept when the end fails, so it can be tried again', () => {
+    const before = typed('Draft', replied(sending('One')));
+    const failed = run([{ type: 'end' }, { type: 'end-result', result: { kind: 'failed' } }], before);
+    expect(failed.phase).toEqual({ name: 'active' });
+    expect(failed.notice).toBe('end-failed');
+    expect(content(failed)).toEqual(content(before));
+    expect(canEnd(failed)).toBe(true);
+  });
+
+  it('keeps the unsent message for a retry when ending during a send fails', () => {
+    const failed = run([{ type: 'end' }, { type: 'end-result', result: { kind: 'failed' } }], sending('Still here'));
+    expect(failed.phase).toEqual({ name: 'retry' });
+    expect(failed.pending).toBe('Still here');
+    expect(failed.notice).toBe('end-failed');
+  });
+
+  it('does not end again on its own after a failed end at the time limit', () => {
+    const failed = run([{ type: 'time-up' }, { type: 'end' }, { type: 'end-result', result: { kind: 'failed' } }], active());
+    expect(failed.phase).toEqual({ name: 'time-up' });
+    expect(mustEndNow(failed)).toBe(false);
+    expect(canEnd(failed)).toBe(true);
+  });
+
+  it('ignores a turn reply that arrives while ending', () => {
+    const ending = run([{ type: 'end' }], sending());
+    expect(replied(ending)).toBe(ending);
+  });
+
+  it('ignores an end result that arrives when not ending', () => {
+    const conversation = typed('Hello');
+    expect(run([{ type: 'end-result', result: { kind: 'lost' } }], conversation)).toBe(conversation);
+  });
+
+  it.each([
+    ['lost', () => turnResult(sending(), { kind: 'lost' })],
+    ['starting', () => initialConversation],
+    ['start-failed', () => run([{ type: 'start-result', at: 1, result: { kind: 'failed' } }])],
+  ])('cannot end from %s', (_label, from) => {
+    const conversation = from();
+    expect(run([{ type: 'end' }], conversation)).toBe(conversation);
+  });
+});
+
+describe('abandoning the page (web pagehide)', () => {
+  const withTurn = () => typed('A draft', replied(sending('Said before leaving')));
+  it.each([
+    ['active, with a turn and a draft', withTurn],
+    ['sending', () => sending()],
+    ['retry', () => turnResult(sending(), { kind: 'retryable' })],
+    ['turn-limit', () => turnResult(sending(), { kind: 'turn-limit' })],
+    ['time-up', () => run([{ type: 'time-up' }], withTurn())],
+    ['ending', () => run([{ type: 'end' }], withTurn())],
+  ])('drops everything held while %s, and loses the attempt', (_label, from) => {
+    const conversation = run([{ type: 'abandon' }], from());
+    expect(conversation.phase).toEqual({ name: 'lost' });
+    expect(content(conversation)).toEqual(cleared);
+    expect(conversation.notice).toBeUndefined();
+  });
+
+  it('ignores results that arrive after the page was abandoned', () => {
+    const abandoned = run([{ type: 'abandon' }], sending());
+    expect(replied(abandoned)).toBe(abandoned);
+    const endedLate = run([{ type: 'abandon' }, { type: 'end-result', result: { kind: 'ended', endedBy: 'student', reason: 'grading_unavailable' } }], run([{ type: 'end' }], withTurn()));
+    expect(endedLate.phase).toEqual({ name: 'lost' });
+    expect(content(endedLate)).toEqual(cleared);
+  });
+
+  it.each([
+    ['starting', () => initialConversation],
+    ['start-failed', () => run([{ type: 'start-result', at: 1, result: { kind: 'failed' } }])],
+    ['ended', () => run([{ type: 'end' }, { type: 'end-result', result: { kind: 'ended', endedBy: 'student', reason: 'empty_session' } }], active())],
+    ['lost', () => turnResult(sending(), { kind: 'lost' })],
+  ])('leaves %s as it is, since nothing is held', (_label, from) => {
+    const conversation = from();
+    expect(run([{ type: 'abandon' }], conversation)).toBe(conversation);
+  });
+});
+
+describe('the conversation module source', () => {
+  const source = readFileSync(resolve(__dirname, '../src/session/conversation.ts'), 'utf8').replace(/^\s*\/\/.*$/gm, '');
+
+  it('never touches storage, the URL, the console or analytics (R5)', () => {
+    expect(source).not.toMatch(/console\.|localStorage|sessionStorage|indexedDB|AsyncStorage|SecureStore|tokenStore|analytics|Linking|router|location|history\.|fetch\(|Date\.now|performance\./i);
+  });
+
+  it('imports nothing but types', () => {
+    const imports = source.match(/^import .*$/gm) ?? [];
+    expect(imports.every((line) => line.startsWith('import type'))).toBe(true);
+  });
+});

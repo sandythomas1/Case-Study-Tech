@@ -1,9 +1,10 @@
-import type { ReactNode } from 'react';
+import type { ReactNode, Ref } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { layout, useLayoutMode } from '../../theme/layout';
 import { palette } from '../../theme/palette';
 import { spacing } from '../../theme/spacing';
 import { typography } from '../../theme/typography';
+import { focusableFromCode, type FocusTarget } from '../foundation';
 import { ClientAvatar, type AvatarTone } from '../icons/ClientAvatar';
 
 type SessionHeaderProps = {
@@ -17,22 +18,26 @@ type SessionHeaderProps = {
   // Usually an "End session" Button. Leave it out, or pass a disabled Button, once the attempt
   // has ended or lost content, so it can never be graded (D-5). The screen decides which.
   endAction?: ReactNode;
+  // Lets the screen move focus to the heading when the student arrives.
+  headingRef?: Ref<FocusTarget>;
 };
 
 // The bar across the top of a practice session: who the client is, the time left and the way out.
-export function SessionHeader({ title, subtitle, avatarTone, timer, endAction }: SessionHeaderProps) {
+// In the stacked layout the time and End session take a row of their own, the timer at the left and
+// End at the right edge. The timer stays in that row once End is gone, so nothing jumps.
+export function SessionHeader({ title, subtitle, avatarTone, timer, endAction, headingRef }: SessionHeaderProps) {
   const mode = useLayoutMode();
   return (
     <View testID="session-header" style={[styles.bar, { minHeight: layout.header.session[mode] }]}>
       <View style={styles.client}>
         {avatarTone ? <ClientAvatar tone={avatarTone} size={40} badge={false} /> : null}
         <View style={styles.names}>
-          <Text role="heading" aria-level={1} style={styles.title}>{title}</Text>
+          <Text ref={headingRef} role="heading" aria-level={1} {...focusableFromCode} style={styles.title}>{title}</Text>
           {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
         </View>
       </View>
       {timer || endAction ? (
-        <View style={styles.controls}>
+        <View testID="session-header-controls" style={[styles.controls, mode === 'stacked' && styles.controlsRow]}>
           {timer}
           {endAction}
         </View>
@@ -59,4 +64,5 @@ const styles = StyleSheet.create({
   title: { ...typography.h2, color: palette.ink },
   subtitle: { ...typography.meta, fontWeight: '400', color: palette.muted },
   controls: { flexDirection: 'row', alignItems: 'center', gap: spacing[3] },
+  controlsRow: { width: '100%', justifyContent: 'space-between' },
 });

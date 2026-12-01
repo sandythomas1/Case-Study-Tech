@@ -18,6 +18,8 @@ import {
 
 jest.mock('../src/auth/runtime', () => ({ session: jest.requireActual('./support/auth').testSession }));
 jest.mock('@react-native-google-signin/google-signin', () => jest.requireActual('./support/auth').googleSignInMock);
+// The session screen watches the device connection (#32).
+jest.mock('expo-network', () => jest.requireActual('./support/expoNetwork'));
 
 const headings = {
   checking: 'Checking your access',
@@ -182,7 +184,7 @@ describe('deep links while not approved', () => {
   it('keeps the deep link when the saved sign-in turns out to be approved', async () => {
     await signInForTest('approved');
     await renderRouter('./src/app', { initialUrl: '/library/session' });
-    await waitFor(() => expect(screen.getByRole('header', { name: 'Session' })).toBeVisible());
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'No practice session is open.' })).toBeVisible());
     expect(screen).toHavePathname('/library/session');
   });
 });

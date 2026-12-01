@@ -147,6 +147,7 @@ export function PreparationScreen({ scenarioId }: PreparationScreenProps) {
   const starts = loaded ? (
     <StartButtons
       scenario={loaded}
+      avatarTone={tones[loaded.id]}
       gate={startGate({ online, requiresOptIn: loaded.requiresOptIn, optedIn })}
       optedIn={optedIn}
       mode={mode}

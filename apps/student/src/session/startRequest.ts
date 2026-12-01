@@ -1,3 +1,4 @@
+import type { AvatarTone } from '../components/icons/ClientAvatar';
 import type { ScenarioId } from '../library/scenarios';
 
 export type PracticeFormat = 'voice' | 'text';
@@ -7,6 +8,10 @@ export type StartRequest = Readonly<{
   scenarioId: ScenarioId;
   format: PracticeFormat;
   optedIn: boolean;
+  // Who the student is about to meet, from the scenario the preparation screen loaded. The session
+  // service doesn't send the name, so the session screen shows these, or "Your client" without them.
+  clientName?: string;
+  avatarTone?: AvatarTone;
 }>;
 
 // Held in app memory only, never in the URL, so a deep link to the session can't skip the

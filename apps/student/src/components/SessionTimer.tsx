@@ -13,8 +13,8 @@ type SessionTimerProps = {
   announceAt?: readonly number[];
 };
 
-// Provisional defaults: 5 minutes for pacing and 2 minutes to leave room to close the session.
-// #32 owns the final thresholds (D-17); the anchor spec scores closing with a summary and next step.
+// 5 minutes for pacing and 2 minutes to leave room to close the session, as #32 settled (D-17);
+// the anchor spec scores closing with a summary and next step.
 const defaultThresholds = [300, 120] as const;
 
 function wholeSeconds(seconds: number) {
@@ -37,7 +37,9 @@ export function spokenDuration(seconds: number) {
 }
 
 // What to announce when the time left goes from `before` to `after`, or null to stay quiet.
-// When one update skips past several thresholds, only the current time left is announced.
+// A tick that lands on a threshold says it ("5 minutes remaining."). A late tick that skips past one
+// still warns, on the first tick below it ("Less than 5 minutes remaining."). When one update
+// passes several thresholds, only the lowest is announced, so the student hears one warning.
 export function thresholdCrossed(
   before: number,
   after: number,
@@ -47,9 +49,15 @@ export function thresholdCrossed(
   const to = wholeSeconds(after);
   if (to >= from) return null;
   if (to === 0) return { message: 'Time is up. The session has ended.', assertive: true };
-  const crossed = announceAt.some((threshold) => threshold > 0 && from > threshold && to <= threshold);
-  return crossed ? { message: `${spokenDuration(to)} remaining.`, assertive: false } : null;
+  const crossed = announceAt.filter((threshold) => threshold > 0 && from > threshold && to <= threshold);
+  if (crossed.length === 0) return null;
+  const lowest = Math.min(...crossed);
+  const message = to === lowest ? `${spokenDuration(to)} remaining.` : `Less than ${spokenDuration(lowest)} remaining.`;
+  return { message, assertive: false };
 }
+
+// Thresholds the time left has already reached or started below, which are never announced again.
+const reached = (thresholds: readonly number[], seconds: number) => thresholds.filter((threshold) => threshold >= seconds);
 
 // Shows the time left in a session. The clock is never a live region, so screen readers are not
 // interrupted every second; they hear only the thresholds and the end.
@@ -57,12 +65,18 @@ export function SessionTimer({ remainingSeconds, announceAt = defaultThresholds 
   const seconds = wholeSeconds(remainingSeconds);
   const [previous, setPrevious] = useState(seconds);
   const [announcement, setAnnouncement] = useState<TimerAnnouncement | null>(null);
+  // A threshold already passed when the timer appears is never announced, and none is announced
+  // twice, even if the time left goes back up (a server correction) and down past it again.
+  const [spent, setSpent] = useState(() => reached(announceAt, seconds));
 
   // Compare with the last rendered value during render, so each crossing is found exactly once.
   if (seconds !== previous) {
     setPrevious(seconds);
-    const crossed = thresholdCrossed(previous, seconds, announceAt);
+    const unspent = announceAt.filter((threshold) => !spent.includes(threshold));
+    const crossed = thresholdCrossed(previous, seconds, unspent);
     if (crossed) setAnnouncement(crossed);
+    const nowReached = reached(unspent, seconds);
+    if (nowReached.length > 0) setSpent([...spent, ...nowReached]);
   }
 
   useEffect(() => {

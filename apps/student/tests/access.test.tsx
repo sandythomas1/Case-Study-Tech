@@ -20,6 +20,8 @@ import {
 
 jest.mock('../src/auth/runtime', () => ({ session: jest.requireActual('./support/auth').testSession }));
 jest.mock('@react-native-google-signin/google-signin', () => jest.requireActual('./support/auth').googleSignInMock);
+// The session screen watches the device connection (#32).
+jest.mock('expo-network', () => jest.requireActual('./support/expoNetwork'));
 
 // The Library screen's heading on iOS, where the native tests run.
 const libraryHeading = 'Choose a practice';
@@ -27,12 +29,14 @@ const libraryHeading = 'Choose a practice';
 // Preparation opened without a scenario says it isn't available (#29).
 const preparationHeading = "This scenario isn't available.";
 // The screens whose title is a heading rather than a preview header.
-const headingTitles = [libraryHeading, preparationHeading];
+// A session opened without a start from Preparation says none is open (#32).
+const sessionHeading = 'No practice session is open.';
+const headingTitles = [libraryHeading, preparationHeading, sessionHeading];
 
 const protectedRoutes = [
   ['/library', libraryHeading],
   ['/library/preparation', preparationHeading],
-  ['/library/session', 'Session'],
+  ['/library/session', sessionHeading],
   ['/library/report', 'Report'],
   ['/history', 'Score history'],
   ['/account', 'Account'],
@@ -118,7 +122,7 @@ describe('saved sign-in', () => {
     expect(screen.getByText('Checking your sign-in…')).toBeVisible();
     expect(screen.queryByRole('header')).toBeNull();
     await act(async () => finishRefresh(respond('/v1/auth/refresh')));
-    await waitFor(() => expect(screen.getByRole('header', { name: 'Session' })).toBeVisible());
+    await waitFor(() => expect(screen.getByRole('heading', { name: sessionHeading })).toBeVisible());
     expect(screen).toHavePathname('/library/session');
   });
 
