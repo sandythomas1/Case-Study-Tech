@@ -81,3 +81,11 @@
 - D10 DONE qa-tester re-check: PASS, AC1–AC6 proven. 665/665, lint, typecheck clean; Playwright 52/52; axe 0 (O1
   region accepted). Screenshots refreshed (32), demo re-recorded with the UX fixes.
 - Lead re-ran npm test (665/665), lint (exit 0), typecheck (exit 0) before commit. review.md written; no blocking.
+
+## Close (2026-11-30)
+- Shipped: PR #150 into dev (b73a079), stacked on #148 (#58). Demo on pr-media 774c876. #75 set to Agent Review,
+  ACs ticked, progress comment posted.
+- Final roster: security-reviewer (D1, D5), ux-language-advocate (D2, D8), implementer (D3, D7, D9),
+  qa-tester (D4, D10), policy-reviewer (D6). 10 dispatches, 2 fix rounds. maxTurns continuations: implementer 2,
+  qa-tester 3, ux-language-advocate 1. No critic, architect, domain-expert or devops (no structural, domain or
+  infra change).
