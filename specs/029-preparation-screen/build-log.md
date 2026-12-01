@@ -96,3 +96,9 @@ Reply with A/B/C, or tell me a different direction.
 - qa-tester e2e re-run: PASS, Playwright 18/18 (adds the browser-back reset test). No defects.
 - Phase 5 closed: verification 3/3 PASS; review.md has no open blocking finding.
 - Phase 6: ship via issue-workflow Ship. Commit #29's files (specs/029 except demo/, which goes to pr-media), push, PR into dev.
+- Phase 6: demo published to pr-media at 58c2067. Committed 0a78a0f, pushed, PR #153 into dev (https://github.com/sandythomas1/Case-Study-Tech/pull/153). Board: #29 → Agent Review. Progress comment: issuecomment-7304035189. The PR was opened as sandythomas1 (the gh login on this machine), not AiDev, so the AiDev self-merge rule doesn't apply; it waits for the owner.
+- Phase 7: lessons appended: "A sticky action bar can skip a 'see it before you act' rule" and "'Reset on every visit' needs useFocusEffect, not a mount effect, in a stack".
+
+## Close
+Final roster: implementer, qa-tester, policy-reviewer, ux-language-advocate. Skipped: security-reviewer (no authn/authz, rules, secrets or stored data change), architect, product-owner, domain-expert, critic, devops.
+Dispatches: 11. implementer ×4 (build + continue, fix round 1, fix round 2), qa-tester ×4 (verify + continue, re-capture, e2e re-run), policy-reviewer ×3 (review, SES-1 follow-up, re-check), ux-language-advocate ×1 (review). Fix rounds: 2 of 2. Owner decisions: 5 (D-8, C-1, start hint, button layout, SES-1).
