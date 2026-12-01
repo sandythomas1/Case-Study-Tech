@@ -1,12 +1,12 @@
-import { PreviewLink, PreviewScreen } from '../../../components/PreviewScreen';
+import { useLocalSearchParams } from 'expo-router';
+import { DeviceConnectivity } from '../../../preparation/connectivity';
+import { PreparationScreen } from '../../../preparation/PreparationScreen';
 
 export default function Preparation() {
+  const { scenario } = useLocalSearchParams<{ scenario?: string }>();
   return (
-    <PreviewScreen title="Preparation" actions={<>
-      <PreviewLink href="/library/session">Preview Session</PreviewLink>
-      <PreviewLink href="/library" replace>Back to Library</PreviewLink>
-    </>}>
-      This is where you will prepare for a practice session. Preparation materials are not available in this preview.
-    </PreviewScreen>
+    <DeviceConnectivity>
+      <PreparationScreen scenarioId={typeof scenario === 'string' ? scenario : undefined} />
+    </DeviceConnectivity>
   );
 }

@@ -5,6 +5,7 @@ import {
   isProfileUnusable,
   isUnauthorized,
 } from "./errors";
+import { clearStartRequest } from "../session/startRequest";
 
 export type TokenStore = {
   read(): Promise<string | null>;
@@ -456,6 +457,8 @@ export class Session {
   }
   async signOut() {
     this.nextGeneration();
+    // A start handed to the session screen belongs to this student, so it ends with the sign-in.
+    clearStartRequest();
     this.bundle = undefined;
     this.refreshing = undefined;
     this.update({ status: "anonymous" });
