@@ -1,6 +1,9 @@
 import { useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { palette } from '../theme/palette';
+import { radii } from '../theme/radii';
+import { spacing } from '../theme/spacing';
+import { typography } from '../theme/typography';
 import { focusStyles } from './foundation';
 
 type CheckboxProps = {
@@ -54,18 +57,18 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     alignSelf: 'flex-start',
-    gap: 12,
+    gap: spacing[3],
     borderWidth: 3,
     borderColor: 'transparent',
-    borderRadius: 8,
-    paddingHorizontal: 8,
+    borderRadius: radii.control,
+    paddingHorizontal: spacing[2],
   },
   box: {
     width: 24,
     height: 24,
     borderWidth: 2,
     borderColor: palette.inputBorder,
-    borderRadius: 4,
+    borderRadius: 6,
     backgroundColor: palette.white,
     alignItems: 'center',
     justifyContent: 'center',
@@ -82,5 +85,5 @@ const styles = StyleSheet.create({
     borderBottomWidth: 3,
     transform: [{ rotate: '45deg' }],
   },
-  label: { color: palette.ink, fontSize: 18, lineHeight: 28, flexShrink: 1 },
+  label: { ...typography.body, color: palette.ink, flexShrink: 1 },
 });

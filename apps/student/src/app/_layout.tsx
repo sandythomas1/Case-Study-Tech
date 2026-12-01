@@ -5,6 +5,7 @@ import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { session } from '../auth/runtime';
 import { BodyText, colors } from '../components/Page';
+import { useBundledFonts } from '../theme/fonts';
 
 function useSessionState() {
   return useSyncExternalStore(session.subscribe, () => session.state, () => session.state);
@@ -37,14 +38,21 @@ function CheckingSignIn() {
   );
 }
 
+// The page colour with nothing on it, shown only while the bundled fonts load. Fonts are local, and
+// a failed or slow load opens the app in the system fonts (src/theme/fonts.ts), so it never blocks.
+function LoadingFonts() {
+  return <View testID="loading-fonts" style={styles.blank} />;
+}
+
 export default function RootLayout() {
   const state = useSessionState();
   const restoring = useRestoredSession();
+  const fonts = useBundledFonts();
   const signedIn = state.status === 'authenticated';
   return (
     <SafeAreaProvider>
       <StatusBar style="dark" />
-      {restoring ? <CheckingSignIn /> : (
+      {restoring ? <CheckingSignIn /> : fonts === 'loading' ? <LoadingFonts /> : (
         <Stack screenOptions={{ headerShown: false, animation: 'none' }}>
           <Stack.Protected guard={!signedIn} redirectTo="/library">
             <Stack.Screen name="index" options={{ title: 'Welcome' }} />
@@ -60,5 +68,6 @@ export default function RootLayout() {
 }
 
 const styles = StyleSheet.create({
+  blank: { flex: 1, backgroundColor: colors.background },
   checking: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 16, padding: 24, backgroundColor: colors.background },
 });

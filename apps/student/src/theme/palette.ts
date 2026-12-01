@@ -25,6 +25,34 @@ export type PaletteToken = keyof typeof palette;
 // The translucent layer behind a dialog. It carries no text, so it has no contrast pair.
 export const scrim = '#00000077';
 
+// Shadow tints. Shadows carry no text or meaning, so they have no contrast pair.
+export const shadowTints = { ink: palette.ink, black: '#000000' } as const;
+
+// The client avatar's colours (tokens-assets.md, Avatars). The art is decorative and carries no
+// text, so these have no contrast pairs. One colourway per scenario card tone.
+export const avatarColours = {
+  shared: {
+    ring: palette.sage,
+    skin: '#D99B77',
+    neck: '#C98D6B',
+    eyes: palette.ink,
+    mouth: '#794B3A',
+    badge: palette.teal,
+    badgeMark: palette.white,
+    dot: palette.lavender,
+  },
+  sage: { background: '#CFE3D5', clothing: '#655384', hair: '#8C5D45' },
+  lavender: { background: '#D6CDE6', clothing: '#7A658D', hair: '#A97856' },
+  amber: { background: '#F5DDB6', clothing: '#526B61', hair: '#704A35' },
+} as const;
+
+// A #RRGGBB colour with an alpha channel, as #RRGGBBAA. Alpha is 0 to 1.
+export function withAlpha(hex: string, alpha: number) {
+  const clamped = Math.min(1, Math.max(0, alpha));
+  const channel = Math.round(clamped * 255).toString(16).toUpperCase().padStart(2, '0');
+  return `${hex.slice(0, 7)}${channel}`;
+}
+
 // WCAG 2.2 AA: 1.4.3 for text, 1.4.11 for control boundaries and focus indicators.
 export const contrastThresholds = { text: 4.5, ui: 3 } as const;
 
@@ -46,19 +74,19 @@ export const contrastPairs: readonly ContrastPair[] = [
   { foreground: 'white', background: 'tealDark', kind: 'text', use: 'pressed primary button and link labels' },
   { foreground: 'white', background: 'red', kind: 'text', use: 'danger button label' },
   { foreground: 'white', background: 'ink', kind: 'text', use: 'pressed danger button label' },
-  { foreground: 'teal', background: 'white', kind: 'text', use: 'quiet button label' },
-  { foreground: 'teal', background: 'sage', kind: 'text', use: 'pressed quiet button label, success banner label, focus ring on the selected tab' },
-  { foreground: 'tealDark', background: 'sage', kind: 'text', use: 'secondary button label, selected tab label' },
+  { foreground: 'teal', background: 'white', kind: 'text', use: 'quiet button label, score label pill' },
+  { foreground: 'teal', background: 'sage', kind: 'text', use: 'pressed quiet button label, success banner label and icon, focus ring on the selected tab, sage scenario card eyebrow' },
+  { foreground: 'tealDark', background: 'sage', kind: 'text', use: 'secondary button label, selected tab label, category letter badge' },
   { foreground: 'tealDark', background: 'border', kind: 'text', use: 'pressed secondary button label' },
   { foreground: 'muted', background: 'disabled', kind: 'text', use: 'unavailable button label' },
   { foreground: 'red', background: 'ivory', kind: 'text', use: 'error messages, field error edge' },
   { foreground: 'red', background: 'white', kind: 'text', use: 'error messages inside a dialog' },
-  { foreground: 'ink', background: 'sage', kind: 'text', use: 'notices, preview title, success banner' },
-  { foreground: 'muted', background: 'sage', kind: 'text', use: 'preview notice body' },
-  { foreground: 'ink', background: 'lavender', kind: 'text', use: 'information banner' },
-  { foreground: 'purple', background: 'lavender', kind: 'text', use: 'information banner label' },
-  { foreground: 'ink', background: 'amber', kind: 'text', use: 'warning banner' },
-  { foreground: 'amberInk', background: 'amber', kind: 'text', use: 'warning banner label' },
+  { foreground: 'ink', background: 'sage', kind: 'text', use: 'notices, preview title, success banner, timer, scenario card, score hero' },
+  { foreground: 'muted', background: 'sage', kind: 'text', use: 'preview notice body, timer label, score maximum' },
+  { foreground: 'ink', background: 'lavender', kind: 'text', use: 'information banner, lavender scenario card' },
+  { foreground: 'purple', background: 'lavender', kind: 'text', use: 'information banner label and icon, lavender scenario card eyebrow' },
+  { foreground: 'ink', background: 'amber', kind: 'text', use: 'warning banner, content notice, amber scenario card' },
+  { foreground: 'amberInk', background: 'amber', kind: 'text', use: 'warning banner label and icon, amber scenario card eyebrow' },
   { foreground: 'ink', background: 'rose', kind: 'text', use: 'error banner' },
   { foreground: 'red', background: 'rose', kind: 'text', use: 'error banner label' },
   { foreground: 'teal', background: 'ivory', kind: 'ui', use: 'focus ring, button edges, checked checkbox' },
@@ -66,4 +94,6 @@ export const contrastPairs: readonly ContrastPair[] = [
   { foreground: 'inputBorder', background: 'ivory', kind: 'ui', use: 'text field and checkbox edges' },
   { foreground: 'inputBorder', background: 'white', kind: 'ui', use: 'text field edge against its own fill' },
   { foreground: 'white', background: 'teal', kind: 'ui', use: 'check mark on a checked checkbox' },
+  { foreground: 'teal', background: 'lavender', kind: 'ui', use: 'quiet button edge and focus ring on a lavender scenario card' },
+  { foreground: 'teal', background: 'amber', kind: 'ui', use: 'quiet button edge and focus ring on an amber scenario card' },
 ];

@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'react';
 import { AccessibilityInfo, Platform, StyleSheet, Text, View } from 'react-native';
 import { palette } from '../theme/palette';
+import { radii } from '../theme/radii';
+import { spacing } from '../theme/spacing';
+import { typography } from '../theme/typography';
 
 export type TimerAnnouncement = { message: string; assertive: boolean };
 
@@ -73,7 +76,7 @@ export function SessionTimer({ remainingSeconds, announceAt = defaultThresholds 
 
   return (
     <View>
-      <View role="timer" accessible aria-label={`${spokenDuration(seconds)} remaining`}>
+      <View role="timer" accessible aria-label={`${spokenDuration(seconds)} remaining`} style={styles.pill}>
         <Text style={styles.label}>
           <Text style={styles.clock}>{formatClock(seconds)}</Text> remaining
         </Text>
@@ -93,8 +96,16 @@ export function SessionTimer({ remainingSeconds, announceAt = defaultThresholds 
 }
 
 const styles = StyleSheet.create({
-  label: { color: palette.muted, fontSize: 16, fontWeight: '600' },
-  clock: { color: palette.ink, fontSize: 24, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  // The reference timer: a sage pill with tabular figures, so the width holds still as it counts.
+  pill: {
+    alignSelf: 'flex-start',
+    backgroundColor: palette.sage,
+    borderRadius: radii.pill,
+    paddingHorizontal: spacing[4],
+    paddingVertical: spacing[2],
+  },
+  label: { ...typography.label, color: palette.muted },
+  clock: { ...typography.label, color: palette.ink, fontWeight: '700', fontVariant: ['tabular-nums'] },
   // Present for screen readers, invisible on screen.
   visuallyHidden: { position: 'absolute', width: 1, height: 1, margin: -1, overflow: 'hidden', opacity: 0 },
 });
