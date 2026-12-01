@@ -498,6 +498,7 @@ def test_carryover_no_route_takes_audio_or_a_websocket() -> None:
         "/v1/sessions",
         "/v1/sessions/turns",
         "/v1/sessions/end",
+        "/v1/scenarios",
     }
 
 

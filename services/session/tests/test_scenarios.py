@@ -26,6 +26,7 @@ from cst_session.scenarios import (
     ScenarioUnavailable,
     load_catalogue,
 )
+from cst_session.scenarios.prompts import load_prompts
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 CONFIGS = Path(str(files("cst_session.scenarios") / "configs"))
@@ -72,6 +73,7 @@ def test_every_scenario_carries_the_preparation_fields() -> None:
         assert scenario.version == "1.0.0"
         for value in (
             scenario.title,
+            scenario.client_name,
             scenario.summary,
             scenario.learning_objective,
             scenario.session_format,
@@ -79,6 +81,20 @@ def test_every_scenario_carries_the_preparation_fields() -> None:
             scenario.content_notice,
         ):
             assert isinstance(value, str) and value.strip() == value and value
+
+
+def test_each_scenario_names_its_client_as_the_persona_does() -> None:
+    # Owner decision D2 (#28, 2026-11-30): the card heading is the #67 persona name.
+    prompts = load_prompts()
+    names = {s.id: s.client_name for s in load_catalogue().scenarios}
+
+    assert names == {
+        "routine_intake": "Jordan",
+        "resistant_client": "Alex",
+        "crisis_risk": "Riley",
+    }
+    for scenario_id, name in names.items():
+        assert f"You are {name}," in prompts.for_scenario(scenario_id)
 
 
 def test_only_the_crisis_scenario_is_crisis_and_it_requires_opt_in() -> None:
@@ -199,6 +215,39 @@ def test_every_scenario_id_and_version_is_kept_by_the_logging_helper(
             "title",
         ),
         ("routine_intake", 'title = "Routine intake"', "title = 3", "title"),
+        ("routine_intake", 'client_name = "Jordan"\n', "", "missing ['client_name']"),
+        ("crisis_risk", 'client_name = "Riley"', 'client_name = ""', "client_name"),
+        (
+            "crisis_risk",
+            'client_name = "Riley"',
+            'client_name = "Riley "',
+            "client_name",
+        ),
+        (
+            "resistant_client",
+            'client_name = "Alex"',
+            'client_name = "Alex\\nSmith"',
+            "client_name",
+        ),
+        (
+            "resistant_client",
+            'client_name = "Alex"',
+            'client_name = "Al\\u200bex"',
+            "client_name",
+        ),
+        (
+            "resistant_client",
+            'client_name = "Alex"',
+            f'client_name = "{"a" * 301}"',
+            "client_name",
+        ),
+        ("resistant_client", 'client_name = "Alex"', "client_name = 7", "client_name"),
+        (
+            "resistant_client",
+            'client_name = "Alex"',
+            'client_name = ["Alex"]',
+            "client_name",
+        ),
         ("routine_intake", "id = ", "id == ", "TOML"),
         ("crisis_risk", "requires_opt_in = true", "requires_opt_in = false", "opt-in"),
         (

@@ -13,6 +13,12 @@ describe('Button', () => {
     expect(screen.getByRole('button', { name: 'Save notes' })).toBeEnabled();
   });
 
+  it('can take a fuller accessible name while showing the short label', async () => {
+    await render(<Button label="View scenario" accessibilityLabel="View scenario: Jordan, Routine intake" onPress={jest.fn()} />);
+    expect(screen.getByRole('button', { name: 'View scenario: Jordan, Routine intake' })).toHaveTextContent('View scenario');
+    expect(screen.queryByRole('button', { name: 'View scenario' })).toBeNull();
+  });
+
   it('runs its action when pressed', async () => {
     const onPress = jest.fn();
     await render(<Button label="Save notes" onPress={onPress} />);

@@ -110,6 +110,12 @@ class Api:
     def end(self, state: str, **kw: Any) -> Any:
         return self.post("/v1/sessions/end", {"state": state}, **kw)
 
+    def library(self, token: str | None = TOKEN, **kwargs: Any) -> Any:
+        headers = dict(kwargs.pop("headers", {}))
+        if token is not None:
+            headers.setdefault("Authorization", f"Bearer {token}")
+        return self.client.get("/v1/scenarios", headers=headers, **kwargs)
+
 
 def api(
     persona: FakePersona | None = None,

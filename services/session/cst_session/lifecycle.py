@@ -134,6 +134,11 @@ class Sessions:
         self._grader = grader
         self._clock = clock
 
+    @property
+    def catalogue(self) -> Catalogue:
+        """The catalogue session start checks, so the library lists the same scenarios."""
+        return self._catalogue
+
     def start(
         self,
         *,

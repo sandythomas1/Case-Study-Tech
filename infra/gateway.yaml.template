@@ -157,4 +157,22 @@ paths:
         path_translation: APPEND_PATH_TO_ADDRESS
         deadline: 190.0
       responses: { '200': { description: Report }, '401': { description: Rejected } }
+  # Scenario library (#28). Read-only: the session service lists the released
+  # scenarios behind the same approval guard. GET keeps the global firebase check.
+  /v1/scenarios:
+    options:
+      operationId: scenarioLibraryPreflight
+      security: []
+      x-google-backend:
+        address: ${SESSION_SERVICE_URL}
+        jwt_audience: ${SESSION_SERVICE_URL}
+        path_translation: APPEND_PATH_TO_ADDRESS
+      responses: { '200': { description: CORS preflight } }
+    get:
+      operationId: scenarioLibrary
+      x-google-backend:
+        address: ${SESSION_SERVICE_URL}
+        jwt_audience: ${SESSION_SERVICE_URL}
+        path_translation: APPEND_PATH_TO_ADDRESS
+      responses: { '200': { description: Released scenarios }, '401': { description: Rejected }, '403': { description: Not approved } }
 %{ endif ~}
