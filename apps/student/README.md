@@ -54,16 +54,17 @@ These commands generate ignored native folders. For iOS, follow [the Mac handoff
 | --- | --- | --- |
 | Welcome | `/` | Public |
 | Sign in | `/sign-in` | Public |
-| Library | `/library` | Signed in |
-| Preparation | `/library/preparation` | Signed in |
-| Session | `/library/session` | Signed in |
-| Report | `/library/report` | Signed in |
-| Score history | `/history` | Signed in |
-| Account | `/account` | Signed in |
+| Access | `/access` | Signed in, not yet approved |
+| Library | `/library` | Approved |
+| Preparation | `/library/preparation` | Approved |
+| Session | `/library/session` | Approved |
+| Report | `/library/report` | Approved |
+| Score history | `/history` | Approved |
+| Account | `/account` | Approved |
 
-The root layout uses `Stack.Protected`. Signed-out visits to any `(student)` route go to Sign in; signed-in visits to Welcome or Sign in go to Library. On launch the app checks a saved sign-in before showing any screen, so a returning student's deep link is kept and no protected screen appears early. Welcome leads to Sign in. Preparation, Session, and Report stay within the Library stack, with explicit backward links when a screen opens directly. The native URL scheme is `casestudytech` (for example, `casestudytech://library/session`).
+The root layout uses `Stack.Protected` with three groups that never overlap: signed out (Welcome, Sign in), signed in but not approved (Access), and approved (the `(student)` screens). A visit to a screen outside the current group goes to Sign in, Access or Library, whichever the student's group allows. Sign-in and launch read `/v1/access` before any student screen shows. Until the service answers `approved`, the student sees Access: checking, request access, waiting, not granted, or a check that failed. A failed or unreadable check is never treated as approved. The app re-checks when it comes back to the foreground, and while waiting it re-checks on a backing-off timer for up to 30 minutes. A student screen that is refused because access was taken away sends the student back to Access with a notice. Session code calls protected endpoints only through `session.protectedRequest`. On launch the app checks a saved sign-in and its access before showing any screen, so a returning approved student's deep link is kept and no protected screen appears early. Access state is never saved on the device. Welcome leads to Sign in. Preparation, Session, and Report stay within the Library stack, with explicit backward links when a screen opens directly. The native URL scheme is `casestudytech` (for example, `casestudytech://library/session`).
 
-The Account screen signs out (clearing the saved sign-in) and requests deletion behind an explicit confirmation. After the service accepts the request, the student is signed out and Sign in confirms the request. If the request fails, the message stays inside the confirmation.
+The Account screen and the Access screen share the same account actions. Each signs out (clearing the saved sign-in) and requests deletion behind an explicit confirmation. After the service accepts the request, the student is signed out and Sign in confirms the request. If the request fails, the message stays inside the confirmation.
 
 ## Export
 

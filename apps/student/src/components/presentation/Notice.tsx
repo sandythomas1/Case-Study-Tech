@@ -1,10 +1,12 @@
 import { Banner } from '../Banner';
 
-export type NoticeKind = 'standard' | 'content';
+export type NoticeKind = 'standard' | 'neutral' | 'content';
 
 type NoticeProps = {
-  // standard: neutral guidance on sage. content: a notice about what a scenario contains (the
-  // crisis scenario), drawn in amber so it stands out. Both are information, never an interruption.
+  // standard: guidance or a confirmation on sage, with a tick. neutral: the same sage without the
+  // tick, for news that is not a success, such as "Still waiting for approval." content: a notice
+  // about what a scenario contains (the crisis scenario), drawn in amber so it stands out. All three
+  // are information, never an interruption.
   kind: NoticeKind;
   title: string;
   children?: string;
@@ -14,7 +16,12 @@ type NoticeProps = {
 // status. Only the colours and icon differ.
 export function Notice({ kind, title, children }: NoticeProps) {
   return (
-    <Banner tone="info" appearance={kind === 'content' ? 'warning' : 'success'} title={title}>
+    <Banner
+      tone="info"
+      appearance={kind === 'content' ? 'warning' : 'success'}
+      icon={kind === 'neutral' ? 'sparkle' : undefined}
+      title={title}
+    >
       {children}
     </Banner>
   );

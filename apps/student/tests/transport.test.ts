@@ -93,6 +93,58 @@ describe('accounts API transport', () => {
     expect(JSON.stringify(error)).not.toMatch(/private-server-detail/);
   });
 
+  it.each(['access_not_approved', 'access_denied', 'profile_unusable', 'account_deletion_pending'])(
+    'recognizes the %s refusal code from a 403 response',
+    async (code) => {
+      stubFetch({ ok: false, status: 403, body: { detail: code } });
+      const api = createTransport('https://accounts.example.test');
+      const error = await api('/v1/access/request', 'POST', undefined, 'id-token').catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(ApiError);
+      expect(error).toMatchObject({ status: 403, code });
+    },
+  );
+
+  it.each([
+    ['a code with trailing space', { detail: 'access_not_approved ' }],
+    ['a code in another case', { detail: 'ACCESS_DENIED' }],
+    ['a nested object', { detail: { code: 'access_denied' } }],
+    ['a list', { detail: ['access_denied'] }],
+    ['a number', { detail: 403 }],
+    ['an inherited detail', Object.create({ detail: 'access_denied' }) as unknown],
+    ['an array body', ['access_denied']],
+    ['a null body', null],
+  ])('ignores a 403 body with %s', async (_, body) => {
+    stubFetch({ ok: false, status: 403, body });
+    const api = createTransport('https://accounts.example.test');
+    const error = await api('/v1/access', 'GET', undefined, 'id-token').catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ApiError);
+    expect((error as ApiError).code).toBeUndefined();
+  });
+
+  it.each([401, 404, 500, 503])('never reads the body of an HTTP %i failure', async (status) => {
+    const json = jest.fn(async () => ({ detail: 'access_denied' }));
+    global.fetch = jest.fn(async () => ({ ok: false, status, json }) as unknown as Response) as unknown as typeof fetch;
+    const api = createTransport('https://accounts.example.test');
+    const error = await api('/v1/access', 'GET', undefined, 'id-token').catch((e: unknown) => e);
+    expect(error).toMatchObject({ status, code: undefined });
+    expect(json).not.toHaveBeenCalled();
+  });
+
+  it('carries only the status and the code, never body text', async () => {
+    stubFetch({ ok: false, status: 403, body: { detail: 'access_denied', extra: 'private-server-detail' } });
+    const api = createTransport('https://accounts.example.test');
+    const error = await api('/v1/access/request', 'POST', undefined, 'id-token').catch((e: unknown) => e);
+    expect(Object.keys(error as object).sort()).toEqual(['code', 'status']);
+    expect(JSON.stringify(error)).not.toMatch(/private-server-detail|id-token/);
+  });
+
+  it('sends a POST without a body when none is given', async () => {
+    const fetchMock = stubFetch({ ok: true, status: 200, body: { state: 'pending' } });
+    const api = createTransport('https://accounts.example.test');
+    await api('/v1/access/request', 'POST', undefined, 'id-token');
+    expect(fetchMock.mock.calls[0][1]).not.toHaveProperty('body');
+  });
+
   it('treats an unreadable 403 body as a plain refusal', async () => {
     global.fetch = jest.fn(async () => ({
       ok: false,

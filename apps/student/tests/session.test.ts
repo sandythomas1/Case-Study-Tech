@@ -33,13 +33,15 @@ function setup() {
     },
   };
   const api = jest.fn<Promise<unknown>, Parameters<Transport>>(async (path) => {
-    if (path.endsWith("/me")) return { uid: "student-a" };
+    if (path === "/v1/access") return { state: "approved" };
     if (path.endsWith("/deletion")) return { accepted: true };
-    return {
-      id_token: "id-token",
-      refresh_token: "refresh-token",
-      expires_in: 3600,
-    };
+    if (path === "/v1/auth/google" || path === "/v1/auth/refresh")
+      return {
+        id_token: "id-token",
+        refresh_token: "refresh-token",
+        expires_in: 3600,
+      };
+    throw new ApiError(404);
   });
   return { session: new Session(api, store), api, store, saved: () => saved };
 }
@@ -62,7 +64,7 @@ describe("student session", () => {
     await deletion;
     expect(session.state.status).toBe("authenticated");
   });
-  it("starts signed out and never uses a UID supplied by the caller", () => {
+  it("starts signed out and holds no account identifier", () => {
     expect(setup().session.state.status).toBe("anonymous");
   });
   it("authenticates with the server and persists only the refresh token", async () => {
@@ -70,9 +72,11 @@ describe("student session", () => {
     await session.signIn("google-credential");
     expect(session.state).toEqual({
       status: "authenticated",
-      uid: "student-a",
+      account: expect.any(Number),
+      access: "approved",
     });
-    expect(api).toHaveBeenCalledWith("/v1/me", "GET", undefined, "id-token");
+    expect(api).toHaveBeenCalledWith("/v1/access", "GET", undefined, "id-token");
+    expect(api).not.toHaveBeenCalledWith("/v1/me", expect.anything(), undefined, expect.anything());
     expect(saved()).toBe("refresh-token");
   });
   it("clears credentials and hides protected state on sign-out", async () => {
@@ -234,7 +238,11 @@ describe("why the session ended", () => {
     await session.signIn("newer");
     reject(new ApiError(401));
     await expect(deletion).rejects.toThrow();
-    expect(session.state).toEqual({ status: "authenticated", uid: "student-a" });
+    expect(session.state).toEqual({
+      status: "authenticated",
+      account: expect.any(Number),
+      access: "approved",
+    });
   });
 
   it("explains an expired sign-in when a token refresh is rejected", async () => {

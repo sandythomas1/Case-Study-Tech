@@ -42,6 +42,11 @@ export const focusStyles = StyleSheet.create({
 
 export type FocusTarget = ComponentRef<typeof View>;
 
+// Lets a heading take focus from code on the web without joining the Tab order. Native screen
+// readers can already focus any element. React Native's Text props omit tabIndex, but the web
+// build passes it through.
+export const focusableFromCode: object = Platform.OS === 'web' ? { tabIndex: -1 } : {};
+
 // Moves keyboard focus on web and screen-reader focus on iOS and Android.
 export function moveFocus(target: FocusTarget | null) {
   if (!target) return;
