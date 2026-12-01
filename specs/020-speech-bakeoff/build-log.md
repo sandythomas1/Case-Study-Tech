@@ -81,3 +81,13 @@ Files are disjoint, so the batches run concurrently in the one checkout. No agen
 - DONE qa-tester (2 rounds): verification.md; AC1 (39 contract cases) and AC5 (89 tests plus a manual env swap) proven; AC2/3/4/6 pending PR-B. Every check green; gitleaks not installed locally (CI runs it), so Q1 stays [~]. Demo GIF at specs/020-speech-bakeoff/demo/020-speech-bakeoff.gif (6 scenes). QA added a turn-limit route test.
   - QA L1: `react-native-audio-api` `~1.0.2` → Lead pins it exactly; the O6 device build waits until the package is two weeks old (2026-12-14).
   - QA L1: CI doesn't run `terraform test` or `test_speech_terraform.py` (existing gap; governance has it too) → follow-up noted in PR-A, not fixed here (scope).
+
+## Phase 6: Ship PR-A (2026-12-01)
+- Lead: `react-native-audio-api` pinned exactly to 1.0.2 (QA L1). The lockfile was regenerated from `origin/dev` with npm 11.19.1, so the diff is +26 lines, only the package. The local npm 11.6.2 had rewritten 74 peer flags. Client tests 1437 passed; lint and typecheck clean.
+- Owner answers recorded: ARCHITECTURE §6 source cell and ADR D-5 (P1); review.md and tasks.md O1 quota caps (S1).
+- Removal Issue **#156** created: Backlog, HR Pending, Standard review, Plan Phase 6, Sequence 34.45, blocked by #20. Linked from the ADR Consequences and R2.
+- Commit 16c8000, pushed. Demo published to pr-media at 60027d8. **PR #157** into `dev`, non-draft. Owner merges (`.github/` changed, Review Depth Owner decision).
+- #20 set to Agent Review; progress comment posted.
+- Phase 7 lessons: "A different local npm rewrote 74 peer flags…", "Test-clip text kept in both client and server will drift…". QA maxTurns is already covered by today's lesson.
+- Worktrees: `.claude/worktrees/101-deepgram` belongs to #101, not this run; left for the owner.
+- PR-A roster: implementer (Batch A, 5 rounds; Batch B, 2), devops, qa-tester (2), security-reviewer (threat model, audit), policy-reviewer, architect. **Status: PR-A shipped; PR-B waits on owner steps O1–O9.**
