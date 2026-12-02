@@ -23,7 +23,8 @@ from cst_session.speech.adapters.factory import (
 SERVICE_ROOT = Path(__file__).resolve().parents[1]
 PACKAGE = SERVICE_ROOT / "cst_session"
 ADAPTERS = PACKAGE / "speech" / "adapters"
-KEY = "synthetic-deepgram-key-7c2a"
+# Repeated filler, not key-shaped, so the secret scan stays quiet without an ignore entry.
+KEY = "x" * 24
 VENDOR_NAMES = ("deepgram", "chirp", "texttospeech", "speech.googleapis", "aura-2")
 ENV_NAMES = (
     "CST_PROJECT_ID",
