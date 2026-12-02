@@ -118,8 +118,9 @@ function endFailure(error: unknown): EndResult {
   return stateUnusable(error) ? { kind: 'lost' } : { kind: 'failed' };
 }
 
-// Calls `path` and reads the answer with `parse`. Never throws.
-async function call<T extends { kind: string }>(
+// Calls `path` and reads the answer with `parse`. Never throws. Also the speech bench's one way to
+// call its routes (#20).
+export async function call<T extends { kind: string }>(
   session: ProtectedSession,
   request: { path: string; body: unknown; timeoutMs?: number },
   parse: (body: unknown) => T | undefined,

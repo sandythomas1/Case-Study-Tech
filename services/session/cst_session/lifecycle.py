@@ -105,6 +105,14 @@ class Ended:
 
 
 @dataclass(frozen=True, slots=True)
+class Checked:
+    """A verified state that has room for another turn."""
+
+    scenario_id: str
+    remaining_ms: int
+
+
+@dataclass(frozen=True, slots=True)
 class _Verified:
     state: SessionState
     scenario: Scenario
@@ -183,12 +191,8 @@ class Sessions:
         Raises ``StateRejected``, ``InvalidTurn`` or ``PersonaUnavailable``. A
         failure returns no state, so the attempt that failed is never signed.
         """
-        verified = self._verify(owner_uid, state)
+        verified = self._turnable(owner_uid, state)
         current = verified.state
-        if verified.elapsed_ms >= verified.limit_ms:
-            _reject(Rejection.TIME_LIMIT, current)
-        if len(current.turns) + 2 > MAX_STATE_TURNS:
-            _reject(Rejection.TURN_LIMIT, current)
         student = StateTurn(
             speaker="student",
             text=_turn_text(text),
@@ -215,6 +219,18 @@ class Sessions:
             _reject(Rejection.TURN_LIMIT, current)
         log_event("session_turn", session_id=current.session_id, duration_ms=latency_ms)
         return Turned(reply, token, max(0, verified.limit_ms - elapsed_ms))
+
+    def check(self, *, owner_uid: str, state: object) -> Checked:
+        """Whether ``state`` may take another turn, without calling the persona.
+
+        Runs the same verification and the same time and turn limits as
+        ``turn`` and raises the same ``StateRejected``. Nothing is signed.
+        """
+        verified = self._turnable(owner_uid, state)
+        return Checked(
+            scenario_id=verified.state.scenario_id,
+            remaining_ms=verified.limit_ms - verified.elapsed_ms,
+        )
 
     async def end(self, *, owner_uid: str, state: object) -> Ended:
         """End the session and hand a gradable one to the grader port.
@@ -247,6 +263,15 @@ class Sessions:
                 "grading_unavailable", severity="WARNING", session_id=current.session_id
             )
         return Ended("grading_unavailable", ended_by)
+
+    def _turnable(self, owner_uid: str, token: object) -> _Verified:
+        """A verified state under the time limit with room for a turn pair."""
+        verified = self._verify(owner_uid, token)
+        if verified.elapsed_ms >= verified.limit_ms:
+            _reject(Rejection.TIME_LIMIT, verified.state)
+        if len(verified.state.turns) + 2 > MAX_STATE_TURNS:
+            _reject(Rejection.TURN_LIMIT, verified.state)
+        return verified
 
     def _verify(self, owner_uid: str, token: object) -> _Verified:
         try:

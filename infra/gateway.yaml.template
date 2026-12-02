@@ -176,3 +176,43 @@ paths:
         path_translation: APPEND_PATH_TO_ADDRESS
       responses: { '200': { description: Released scenarios }, '401': { description: Rejected }, '403': { description: Not approved } }
 %{ endif ~}
+%{ if SPEECH_BENCH != "" ~}
+  # Speech bake-off (#20, T2). Dev-only and off by default: emitted only when
+  # infra/environments/development.json sets speechBench, and the generator refuses it without a
+  # session URL or outside the development project. Removed before any staging to main merge.
+  # POST keeps the global firebase JWT check; only the preflights are open.
+  /v1/sessions/speech-bench/clips:
+    options:
+      operationId: speechBenchClipPreflight
+      security: []
+      x-google-backend:
+        address: ${SESSION_SERVICE_URL}
+        jwt_audience: ${SESSION_SERVICE_URL}
+        path_translation: APPEND_PATH_TO_ADDRESS
+      responses: { '200': { description: CORS preflight } }
+    post:
+      operationId: speechBenchClip
+      x-google-backend:
+        address: ${SESSION_SERVICE_URL}
+        jwt_audience: ${SESSION_SERVICE_URL}
+        path_translation: APPEND_PATH_TO_ADDRESS
+      responses: { '200': { description: Synthetic benchmark clip }, '401': { description: Rejected }, '403': { description: Not approved } }
+  /v1/sessions/speech-bench/turns:
+    options:
+      operationId: speechBenchTurnPreflight
+      security: []
+      x-google-backend:
+        address: ${SESSION_SERVICE_URL}
+        jwt_audience: ${SESSION_SERVICE_URL}
+        path_translation: APPEND_PATH_TO_ADDRESS
+      responses: { '200': { description: CORS preflight } }
+    post:
+      operationId: speechBenchTurn
+      # STT + persona + TTS: above the client's 25s timeout, below Cloud Run's 180s (T5-5).
+      x-google-backend:
+        address: ${SESSION_SERVICE_URL}
+        jwt_audience: ${SESSION_SERVICE_URL}
+        path_translation: APPEND_PATH_TO_ADDRESS
+        deadline: 30.0
+      responses: { '200': { description: Transcript, reply, audio and new signed state }, '401': { description: Rejected }, '403': { description: Not approved } }
+%{ endif ~}

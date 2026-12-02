@@ -58,7 +58,7 @@ file differ, this file records the decisions and the code as built (plan PA-11).
 | Session service | Verifies and signs conversation state, persona turns, speech calls, time limit, conduct safeguard, end of session, grader call; the released-scenario library read (`GET /v1/scenarios`, #28) | `services/session` | Speech interface (#64), the three read-only scenario configs (#27) and the library read (#28); the rest is Phase 3–4 |
 | Grading service | Private. Accepts only complete transcripts from the session service, scores against the anchor spec, validates evidence, writes scores, returns the report | not yet | Phase 5 |
 | Gemini Enterprise Agent Platform (formerly Vertex AI) | Persona inference and grader inference, as separate calls with separate prompts | — | `gemini-3.8-flash` for personas, `gemini-4-argon` for the grader (OD-2, settled 2026-11-22 in `docs/decisions/agent-platform-governance.md`) |
-| Speech provider | Speech-to-text and text-to-speech behind a replaceable interface | `services/session/cst_session/speech` | Interface and fake built (#64); vendor and adapter open (Phase 2 ADR, #20) |
+| Speech provider | Speech-to-text and text-to-speech behind a replaceable interface | `services/session/cst_session/speech` | Interface and fake built (#64); Google and Deepgram candidate adapters built (#20, #101); ADR pending (`docs/decisions/speech-provider.md`) |
 | Firestore | `students/{uid}/scores/{scoreId}`, `account_deletions/{uid}` and one server-only access record per account (`access/{uid}`) | `infra/firestore.rules` | Built in PR #62; access record and gate built in #72 |
 | Email provider | Sends the owner one email per access request (name and Google email only) | not yet | Vendor open (OD-3, #74) |
 | Secret Manager | Every provider credential, the Identity Platform API key and the state-signing key | `infra/` | Built in PR #62 |
@@ -137,7 +137,7 @@ Do not replace these without an owner decision and a new decision record.
 | Client | Expo (React Native + react-native-web), one codebase, Expo Router, custom dev builds (Expo Go cannot do native Google sign-in) | DD-06, RC-14, PA-7, ADR 0001 |
 | Backend | Python 3.12, FastAPI, one private Cloud Run service per responsibility | PA-7, DD-09 |
 | Session state | Client-held, server-signed; no server-side session store | AD-1, AD-2 |
-| Cloud | GCP, `us-central1`, managed services only; development and production projects. Two exceptions run in the `us` multi-region, because Google doesn't serve them in `us-central1`: Google Speech-to-Text Chirp 3, if used (Google serves it only in `us` and `eu`), and Agent Platform, only for models that Google's data-residency table lists under "US multi-region" (both pinned models returned HTTP 404 on `us-central1` in the #65 probe). Data stays in the US; for Agent Platform that rests on Google's documented ML-processing boundary for those models, not on a contract. Agent Platform never uses `global`, which may process a request anywhere. | DD-09, AD-5, owner decisions 2026-11-22 (`docs/decisions/provider-zero-retention.md`, `docs/decisions/agent-platform-governance.md`) |
+| Cloud | GCP, `us-central1`, managed services only; development and production projects. Three exceptions run in the `us` multi-region: Google Speech-to-Text Chirp 3, if used (Google serves it only in `us` and `eu`); Google Cloud Text-to-Speech, if used, only through `us-texttospeech.googleapis.com`; and Agent Platform, only for models that Google's data-residency table lists under "US multi-region" (both pinned models returned HTTP 404 on `us-central1` in the #65 probe). Data stays in the US; for Agent Platform that rests on Google's documented ML-processing boundary for those models, not on a contract. Neither Text-to-Speech nor Agent Platform uses `global`, which may process a request anywhere. | DD-09, AD-5, owner decisions 2026-11-22 (`docs/decisions/provider-zero-retention.md`, `docs/decisions/agent-platform-governance.md`) and 2026-12-01 (Text-to-Speech, a standing exception, not benchmark-only: "Permanent exception (Recommended)"; `docs/decisions/speech-provider.md` D-5) |
 | Edge | One API Gateway config, per-route backends | AD-4 |
 | Identity | Identity Platform with Google sign-in only; server-side token exchange | RC-01, DD-05, ADR 0001 |
 | Models | Hosted models on Agent Platform with a prompt harness; no fine-tuning or self-hosting | DD-01, SDD §2.3 |
@@ -214,7 +214,7 @@ Cloud Run (plan IR-5).
 
 | ID | Question | Blocks | Settled by |
 |---|---|---|---|
-| OQ-01 | Speech vendor and turn transport (one request per turn, or streaming) | Voice session work | Phase 2 ADR (#20) |
+| OQ-01 | Speech vendor and turn transport (one request per turn, or streaming) | Voice session work | Pending #20 ADR (`docs/decisions/speech-provider.md`, Proposed). Open until the owner approves it |
 | OD-3 | Which email provider sends the owner's access-request emails | Owner notification email (#74) | Owner decision with a data-use record (POLICY DAT-5) |
 
 Known risk: AD-2 (rewind). Revisit it before any instructor or cohort feature.

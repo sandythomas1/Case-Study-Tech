@@ -32,13 +32,13 @@ A row turns **Confirmed** only once its condition is met and the evidence is rec
 | Agent Platform Frontier models (SST §34: Gemini 4 Carbon, Gemini 4 Carbon for cyber, Gemini 4 Argon Cyber Permissive) | No. Prompts and responses are logged for up to 30 days (SST §34). | n/a | n/a | **Rejected** for session content. #65 must not pick them. |
 | Partner models on Agent Platform Model Garden (OpenAI, Anthropic and other "Advanced AI" models) | No, unless the partner's own ZDR is approved. Otherwise prompts are logged for 30 days. | n/a | n/a | **Rejected** for session content |
 | Gemini Live / native audio on Agent Platform (speech path option) | Same as Agent Platform above, plus session resumption caches for up to 24 h if enabled | Not requested | No | **Pending**, same as Agent Platform |
-| Google Cloud Speech-to-Text V2, Chirp 3, streaming or sync | **Likely, see open items 4 and 5.** Audio is processed in memory only, and data logging (which allows training) is opt-in and off by default. It is unverified whether ToS §4.3 abuse logging applies, and whether the data-logging control covers V2 / Chirp 3. **Region:** Chirp 3 runs in the `us` multi-region, per the owner decision of 2026-11-22 (ARCHITECTURE §6 exception). | Not needed (published terms) | No | **Pending** dated settings evidence (settings 9, 10, 12) and the §4.3 answer from the Agent Platform support case |
+| Google Cloud Speech-to-Text V2, Chirp 3, streaming or sync | **Likely, see open items 4 and 5.** Audio is processed in memory only, and data logging (which allows training) is opt-in and off by default. It is unverified whether ToS §4.3 abuse logging applies, and whether the data-logging control covers V2 / Chirp 3. **Region:** Chirp 3 runs in the `us` multi-region, per the owner decision of 2026-11-22 (ARCHITECTURE §6 exception). | Not needed (published terms) | No | **Pending** dated settings evidence (settings 9, 10, 12) and the §4.3 answer from the Agent Platform support case. Approved by the owner on 2026-12-01 for synthetic-data benchmarking only (#20, DAT-6). No session content. |
 | Google Cloud Speech-to-Text batch recognition | No. Transcripts are kept about 5 days. | n/a | n/a | **Rejected** for session content |
-| Google Cloud Text-to-Speech, standard and Chirp 3 HD voices | **Retention: yes.** Google states it logs no TTS text or audio and the service is stateless. **Training: by inference only.** The TTS page has no explicit no-training sentence, so this relies on SST §18. Whether §4.3 applies is unverified. | Not needed (published terms) | Nothing to set | **Pending** the §4.3 answer from the Agent Platform support case |
+| Google Cloud Text-to-Speech, standard and Chirp 3 HD voices | **Retention: yes.** Google states it logs no TTS text or audio and the service is stateless. **Training: by inference only.** The TTS page has no explicit no-training sentence, so this relies on SST §18. Whether §4.3 applies is unverified. **Region:** the `us` endpoint only, per the owner decision of 2026-12-01 (setting 12). | Not needed (published terms) | Nothing to set | **Pending** the §4.3 answer from the Agent Platform support case. Approved by the owner on 2026-12-01 for synthetic-data benchmarking only (#20, DAT-6). No session content. |
 | Google Cloud Text-to-Speech, Gemini-TTS voices | Unknown. They may fall under Gemini abuse monitoring. | Not requested | n/a | **Pending**. Not to be used until confirmed. |
-| Deepgram Flux STT (`/v2/listen`) and Aura-2 TTS (`/v1/speak`), #101 | **Only with `mip_opt_out=true` (setting 13), and unconfirmed in writing.** Deepgram documents that opted-out data is kept only as long as needed to process the request and is not used for model improvement. A signed agreement, the sub-processor list and permission for simulated self-harm role-play are not yet requested. See `speech-deepgram.md`. | Not requested (#101 AC4) | Set in code on every request; no key exists until #18 | **Pending**. Approved by the owner on 2026-11-22 for synthetic-data benchmarking only (DAT-6). No session content. |
+| Deepgram Flux STT (`/v2/listen`) and Aura-2 TTS (`/v1/speak`), #101 | **Only with `mip_opt_out=true` (setting 13), and unconfirmed in writing.** Deepgram documents that opted-out data is kept only as long as needed to process the request and is not used for model improvement. A signed agreement, the sub-processor list and permission for simulated self-harm role-play are not yet requested. See `speech-deepgram.md`. | Not requested (#101 AC4) | Set in code on every request. The key is in Secret Manager (`deepgram-api-key`, readable by `cst-session` only, created by the owner 2026-12-01) and reaches Cloud Run only as a secret reference (#20) | **Pending**. Approved by the owner on 2026-11-22 for synthetic-data benchmarking only (DAT-6). No session content. |
 | Anthropic Claude, calibration-set drafting (CD-5), #47 | Not assessed. #47 sets the access path, the account holder and the terms, and records them here before the first call. | Not requested | None yet | **Pending**. Approved by the owner on 2026-11-22 for synthetic transcripts only (DAT-5). It never receives student data or session content. No call until this row is filled. |
-| OpenAI (all speech models) | Assessed in `research.md`: file transcription likely meets RC-05 by default; Realtime and speech output need ZDR or MAM approval | n/a | n/a | **Dropped by owner decision, 2026-11-22.** The speech candidates are Google, Deepgram (#101) and Azure (#102). Not to be used. |
+| OpenAI (all speech models) | Assessed in `research.md`: file transcription likely meets RC-05 by default; Realtime and speech output need ZDR or MAM approval | n/a | n/a | **Dropped by owner decision, 2026-11-22.** The speech candidates are Google and Deepgram (#101). Azure (#102) was parked by owner decision, 2026-12-01. Not to be used. |
 
 No provider is used for session content until its row says **Confirmed**, with the date and where the
 evidence or signed terms are stored. #115 tracks that.
@@ -68,10 +68,15 @@ Each one needs evidence: API output or a dated console screenshot. Settings 1, 2
 **Speech-to-Text and Text-to-Speech**
 9. Keep Speech-to-Text data logging off: *APIs & Services › Cloud Speech API › Data logging*. A dated
    console screenshot is the only evidence available.
-10. Use only streaming or sync recognition, never `BatchRecognize`.
-11. Use standard or Chirp 3 HD voices, not Gemini-TTS, until it is confirmed.
-12. If Chirp 3 is used, call the `us` multi-region endpoint (ARCHITECTURE §6 exception). Agent Platform also
-    uses `us` (setting 7). Everything else stays in `us-central1`.
+10. Use only streaming or sync recognition, never `BatchRecognize`. The #20 Google adapter uses sync
+    `recognize` over REST only. Streaming waits for the owner's transport decision (`speech-provider.md`, D-1, D-2).
+11. Use standard or Chirp 3 HD voices, not Gemini-TTS, until it is confirmed. #20 uses one Chirp 3 HD
+    persona voice, named in `speech-provider.md`, and a Standard voice for the synthetic benchmark clips.
+    The adapter refuses any voice that isn't an en-US Chirp 3 HD or Standard voice, and never sends a
+    `modelName`.
+12. If Chirp 3 is used, call the `us` multi-region endpoint (ARCHITECTURE §6 exception). Call
+    Text-to-Speech only on `https://us-texttospeech.googleapis.com`, never the `global` endpoint (owner
+    decision 2026-12-01). Agent Platform also uses `us` (setting 7). Everything else stays in `us-central1`.
 
 **Deepgram**
 13. Send `mip_opt_out=true` on every `/v2/listen` and `/v1/speak` request. The adapter adds it to every URL
@@ -120,6 +125,14 @@ documents themselves.
 - **2026-11-22: OpenAI dropped** as a speech candidate. Google, Deepgram (#101) and Azure (#102) remain.
   Plan line 204 (OpenAI and Google adapters) and the CD-1 swap target still name OpenAI. They need a
   follow-up update.
+- **2026-12-01: Azure parked.** "Google + Deepgram, park Azure (Recommended)". #20 compares Google and
+  Deepgram only, and #102 is parked. With two candidates, the one not selected is the CD-1 alternate
+  (`speech-provider.md`). #20 also closed the 2026-11-22 follow-up: the plan's Phase 2 deliverables and
+  Issue list now name Google and Deepgram, and the CD-1 rule names no vendor.
+- **2026-12-01: Text-to-Speech region and voice.** "lets test with 1". Text-to-Speech uses the `us`
+  endpoint, `us-texttospeech.googleapis.com`, with one Chirp 3 HD persona voice (settings 11 and 12).
+  ARCHITECTURE §6 records the exception. If that endpoint can't serve the voice, work stops. It never
+  falls back to `global`.
 - **2026-11-22: Deepgram synthetic-only.** The Deepgram adapter (#101) may merge and be benchmarked with
   synthetic audio and scripted text only, with its row above at Pending. This row is the AG-3 zero-retention
   record for it. Real session content waits for written terms (#101 AC4) and a Confirmed row.

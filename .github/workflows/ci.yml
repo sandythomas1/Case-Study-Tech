@@ -51,6 +51,8 @@ jobs:
       - run: npm run export:web
       - run: npm run export:android
       - run: npm run export:ios
+      - name: No speech vendor host, SDK or public key in the client (#20 T1)
+        run: python3 -I "$GITHUB_WORKSPACE/scripts/ci/check_client_vendor_free.py"
       - name: Install gitleaks
         run: bash "$GITHUB_WORKSPACE/scripts/ci/install-gitleaks.sh"
       - name: Secret scan of the exported client bundles

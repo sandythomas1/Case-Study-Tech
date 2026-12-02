@@ -37,6 +37,7 @@ from cst_session.persona import (
 )
 from cst_session.scenarios import SCENARIO_IDS, load_catalogue
 from cst_session.scenarios.prompts import load_prompts
+from cst_session.speech.adapters.factory import PROVIDER_NAMES
 from cst_session.state import Rejection, StateRejected
 from harness.run import RunOutcome, main, run_once
 from harness.script import SCRIPT_IDS, load_scripts
@@ -333,7 +334,10 @@ def test_fr6_the_default_pytest_run_deselects_every_live_test() -> None:
     summary = collected.stdout.strip().splitlines()[-1]
     assert collected.returncode == 5, collected.stdout  # pytest: no tests ran
     assert summary.startswith("no tests collected"), summary
-    assert f"({len(SCRIPT_IDS)} deselected)" in summary
+    # One persona check per script, plus a transcribe and a synthesize per
+    # speech provider (tests/live/test_live_speech.py, #20 A9).
+    live_tests = len(SCRIPT_IDS) + 2 * len(PROVIDER_NAMES)
+    assert f"({live_tests} deselected)" in summary
     assert "::" not in collected.stdout
 
 

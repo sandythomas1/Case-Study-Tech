@@ -268,6 +268,8 @@ resource "google_api_gateway_api_config" "accounts" {
         PROJECT_ID           = var.project_id
         ACCOUNTS_SERVICE_URL = google_cloud_run_v2_service.accounts.uri
         SESSION_SERVICE_URL  = var.session_service_url
+        # The bootstrap config never carries the #20 speech-bench routes; only CI renders them.
+        SPEECH_BENCH = ""
       }))
     }
   }

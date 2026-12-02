@@ -8,9 +8,13 @@ template construct fails closed, so the deploy never ships a config Terraform wo
 `changed` compares the rendered config with the live one after normalizing line endings, so a
 config applied from a Windows checkout (CRLF) does not count as a change. Standard library only.
 
+The speech bake-off routes (#20, T2) render only when the environment file sets `"speechBench":
+true`, the project is the development project and a session URL exists. Any other environment, or
+an environment file without the key, renders no bench path.
+
 Usage (from the repository root):
     python scripts/ci/deploy/gateway_config.py render --template T --out F \
-        --project-id P --accounts-url A --session-url S
+        --project-id P --accounts-url A --session-url S --environment E
     python scripts/ci/deploy/gateway_config.py changed --rendered F --live-json L
 """
 
@@ -30,6 +34,9 @@ IF_LINE = re.compile(r'^%\{ if ([A-Z_]+) != "" ~\}$')
 ENDIF_LINE = "%{ endif ~}"
 PROJECT_ID = re.compile(r"^[a-z][a-z0-9-]{4,28}[a-z0-9]$")
 RUN_URL = re.compile(r"^https://[a-z0-9-]+\.a\.run\.app$")
+# The only project that may serve the speech bake-off routes (#20, T2).
+SPEECH_BENCH_PROJECT = "casestudy-tech-dev-2e03d0"
+SPEECH_BENCH_ON = "enabled"
 
 
 class TemplateError(ValueError):
@@ -80,18 +87,40 @@ def _interpolate(line: str, values: dict[str, str]) -> str:
     return result
 
 
-def template_values(project_id: str, accounts_url: str, session_url: str) -> dict[str, str]:
+def template_values(
+    project_id: str, accounts_url: str, session_url: str, speech_bench: bool = False
+) -> dict[str, str]:
     if not PROJECT_ID.fullmatch(project_id):
         raise TemplateError("project id is malformed")
     if not RUN_URL.fullmatch(accounts_url):
         raise TemplateError("accounts URL must be a Cloud Run URL")
     if session_url != "" and not RUN_URL.fullmatch(session_url):
         raise TemplateError("session URL must be empty or a Cloud Run URL")
+    if speech_bench and project_id != SPEECH_BENCH_PROJECT:
+        raise TemplateError("speech bench routes are allowed only in the development project")
+    if speech_bench and session_url == "":
+        raise TemplateError("speech bench routes need the session URL")
     return {
         "PROJECT_ID": project_id,
         "ACCOUNTS_SERVICE_URL": accounts_url,
         "SESSION_SERVICE_URL": session_url,
+        "SPEECH_BENCH": SPEECH_BENCH_ON if speech_bench else "",
     }
+
+
+def speech_bench(environment: Any, project_id: str) -> bool:
+    """`speechBench` from a parsed environment file: false when absent, a strict bool otherwise.
+
+    The file must name the project being rendered, so one environment's flag can never turn the
+    routes on for another."""
+    if not isinstance(environment, dict):
+        raise TemplateError("the environment file must hold a JSON object")
+    if environment.get("projectId") != project_id:
+        raise TemplateError("the environment file names another project")
+    value = environment.get("speechBench", False)
+    if not isinstance(value, bool):
+        raise TemplateError("speechBench must be true or false")
+    return value
 
 
 def live_document(api_config: Any) -> str:
@@ -124,13 +153,20 @@ def main(argv: list[str]) -> int:
     render_cmd.add_argument("--project-id", required=True)
     render_cmd.add_argument("--accounts-url", required=True)
     render_cmd.add_argument("--session-url", required=True)
+    render_cmd.add_argument("--environment", type=Path, required=True)
     changed_cmd = commands.add_parser("changed")
     changed_cmd.add_argument("--rendered", type=Path, required=True)
     changed_cmd.add_argument("--live-json", type=Path, required=True)
     args = parser.parse_args(argv[1:])
     try:
         if args.command == "render":
-            values = template_values(args.project_id, args.accounts_url, args.session_url)
+            environment = json.loads(args.environment.read_text(encoding="utf-8"))
+            values = template_values(
+                args.project_id,
+                args.accounts_url,
+                args.session_url,
+                speech_bench(environment, args.project_id),
+            )
             text = render(args.template.read_text(encoding="utf-8"), values)
             args.out.write_text(text, encoding="utf-8", newline="\n")
             print("Rendered the gateway config.")

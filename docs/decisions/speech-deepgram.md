@@ -1,8 +1,8 @@
 # Speech provider candidate: Deepgram
 
 **Status:** Bake-off candidate for #20, approved by owner 2026-11-22 for **synthetic data only**
-(POLICY DAT-5, DAT-6), #101. It is not a provider selection. Selection needs the #20 ADR, an
-owner decision and Deepgram's written terms (#19).
+(POLICY DAT-5, DAT-6), #101. It is not a provider selection. Selection needs the #20 ADR
+(`speech-provider.md`), an owner decision and Deepgram's written terms (#19).
 
 ## What it is used for
 

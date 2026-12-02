@@ -15,6 +15,7 @@ from starlette.routing import Mount
 
 from cst_session import api as api_module
 from cst_session.api import create_app
+from cst_session.bench.routes import CLIPS_PATH, TURNS_PATH, register_bench_routes
 from cst_session.identity.domain import AccessState
 from tests.api_fakes import OTHER_TOKEN, TOKEN, Api, FakeAuth, FakeStore, api
 from tests.lifecycle_fakes import OWNER, started
@@ -26,6 +27,8 @@ PROTECTED = {
     ("POST", "/v1/sessions/end"),
     ("GET", "/v1/scenarios"),
 }
+# Present only when main.py turns the speech bench on (#20, T2).
+BENCH_PROTECTED = {("POST", CLIPS_PATH), ("POST", TURNS_PATH)}
 
 
 def calls(target: Api) -> dict[str, Callable[..., Any]]:
@@ -187,6 +190,20 @@ def test_t2_every_route_outside_the_allow_list_depends_on_the_guard() -> None:
     seen = route_inventory(app())
     # The allow-list names only routes that exist, so it can't silently grow.
     assert seen == ALLOWED_WITHOUT_APPROVAL | PROTECTED
+
+
+def test_t2_with_the_bench_on_both_bench_routes_are_guarded() -> None:
+    target = app()
+    register_bench_routes(
+        target, api().h.sessions, {}, guard=target.state.approval_guard
+    )
+    assert route_inventory(target) == (
+        ALLOWED_WITHOUT_APPROVAL | PROTECTED | BENCH_PROTECTED
+    )
+
+
+def test_t2_with_the_bench_off_no_bench_route_exists() -> None:
+    assert route_inventory(app()).isdisjoint(BENCH_PROTECTED)
 
 
 def test_t2_inventory_counts_websocket_routes() -> None:
