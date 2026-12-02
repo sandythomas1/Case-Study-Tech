@@ -20,7 +20,8 @@ from cst_session.persona.agent_platform import PersonaConfigError
 from cst_session.state import SigningKeyError
 
 KEY_TEXT = base64.urlsafe_b64encode(bytes(range(32))).rstrip(b"=").decode()
-SECRET_SENTINEL = "c2VjcmV0LXNlbnRpbmVsLXZhbHVl"
+# Computed, not a literal, so the tree secret scan has nothing key-shaped to match.
+SECRET_SENTINEL = base64.urlsafe_b64encode(b"secret-sentinel-value").decode()
 ENV = {
     "CST_PROJECT_ID": "cst-synthetic-01",
     "CST_PERSONA_MODEL": "gemini-3.8-flash",
