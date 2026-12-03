@@ -236,7 +236,17 @@ describe('the preparation screen on the web', () => {
     await press(key);
     expect(push).toHaveBeenCalledTimes(1);
     expect(push).toHaveBeenCalledWith('/library/session');
-    expect(readStartRequest()).toEqual({ scenarioId: 'crisis_risk', format, optedIn: true, clientName: 'Riley', avatarTone: 'amber' });
+    expect(readStartRequest()).toEqual({
+      scenarioId: 'crisis_risk',
+      format,
+      optedIn: true,
+      clientName: 'Riley',
+      avatarTone: 'amber',
+      // The voice side card's scenario setup (#43), in memory only.
+      scenarioTitle: 'Crisis-risk scenario',
+      timeLimitMinutes: 10,
+      feedbackTiming: 'After completion',
+    });
   });
 
   it('does not start from a disabled button', async () => {

@@ -26,8 +26,9 @@ type StartButtonsProps = {
 // stacked screens put them side by side at equal height. Both are disabled while the start gate is
 // closed (R5, SES-2, SES-3), and an unticked opt-in shows a hint above them that both buttons are
 // described by. A start hands the scenario, the format and the opt-in to the session screen in app
-// memory, never in the URL (R7), with the client's name and portrait colour for the session header.
-// Both formats open /library/session, which says voice isn't available until the voice check (#43).
+// memory, never in the URL (R7), with the client's name and portrait colour for the session header and
+// the scenario's title, length and feedback timing for the voice side card (#43). Both formats open
+// /library/session, which runs the voice check, or says voice isn't available in a build without it.
 export function StartButtons({ scenario, avatarTone, gate, optedIn, mode }: StartButtonsProps) {
   const router = useRouter();
   const hintId = `${useId()}-start-hint`;
@@ -36,7 +37,16 @@ export function StartButtons({ scenario, avatarTone, gate, optedIn, mode }: Star
 
   function start(format: PracticeFormat) {
     if (closed) return;
-    setStartRequest({ scenarioId: scenario.id, format, optedIn, clientName: scenario.clientName, avatarTone });
+    setStartRequest({
+      scenarioId: scenario.id,
+      format,
+      optedIn,
+      clientName: scenario.clientName,
+      avatarTone,
+      scenarioTitle: scenario.title,
+      timeLimitMinutes: scenario.timeLimitMinutes,
+      feedbackTiming: scenario.feedbackTiming,
+    });
     router.push('/library/session');
   }
 

@@ -17,6 +17,8 @@ type ThreadProps = {
   replying: boolean;
   // This session replaced a lost attempt.
   afterLostAttempt: boolean;
+  // The conversation began by voice and carries on here (#43, R4).
+  continuedFromVoice?: boolean;
 };
 
 // Focusable on the web so the keyboard can scroll it (WCAG 2.1.1). React Native's ScrollView props
@@ -39,7 +41,7 @@ function labelled(turns: readonly Turn[], clientName: string): Labelled[] {
 
 // The conversation (row 17). A log region named "Practice conversation" that never speaks itself:
 // only new client turns are read out, by the announcer beside it (D-18).
-export function Thread({ clientName, turns, pending, replying, afterLostAttempt }: ThreadProps) {
+export function Thread({ clientName, turns, pending, replying, afterLostAttempt, continuedFromVoice = false }: ThreadProps) {
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const shown = labelled(turns, clientName);
   const studentTurns = turns.filter((turn) => turn.role === 'student').length;
@@ -57,6 +59,9 @@ export function Thread({ clientName, turns, pending, replying, afterLostAttempt 
         onContentSizeChange={() => scroll.current?.scrollToEnd({ animated: false })}
       >
         {afterLostAttempt ? <Notice kind="neutral" title={copy.newAttempt.title}>{copy.newAttempt.body}</Notice> : null}
+        {continuedFromVoice ? (
+          <Notice kind="neutral" title={copy.voice.continued.title}>{copy.voice.continued.body}</Notice>
+        ) : null}
         {shown.length === 0 && pending === undefined ? (
           <Text style={styles.ready}>{copy.thread.ready(clientName)}</Text>
         ) : null}

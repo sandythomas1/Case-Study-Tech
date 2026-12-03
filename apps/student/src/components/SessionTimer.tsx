@@ -11,6 +11,9 @@ type SessionTimerProps = {
   remainingSeconds: number;
   // Seconds left at which to say how much time remains. Reaching zero is always announced.
   announceAt?: readonly number[];
+  // While true, a warning waits and is said once this turns false, so it never talks over the
+  // client's voice (#43). The clock still updates at once, and "Time is up" is never held.
+  holdAnnouncements?: boolean;
 };
 
 // 5 minutes for pacing and 2 minutes to leave room to close the session, as #32 settled (D-17);
@@ -61,10 +64,12 @@ const reached = (thresholds: readonly number[], seconds: number) => thresholds.f
 
 // Shows the time left in a session. The clock is never a live region, so screen readers are not
 // interrupted every second; they hear only the thresholds and the end.
-export function SessionTimer({ remainingSeconds, announceAt = defaultThresholds }: SessionTimerProps) {
+export function SessionTimer({ remainingSeconds, announceAt = defaultThresholds, holdAnnouncements = false }: SessionTimerProps) {
   const seconds = wholeSeconds(remainingSeconds);
   const [previous, setPrevious] = useState(seconds);
+  // The last announcement said, and a warning waiting for the hold to end.
   const [announcement, setAnnouncement] = useState<TimerAnnouncement | null>(null);
+  const [held, setHeld] = useState<TimerAnnouncement | null>(null);
   // A threshold already passed when the timer appears is never announced, and none is announced
   // twice, even if the time left goes back up (a server correction) and down past it again.
   const [spent, setSpent] = useState(() => reached(announceAt, seconds));
@@ -74,9 +79,16 @@ export function SessionTimer({ remainingSeconds, announceAt = defaultThresholds 
     setPrevious(seconds);
     const unspent = announceAt.filter((threshold) => !spent.includes(threshold));
     const crossed = thresholdCrossed(previous, seconds, unspent);
-    if (crossed) setAnnouncement(crossed);
+    if (crossed && holdAnnouncements && !crossed.assertive) setHeld(crossed);
+    else if (crossed) {
+      setAnnouncement(crossed);
+      setHeld(null);
+    }
     const nowReached = reached(unspent, seconds);
     if (nowReached.length > 0) setSpent([...spent, ...nowReached]);
+  } else if (held && !holdAnnouncements) {
+    setAnnouncement(held);
+    setHeld(null);
   }
 
   useEffect(() => {

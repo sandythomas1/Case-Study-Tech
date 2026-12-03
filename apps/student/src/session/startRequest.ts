@@ -12,6 +12,11 @@ export type StartRequest = Readonly<{
   // service doesn't send the name, so the session screen shows these, or "Your client" without them.
   clientName?: string;
   avatarTone?: AvatarTone;
+  // The scenario's configuration for the voice session's side card on wide web (#43). Never anything
+  // said; the card is hidden without them.
+  scenarioTitle?: string;
+  timeLimitMinutes?: number;
+  feedbackTiming?: string;
 }>;
 
 // Held in app memory only, never in the URL, so a deep link to the session can't skip the
