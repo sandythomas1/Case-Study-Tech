@@ -157,18 +157,18 @@
 
 ---
 ## Owner steps, in order
-- [ ] O1. Before any live call:
+- [x] O1. Before any live call (done 2026-12-04; quotas and data logging moved after O2, see build-log):
   - Scope the Deepgram key to usage, with an expiry and a balance cap (T5-7, T11).
   - Create a billing budget alert (T5-6).
   - Cap the Speech-to-Text and Text-to-Speech request quotas in the console (owner decision S1, 2026-12-01: "You set caps first (Recommended)").
   - Turn off setting 9 (STT data logging) and save a dated screenshot (T9).
 
   @owner · AC2
-- [ ] O2. Run `gcloud secrets describe deepgram-api-key` and confirm replication matches D1. Run
+- [x] O2. Run `gcloud secrets describe deepgram-api-key` and confirm replication matches D1. Run
   `terraform plan` from the PR-A branch. Expect 2 APIs, 1 role, the bindings, "1 to import, 0 to
   destroy, 0 to replace", and both flags still false. Then `apply`. If the quota override was
   deferred, set the Speech quota in the console. (dep: D1) @owner · NEEDS-OWNER · AC1, AC2 · T7, T8
-- [ ] O3. Run `uv run python scripts/make_bench_clips.py` (owner ADC). **If it prints "STOP: voice
+- [x] O3. Run `uv run python scripts/make_bench_clips.py` (owner ADC). **If it prints "STOP: voice
   not served in us", stop and tell the Lead. Never use global.** The Lead commits the clips,
   manifest and allowlist entry to PR-A. (dep: A8, O2) @owner · NEEDS-OWNER · AC2 · T3, T9
 - [ ] O4. Review PR-A. It touches `.github/` and owner-reviewed docs. Merge it into `dev`, then
