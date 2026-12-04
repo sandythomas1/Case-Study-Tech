@@ -139,7 +139,7 @@ describe('the text session on the web', () => {
   it('opens with focus in the message box and passes axe while active', async () => {
     await openSession();
     expect(document.activeElement).toBe(messageBox());
-    expect(document.title).toBe(`Practice with ${name} · Case-Study-Tech`);
+    expect(document.title).toBe(`Practice with ${name} · CaseStudy Tech`);
     const thread = document.querySelector('[role="log"]');
     expect(thread?.getAttribute('aria-label')).toBe(sessionCopy.thread.name);
     expect(thread?.getAttribute('tabindex')).toBe('0');
@@ -181,7 +181,7 @@ describe('the text session on the web', () => {
     await openSession();
     await endFromKeyboard({ check: expectNoAxeViolations });
     expect(focusedName()).toBe(sessionCopy.ended.student.title);
-    expect(document.title).toBe(`${sessionCopy.documentTitle.ended} · Case-Study-Tech`);
+    expect(document.title).toBe(`${sessionCopy.documentTitle.ended} · CaseStudy Tech`);
     expect(document.querySelector('[role="timer"]')).toBeNull();
     expect(messageBox()).toBeNull();
     await expectNoAxeViolations();

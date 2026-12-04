@@ -1,6 +1,7 @@
 // Colour tokens from the Figma Make reference (#57), plus `inputBorder`, a darker edge for text
-// fields and checkboxes. `border` is 1.4:1 on ivory, so it is decorative only and never marks the
-// edge of a control. Every other colour in the app comes from this file.
+// fields and checkboxes, and the two neutrals of Google's sign-in button branding (issue 164).
+// `border` is 1.4:1 on ivory, so it is decorative only and never marks the edge of a control.
+// Every other colour in the app comes from this file.
 export const palette = {
   ivory: '#F7F7F2',
   white: '#FFFFFF',
@@ -18,6 +19,9 @@ export const palette = {
   rose: '#F9E7E3',
   red: '#8C3B34',
   disabled: '#E2E7E2',
+  // Google's neutral sign-in button: the label and the 1 px edge.
+  googleInk: '#1F1F1F',
+  googleEdge: '#747775',
 } as const;
 
 export type PaletteToken = keyof typeof palette;
@@ -44,6 +48,15 @@ export const avatarColours = {
   sage: { background: '#CFE3D5', clothing: '#655384', hair: '#8C5D45' },
   lavender: { background: '#D6CDE6', clothing: '#7A658D', hair: '#A97856' },
   amber: { background: '#F5DDB6', clothing: '#526B61', hair: '#704A35' },
+} as const;
+
+// The four colours of Google's G mark on the sign-in button. The mark is a logo and carries no text,
+// so these have no contrast pairs; the button's label names it.
+export const googleMarkColours = {
+  red: '#EA4335',
+  blue: '#4285F4',
+  yellow: '#FBBC05',
+  green: '#34A853',
 } as const;
 
 // A #RRGGBB colour with an alpha channel, as #RRGGBBAA. Alpha is 0 to 1.
@@ -96,4 +109,7 @@ export const contrastPairs: readonly ContrastPair[] = [
   { foreground: 'white', background: 'teal', kind: 'ui', use: 'check mark on a checked checkbox' },
   { foreground: 'teal', background: 'lavender', kind: 'ui', use: 'quiet button edge and focus ring on a lavender scenario card' },
   { foreground: 'teal', background: 'amber', kind: 'ui', use: 'quiet button edge and focus ring on an amber scenario card' },
+  { foreground: 'googleInk', background: 'white', kind: 'text', use: 'Sign in with Google label' },
+  { foreground: 'googleInk', background: 'ivory', kind: 'text', use: 'pressed Sign in with Google label' },
+  { foreground: 'googleEdge', background: 'white', kind: 'ui', use: 'Sign in with Google edge' },
 ];

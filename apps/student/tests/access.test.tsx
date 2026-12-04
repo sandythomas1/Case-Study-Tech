@@ -46,7 +46,7 @@ const deletionCalls = () => testApi.mock.calls.filter(([path]) => path === '/v1/
 
 async function expectSignInShown() {
   await waitFor(() => expect(screen).toHavePathname('/sign-in'));
-  expect(screen.getByRole('header', { name: 'Sign in' })).toBeVisible();
+  expect(screen.getByRole('header', { name: 'Sign in to CaseStudy Tech' })).toBeVisible();
 }
 
 beforeEach(async () => {
@@ -71,13 +71,13 @@ describe('protected routes when signed out', () => {
   it('keeps Welcome public', async () => {
     await renderRouter('./src/app', { initialUrl: '/' });
     expect(screen).toHavePathname('/');
-    expect(screen.getByRole('header', { name: 'Welcome' })).toBeVisible();
+    expect(screen.getByRole('header', { name: 'Sign in to CaseStudy Tech' })).toBeVisible();
   });
 
-  it.each(['/', '/sign-in'])('offers only Continue with Google and states the educational boundary on %s', async (path) => {
+  it.each(['/', '/sign-in'])('offers only Sign in with Google and states the educational boundary on %s', async (path) => {
     await renderRouter('./src/app', { initialUrl: path });
     expect(screen.getAllByRole('button')).toHaveLength(1);
-    expect(screen.getByRole('button', { name: 'Continue with Google' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Sign in with Google' })).toBeVisible();
     expect(screen.queryByRole('link')).toBeNull();
     expect(screen.getByText(EDUCATIONAL_BOUNDARY)).toBeVisible();
   });
@@ -93,7 +93,7 @@ describe('protected routes when signed out', () => {
 
   it('signs in from Welcome straight to Library', async () => {
     await renderRouter('./src/app', { initialUrl: '/' });
-    await fireEvent.press(screen.getByRole('button', { name: 'Continue with Google' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Sign in with Google' }));
     await waitFor(() => expect(screen).toHavePathname('/library'));
   });
 });
@@ -148,7 +148,7 @@ describe('Sign in', () => {
     await renderRouter('./src/app', { initialUrl: '/sign-in' });
     const buttons = screen.getAllByRole('button');
     expect(buttons).toHaveLength(1);
-    expect(screen.getByRole('button', { name: 'Continue with Google' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Sign in with Google' })).toBeVisible();
     expect(screen.queryByRole('textbox')).toBeNull();
     expect(screen.queryByText(/apple|email|password|microsoft|facebook|github|guest/i)).toBeNull();
   });
@@ -156,7 +156,7 @@ describe('Sign in', () => {
   it('explains when Google sign-in does not complete', async () => {
     googleSignInMock.GoogleSignin.signIn.mockRejectedValueOnce(new Error('cancelled'));
     await renderRouter('./src/app', { initialUrl: '/sign-in' });
-    await fireEvent.press(screen.getByRole('button', { name: 'Continue with Google' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Sign in with Google' }));
     expect(await screen.findByRole('alert')).toHaveTextContent(copy.googleUnreachable);
     expect(screen).toHavePathname('/sign-in');
   });
@@ -164,7 +164,7 @@ describe('Sign in', () => {
   it('explains when the account service rejects the sign-in, without revealing details', async () => {
     testApi.mockRejectedValueOnce(new Error('private-provider-detail'));
     await renderRouter('./src/app', { initialUrl: '/sign-in' });
-    await fireEvent.press(screen.getByRole('button', { name: 'Continue with Google' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Sign in with Google' }));
     expect(await screen.findByRole('alert')).toHaveTextContent(copy.signInFailed);
     expect(screen.queryByText(/private-provider-detail/)).toBeNull();
     expect(screen).toHavePathname('/sign-in');
@@ -173,7 +173,7 @@ describe('Sign in', () => {
   it('explains that an account being deleted cannot sign in', async () => {
     testApi.mockRejectedValueOnce(new ApiError(403, 'account_deletion_pending'));
     await renderRouter('./src/app', { initialUrl: '/sign-in' });
-    await fireEvent.press(screen.getByRole('button', { name: 'Continue with Google' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Sign in with Google' }));
     expect(await screen.findByRole('alert')).toHaveTextContent(copy.beingDeleted);
     expect(screen).toHavePathname('/sign-in');
     expect(savedRefreshToken()).toBeNull();
@@ -183,7 +183,7 @@ describe('Sign in', () => {
     const spies = (['log', 'info', 'warn', 'error', 'debug'] as const).map((level) => jest.spyOn(console, level));
     try {
       await renderRouter('./src/app', { initialUrl: '/sign-in' });
-      await fireEvent.press(screen.getByRole('button', { name: 'Continue with Google' }));
+      await fireEvent.press(screen.getByRole('button', { name: 'Sign in with Google' }));
       await waitFor(() => expect(screen).toHavePathname('/library'));
       const written = JSON.stringify(spies.flatMap((spy) => spy.mock.calls));
       expect(written).not.toMatch(/test-google-credential|test-id-token|test-refresh-token/);

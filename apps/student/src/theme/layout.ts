@@ -9,6 +9,8 @@ export const layout = {
   // Icon buttons are 42 px on web; native raises them to 44 pt and 48 dp (D-25).
   minControl: { button: 48, option: 52, tab: 44, iconButton: { web: 42, ios: 44, android: 48 } },
   dialog: { maxWidth: 460, padding: 32 },
+  // The sign-in card on the wide layout (issue 164), and the note under it.
+  focusCard: { maxWidth: 480, noteMaxWidth: 560 },
   wideBreakpoint: 700,
 } as const;
 

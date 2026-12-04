@@ -99,7 +99,7 @@ describe('the voice check on the web', () => {
   it('focuses its heading, names the page, reads each row as one element, and passes axe when ready', async () => {
     await openCheck({ microphone: 'granted' });
     expect(focusedName()).toBe(copy.check.title);
-    expect(document.title).toBe(`${copy.check.title} · Case-Study-Tech`);
+    expect(document.title).toBe(`${copy.check.title} · CaseStudy Tech`);
     const rows = Array.from(document.querySelectorAll('[data-testid="voice-check-row"]'));
     expect(rows.map((row) => row.getAttribute('aria-label'))).toEqual([
       copy.check.row(copy.check.connection.label, copy.check.connection.ready),
@@ -131,7 +131,7 @@ describe('the denied card on the web (S2)', () => {
   it('focuses its heading, names the page after it, offers text first, and passes axe', async () => {
     const voice = await openCheck({ requests: ['denied'] });
     expect(focusedName()).toBe(copy.denied.title);
-    expect(document.title).toBe(`${copy.denied.title} · Case-Study-Tech`);
+    expect(document.title).toBe(`${copy.denied.title} · CaseStudy Tech`);
     await tab();
     expect(focusedName()).toBe(copy.continueInText);
     await tab();
