@@ -147,6 +147,67 @@ class WorkflowInvariantsTest(unittest.TestCase):
         self.assertNotIn("--environment", _uncommented(self.jobs["production"]))
 
 
+    def test_session_image_is_built_from_its_source_into_the_practice_repository(self) -> None:
+        # #171 AC1: built like accounts, tagged by the source tree.
+        development = _uncommented(self.jobs["development"])
+        self.assertIn('build_image session services/session "$SESSION_REPOSITORY"', development)
+        self.assertIn("SESSION_REPOSITORY: ${{ steps.config.outputs.session_repository }}", development)
+        self.assertIn('tree="$(git rev-parse "HEAD:$source")"', development)
+
+    def test_session_rolls_only_what_the_rollout_decision_chose(self) -> None:
+        # #171 AC4: the decision keeps the signing key off the placeholder, so nothing may
+        # bypass it and roll the configured target directly.
+        development = _uncommented(self.jobs["development"])
+        self.assertLess(
+            development.index("scripts/ci/deploy/session_rollout.py"),
+            development.index('roll_service session "$SESSION_IMAGE"'),
+        )
+        self.assertEqual(development.count("SESSION_IMAGE: ${{ steps.session.outputs.image }}"), 2)
+        # The target feeds only the two rollout decisions, never an update directly.
+        self.assertEqual(development.count("steps.config.outputs.session_image"), 2)
+        self.assertIn("  TARGET: ${{ steps.config.outputs.session_image }}", development)
+        self.assertIn("SESSION_TARGET: ${{ steps.config.outputs.session_image }}", development)
+        self.assertEqual(development.count('roll_service session "$SESSION_IMAGE"'), 1)
+
+    def test_a_waiting_session_is_never_updated(self) -> None:
+        # Security review (TOCTOU): `wait` changes no image, so a deploy can't overwrite the
+        # owner's step 3a revision with a stale snapshot.
+        development = _uncommented(self.jobs["development"])
+        branch = development[development.index('if [ "$SESSION_ACTION" = "wait" ]; then') :]
+        wait_branch = branch[: branch.index("else")]
+        self.assertNotIn("roll_service", wait_branch)
+        self.assertNotIn("--image", wait_branch)
+        self.assertIn("update-traffic session --to-latest", wait_branch)
+
+    def test_session_is_decided_again_on_a_fresh_read_right_before_its_update(self) -> None:
+        development = _uncommented(self.jobs["development"])
+        roll = development.index('roll_service session "$SESSION_IMAGE"')
+        fresh = development.rindex("gcloud run services describe session", 0, roll)
+        recheck = development.rindex("scripts/ci/deploy/session_rollout.py", 0, roll)
+        stop = development.rindex('if [ "$recheck" != "$(printf \'action=roll\\nimage=%s\' "$SESSION_IMAGE")" ]; then', 0, roll)
+        self.assertLess(fresh, recheck)
+        self.assertLess(recheck, stop)
+        self.assertIn("exit 1", development[stop:roll])
+
+    def test_the_deploy_never_wires_or_reads_a_secret(self) -> None:
+        # The signing key reaches the session service only through the owner's runbook and
+        # Terraform, never through CI.
+        workflow = _uncommented(self.text)
+        for fragment in (
+            "--update-secrets",
+            "--set-secrets",
+            "--clear-secrets",
+            "--remove-secrets",
+            "--set-env-vars",
+            "--update-env-vars",
+            "--env-vars-file",
+            "gcloud secrets",
+            "gcloud run deploy",
+            "services replace",
+        ):
+            self.assertNotIn(fragment, workflow, fragment)
+
+
 class ProviderMatchesWorkflowTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
@@ -225,6 +286,20 @@ class ProviderMatchesWorkflowTest(unittest.TestCase):
             data["deployServiceAccount"],
             f"{account.group(1)}@{data['projectId']}.iam.gserviceaccount.com",
         )
+
+    def test_deployer_writes_images_to_two_named_repositories_only(self) -> None:
+        # #171 R4: repository-scoped writer on accounts and practice; never project-wide.
+        bindings = re.findall(
+            r'resource "google_artifact_registry_repository_iam_member" "[a-z_]+" \{(.*?)\n\}',
+            self.terraform,
+            re.S,
+        )
+        repositories = sorted(re.search(r'repository\s*=\s*"([a-z-]+)"', b).group(1) for b in bindings)  # type: ignore[union-attr]
+        self.assertEqual(repositories, ["accounts", "practice"])
+        for body in bindings:
+            self.assertRegex(body, r'role\s*=\s*"roles/artifactregistry\.writer"')
+        self.assertNotRegex(self.terraform, r'"google_project_iam_member"[^{]*\{[^}]*artifactregistry')
+        self.assertNotIn("secretmanager", self.terraform)
 
     def test_no_terraform_module_creates_a_service_account_key(self) -> None:
         for path in sorted((_ROOT / "infra").rglob("*.tf")):

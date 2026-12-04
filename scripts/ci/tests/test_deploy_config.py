@@ -55,11 +55,28 @@ class ParseTest(unittest.TestCase):
         )
         self.assertEqual(config.session_image, HELLO)
 
+    def test_valid_config_derives_the_session_repository(self) -> None:
+        # #171: CI builds services/session into this project's practice repository.
+        self.assertEqual(
+            deploy_config.parse(VALID).session_repository,
+            "us-central1-docker.pkg.dev/casestudy-tech-dev-2e03d0/practice/session",
+        )
+
     def test_the_real_development_file_is_valid(self) -> None:
         config = deploy_config.load(_ROOT / "infra" / "environments" / "development.json")
         self.assertEqual(config.project_id, "casestudy-tech-dev-2e03d0")
-        self.assertTrue(config.session_image.startswith(deploy_config.PLACEHOLDER_REPOSITORY))
+        # #171: session runs the image CI builds; grading waits for S12 (#104).
+        self.assertEqual(config.session_image, deploy_config.SESSION_BUILT)
         self.assertTrue(config.grading_image.startswith(deploy_config.PLACEHOLDER_REPOSITORY))
+
+    def test_session_may_use_the_ci_built_image_and_grading_may_not(self) -> None:
+        self.assertEqual(deploy_config.parse(with_value("sessionImage", "built")).session_image, "built")
+        for value in ("built", "BUILT", " built", "built\n"):
+            with self.subTest(value=value), self.assertRaises(deploy_config.ConfigError):
+                deploy_config.parse(with_value("gradingImage", value))
+        for value in ("BUILT", " built", "built\n", "built; echo pwned", "builtx"):
+            with self.subTest(value=value), self.assertRaises(deploy_config.ConfigError):
+                deploy_config.parse(with_value("sessionImage", value))
 
     def test_rejected_images(self) -> None:
         cases = {
@@ -68,7 +85,8 @@ class ParseTest(unittest.TestCase):
             "another registry": "docker.io/library/nginx@sha256:" + "a" * 64,
             "another project": "us-central1-docker.pkg.dev/other-project-123/practice/session@sha256:"
             + "a" * 64,
-            # Real images wait for #72 and S12 (#104), even from this project's own repository.
+            # A pinned real image is never accepted: session uses "built" (#171), grading waits
+            # for S12 (#104).
             "this project's practice image": "us-central1-docker.pkg.dev/casestudy-tech-dev-2e03d0/"
             "practice/session@sha256:" + "b" * 64,
             "shell metacharacters": HELLO + "; echo pwned",
@@ -127,7 +145,11 @@ class MainTest(unittest.TestCase):
         self.assertEqual(code, 0)
         lines = dict(line.split("=", 1) for line in out.splitlines())
         self.assertEqual(lines["session_image"], HELLO)
-        self.assertEqual(len(lines), 10)
+        self.assertEqual(len(lines), 11)
+        self.assertEqual(
+            lines["session_repository"],
+            "us-central1-docker.pkg.dev/casestudy-tech-dev-2e03d0/practice/session",
+        )
 
     def test_invalid_file_prints_nothing_to_stdout(self) -> None:
         code, out, err = self.run_main(json.dumps(with_value("sessionImage", "bad")))

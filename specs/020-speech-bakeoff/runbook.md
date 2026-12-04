@@ -19,6 +19,9 @@ Every command targets the development project `casestudy-tech-dev-2e03d0`. Terra
 
 ## O2. Import the secret and add the speech APIs and role (both flags stay false)
 
+O2 ran on 2026-12-03. If you rerun it after `docs/runbooks/session-grading-deploy.md` step 3a, use
+the O5 form: the live `$session` image and `-var=inject_state_signing_key=true`.
+
 1. Check the hand-created secret's metadata. This reads no secret value.
 
    ```powershell
@@ -70,13 +73,27 @@ Every command targets the development project `casestudy-tech-dev-2e03d0`. Terra
 
 ## O5. Turn on the bench routes and the Deepgram key (after O4 deploys PR-A)
 
+Prerequisites (#171):
+- #173 (gateway fix) and #171 are merged and promoted to `staging`.
+- `docs/runbooks/session-grading-deploy.md` step 3a is done, so the session service runs the CI-built
+  image and mounts the signing key.
+
+From here on, every plan passes the live session image and `-var=inject_state_signing_key=true`. A
+plan without the flag would remove the key, and the next revision would not start. Set `$session` and `$hello`
+once per PowerShell window:
+
+```powershell
+$hello = "us-docker.pkg.dev/cloudrun/container/hello@" + (gcloud.cmd artifacts docker images describe us-docker.pkg.dev/cloudrun/container/hello:latest --format="value(image_summary.digest)")
+$session = gcloud.cmd run services describe session --region=us-central1 --project=casestudy-tech-dev-2e03d0 --format="value(spec.template.spec.containers[0].image)"
+```
+
 The O4 `dev → staging` deploy renders the gateway with `--environment
 infra/environments/development.json`. That file sets `"speechBench": true`, so the gateway already
 routes `/v1/sessions/speech-bench/clips` and `/turns`. Until this apply, the session service answers
 them with not-found.
 
 ```powershell
-terraform -chdir=infra/session-grading plan "-out=bench-on.tfplan" "-var=session_image=$hello" "-var=grading_image=$hello" "-var=speech_bench_enabled=true" "-var=inject_deepgram_api_key=true"
+terraform -chdir=infra/session-grading plan "-out=bench-on.tfplan" "-var=session_image=$session" "-var=grading_image=$hello" "-var=inject_state_signing_key=true" "-var=speech_bench_enabled=true" "-var=inject_deepgram_api_key=true"
 ```
 
 Expect `Plan: 0 to add, 1 to change, 0 to destroy.` The only change is the `session` service gaining
@@ -107,7 +124,7 @@ Push-Location services/session; uv run pytest -m live; Pop-Location
 
    ```powershell
    $origins = '["https://casestudy-tech-dev-2e03d0.web.app","https://casestudy-tech-dev-2e03d0.firebaseapp.com","<channel origin>"]'
-   terraform -chdir=infra/session-grading plan "-out=bench-origin.tfplan" "-var=session_image=$hello" "-var=grading_image=$hello" "-var=speech_bench_enabled=true" "-var=inject_deepgram_api_key=true" "-var=allowed_origins=$origins"
+   terraform -chdir=infra/session-grading plan "-out=bench-origin.tfplan" "-var=session_image=$session" "-var=grading_image=$hello" "-var=inject_state_signing_key=true" "-var=speech_bench_enabled=true" "-var=inject_deepgram_api_key=true" "-var=allowed_origins=$origins"
    terraform -chdir=infra/session-grading apply bench-origin.tfplan
    ```
 
@@ -119,7 +136,7 @@ Push-Location services/session; uv run pytest -m live; Pop-Location
 ## O8. Clean up after O7
 
 ```powershell
-terraform -chdir=infra/session-grading plan "-out=bench-off.tfplan" "-var=session_image=$hello" "-var=grading_image=$hello"
+terraform -chdir=infra/session-grading plan "-out=bench-off.tfplan" "-var=session_image=$session" "-var=grading_image=$hello" "-var=inject_state_signing_key=true"
 terraform -chdir=infra/session-grading apply bench-off.tfplan
 firebase.cmd hosting:channel:delete speech-bench --project casestudy-tech-dev-2e03d0 --force
 ```

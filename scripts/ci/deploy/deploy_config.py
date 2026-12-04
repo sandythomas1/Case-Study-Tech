@@ -28,12 +28,16 @@ WIF_PROVIDER = re.compile(
     r"/providers/[a-z0-9-]{4,32}$"
 )
 
-# Session and grading may run only Google's public hello placeholder, digest-pinned (owner
-# decision 2026-11-22, #105). A real image needs #72's approval check deployed and S12 (#104)
-# resolved first (docs/runbooks/session-grading-deploy.md step 3). The pull request that ships
-# one relaxes this check here, where CODEOWNERS requests the owner's review.
+# Grading may run only Google's public hello placeholder, digest-pinned (owner decision
+# 2026-11-22, #105), until security finding S12 (#104) is resolved. Session may also be "built":
+# the image this deploy builds from services/session into the practice repository (#171, after
+# #72's approval check reached staging). scripts/ci/deploy/session_rollout.py then keeps the
+# state signing key off the placeholder (docs/runbooks/session-grading-deploy.md step 3).
+# CODEOWNERS requests the owner's review for any change here.
 PLACEHOLDER_REPOSITORY = "us-docker.pkg.dev/cloudrun/container/hello"
 PLACEHOLDER_IMAGE = re.compile(rf"^{re.escape(PLACEHOLDER_REPOSITORY)}{DIGEST}$")
+SESSION_BUILT = "built"
+SESSION_IMAGE = re.compile(rf"^(?:{SESSION_BUILT}|{re.escape(PLACEHOLDER_REPOSITORY)}{DIGEST})$")
 
 
 class ConfigError(ValueError):
@@ -50,6 +54,7 @@ class DeployConfig:
     accounts_gateway_url: str
     private_accounts_service_url: str
     accounts_repository: str
+    session_repository: str
     session_image: str
     grading_image: str
 
@@ -63,6 +68,7 @@ class DeployConfig:
             "accounts_gateway_url": self.accounts_gateway_url,
             "private_accounts_service_url": self.private_accounts_service_url,
             "accounts_repository": self.accounts_repository,
+            "session_repository": self.session_repository,
             "session_image": self.session_image,
             "grading_image": self.grading_image,
         }
@@ -98,7 +104,8 @@ def parse(data: Any) -> DeployConfig:
         accounts_gateway_url=_field(data, "accountsGatewayUrl", GATEWAY_URL),
         private_accounts_service_url=_field(data, "privateAccountsServiceUrl", RUN_URL),
         accounts_repository=f"{region}-docker.pkg.dev/{project_id}/accounts/accounts",
-        session_image=_field(data, "sessionImage", PLACEHOLDER_IMAGE),
+        session_repository=f"{region}-docker.pkg.dev/{project_id}/practice/session",
+        session_image=_field(data, "sessionImage", SESSION_IMAGE),
         grading_image=_field(data, "gradingImage", PLACEHOLDER_IMAGE),
     )
 
