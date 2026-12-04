@@ -1,2 +1,3 @@
 # CI shell scripts run on Linux runners; keep LF even with core.autocrlf=true on Windows.
 *.sh text eol=lf
+*.pcm binary

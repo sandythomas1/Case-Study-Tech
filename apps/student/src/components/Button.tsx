@@ -1,0 +1,134 @@
+import { useState, type Ref } from 'react';
+import { Pressable, StyleSheet, Text } from 'react-native';
+import { palette } from '../theme/palette';
+import { radii } from '../theme/radii';
+import { spacing } from '../theme/spacing';
+import { typography } from '../theme/typography';
+import { colors, focusStyles, type FocusTarget } from './foundation';
+import { Icon, type IconName } from './icons/Icon';
+
+export type ButtonTone = 'primary' | 'secondary' | 'danger' | 'quiet';
+
+type ButtonProps = {
+  label: string;
+  onPress(): void;
+  disabled?: boolean;
+  // The action is running. The button is unavailable and reports itself as busy.
+  busy?: boolean;
+  tone?: ButtonTone;
+  // Reads label changes aloud, for buttons whose label shows progress.
+  announceLabel?: boolean;
+  // A decorative icon beside the label, drawn in the label's colour. The label stays the name.
+  icon?: IconName;
+  iconPosition?: 'leading' | 'trailing';
+  // Fills the width of its container, with the label at the start and a trailing icon at the end.
+  fullWidth?: boolean;
+  // Fills its container's width and height, with the label centred, so buttons side by side match.
+  fill?: boolean;
+  // Words shown near the button that explain it, drawn by the caller in a Text whose nativeID is
+  // `id`. Read with the button: aria-describedby on web, the accessibility hint on iOS and Android.
+  description?: { id: string; text: string };
+  // A fuller name for screen readers when the label alone is ambiguous, such as several "View
+  // scenario" buttons. It must start with the label, so voice control still finds the button by
+  // what it shows (WCAG 2.5.3).
+  accessibilityLabel?: string;
+  ref?: Ref<FocusTarget>;
+};
+
+export function Button({
+  label,
+  onPress,
+  disabled = false,
+  busy = false,
+  tone = 'primary',
+  announceLabel = false,
+  icon,
+  iconPosition = 'leading',
+  fullWidth = false,
+  fill = false,
+  description,
+  accessibilityLabel,
+  ref,
+}: ButtonProps) {
+  const [focused, setFocused] = useState(false);
+  const [pressed, setPressed] = useState(false);
+  const unavailable = disabled || busy;
+  const labelColour = unavailable ? palette.muted : labelColours[tone];
+  const iconMark = icon ? <Icon name={icon} size={20} color={labelColour} /> : null;
+  return (
+    <Pressable
+      ref={ref}
+      accessibilityRole="button"
+      aria-label={accessibilityLabel}
+      aria-describedby={description?.id}
+      accessibilityHint={description?.text}
+      aria-disabled={unavailable}
+      aria-busy={busy}
+      disabled={unavailable}
+      onPress={onPress}
+      onFocus={() => setFocused(true)}
+      onBlur={() => setFocused(false)}
+      onPressIn={() => setPressed(true)}
+      onPressOut={() => setPressed(false)}
+      style={[
+        styles.button,
+        fullWidth && styles.fullWidth,
+        fill && styles.fill,
+        toneStyles[tone],
+        pressed && pressedStyles[tone],
+        unavailable && styles.unavailable,
+        focused && focusStyles.ring,
+      ]}
+    >
+      {iconPosition === 'leading' ? iconMark : null}
+      <Text
+        accessibilityLiveRegion={announceLabel ? 'polite' : undefined}
+        style={[styles.label, { color: labelColour }]}
+      >
+        {label}
+      </Text>
+      {iconPosition === 'trailing' ? iconMark : null}
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  button: {
+    minHeight: 48,
+    maxWidth: '100%',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing[2],
+    borderWidth: 3,
+    borderColor: 'transparent',
+    borderRadius: radii.control,
+    paddingHorizontal: spacing[5],
+    paddingVertical: spacing[2],
+  },
+  fullWidth: { alignSelf: 'stretch', justifyContent: 'space-between' },
+  fill: { alignSelf: 'stretch', flexGrow: 1 },
+  label: { ...typography.button, flexShrink: 1 },
+  unavailable: { backgroundColor: palette.disabled, borderColor: palette.disabled },
+});
+
+const toneStyles = StyleSheet.create({
+  primary: { backgroundColor: colors.accent },
+  secondary: { backgroundColor: palette.sage, borderColor: palette.teal },
+  danger: { backgroundColor: colors.danger },
+  quiet: { backgroundColor: colors.surface, borderColor: colors.accent },
+});
+
+const pressedStyles = StyleSheet.create({
+  primary: { backgroundColor: colors.accentPressed },
+  secondary: { backgroundColor: palette.border },
+  danger: { backgroundColor: colors.dangerPressed },
+  quiet: { backgroundColor: colors.noticeBackground },
+});
+
+const labelColours: Record<ButtonTone, string> = {
+  primary: colors.surface,
+  secondary: palette.tealDark,
+  danger: colors.surface,
+  quiet: colors.accent,
+};

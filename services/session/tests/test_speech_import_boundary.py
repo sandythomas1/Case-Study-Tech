@@ -35,6 +35,22 @@ CONTENT_HANDLING_MODULES = (
     "cst_session/speech/interface.py",
     "cst_session/speech/fake.py",
     "cst_session/speech/adapters/deepgram.py",
+    "cst_session/speech/adapters/google.py",
+    "cst_session/speech/adapters/google_transport.py",
+    "cst_session/gcp_auth.py",
+    "cst_session/handoff/contract.py",
+    "cst_session/handoff/validation.py",
+    "cst_session/state.py",
+    "cst_session/lifecycle.py",
+    "cst_session/grading.py",
+    "cst_session/persona/port.py",
+    "cst_session/persona/agent_platform.py",
+    "cst_session/api.py",
+    "cst_session/bench/__init__.py",
+    "cst_session/bench/clips.py",
+    "cst_session/bench/manifest.py",
+    "cst_session/bench/routes.py",
+    "cst_session/bench/script.py",
 )
 PERSISTENCE_MODULES = ("logging", "pathlib", "pickle", "shelve", "sqlite3", "tempfile")
 

@@ -1,5 +1,7 @@
 import { AccessibilityInfo } from 'react-native';
-import { Session, type TokenStore, type Transport } from '../../src/auth/session';
+import { Session, type ServerAccessState, type TokenStore, type Transport } from '../../src/auth/session';
+import { ApiError } from '../../src/auth/transport';
+import { libraryBody } from './scenarios';
 
 // A real Session wired to a fake accounts API and an in-memory token store, so
 // route tests exercise the production session logic without network or device storage.
@@ -15,10 +17,24 @@ export const testStore: TokenStore = {
   },
 };
 
+// What the fake API says about this account's access; tests change it with setTestAccess.
+let testAccess: ServerAccessState = 'approved';
+
+export function setTestAccess(state: ServerAccessState) {
+  testAccess = state;
+}
+
+const tokens = { id_token: 'test-id-token', refresh_token: 'test-refresh-token', expires_in: 3600 };
+
+// Every route the app may call is answered explicitly. Anything else fails, so a test never
+// passes because an unexpected call got a convenient body.
 export function respond(path: string): unknown {
-  if (path === '/v1/me') return { uid: 'student-a' };
+  if (path === '/v1/auth/google' || path === '/v1/auth/refresh') return tokens;
+  if (path === '/v1/access') return { state: testAccess };
+  if (path === '/v1/access/request') return { state: 'pending' };
   if (path === '/v1/account/deletion') return { accepted: true };
-  return { id_token: 'test-id-token', refresh_token: 'test-refresh-token', expires_in: 3600 };
+  if (path === '/v1/scenarios') return libraryBody();
+  throw new ApiError(404);
 }
 
 export const testApi = jest.fn<Promise<unknown>, Parameters<Transport>>(async (path) => respond(path));
@@ -29,14 +45,22 @@ export const savedRefreshToken = () => savedRefresh;
 
 export async function resetSession() {
   await testSession.signOut();
+  testAccess = 'approved';
   testApi.mockReset();
   testApi.mockImplementation(async (path) => respond(path));
 }
 
-export async function signInForTest() {
+// Signs in with the given access state (approved unless a test says otherwise).
+export async function signInForTest(access: ServerAccessState = testAccess) {
+  testAccess = access;
   await testSession.signIn('test-google-credential');
-  if (testSession.state.status !== 'authenticated') throw new Error('Test sign-in failed');
+  const state = testSession.state;
+  if (state.status !== 'authenticated' || state.access !== access) throw new Error('Test sign-in failed');
 }
+
+// Calls the fake API received for `path`, optionally only those with `method`.
+export const callsTo = (path: string, method?: 'GET' | 'POST') =>
+  testApi.mock.calls.filter(([called, how]) => called === path && (method === undefined || how === method));
 
 export const copy = {
   deletionReceived:

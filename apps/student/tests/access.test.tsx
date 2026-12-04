@@ -2,6 +2,7 @@ import { router } from 'expo-router';
 import { act, fireEvent, renderRouter, screen, waitFor, within } from 'expo-router/testing-library';
 import { EDUCATIONAL_BOUNDARY } from '../src/auth/SignInPanel';
 import { ApiError } from '../src/auth/transport';
+import { palette } from '../src/theme/palette';
 import {
   copy,
   focusedLabels,
@@ -19,11 +20,23 @@ import {
 
 jest.mock('../src/auth/runtime', () => ({ session: jest.requireActual('./support/auth').testSession }));
 jest.mock('@react-native-google-signin/google-signin', () => jest.requireActual('./support/auth').googleSignInMock);
+// The session screen watches the device connection (#32).
+jest.mock('expo-network', () => jest.requireActual('./support/expoNetwork'));
+
+// The Library screen's heading on iOS, where the native tests run.
+const libraryHeading = 'Choose a practice';
+
+// Preparation opened without a scenario says it isn't available (#29).
+const preparationHeading = "This scenario isn't available.";
+// The screens whose title is a heading rather than a preview header.
+// A session opened without a start from Preparation says none is open (#32).
+const sessionHeading = 'No practice session is open.';
+const headingTitles = [libraryHeading, preparationHeading, sessionHeading];
 
 const protectedRoutes = [
-  ['/library', 'Library'],
-  ['/library/preparation', 'Preparation'],
-  ['/library/session', 'Session'],
+  ['/library', libraryHeading],
+  ['/library/preparation', preparationHeading],
+  ['/library/session', sessionHeading],
   ['/library/report', 'Report'],
   ['/history', 'Score history'],
   ['/account', 'Account'],
@@ -33,7 +46,7 @@ const deletionCalls = () => testApi.mock.calls.filter(([path]) => path === '/v1/
 
 async function expectSignInShown() {
   await waitFor(() => expect(screen).toHavePathname('/sign-in'));
-  expect(screen.getByRole('header', { name: 'Sign in' })).toBeVisible();
+  expect(screen.getByRole('header', { name: 'Sign in to CaseStudy Tech' })).toBeVisible();
 }
 
 beforeEach(async () => {
@@ -51,20 +64,20 @@ describe('protected routes when signed out', () => {
   it.each(protectedRoutes)('sends a deep link to %s to Sign in', async (path, title) => {
     await renderRouter('./src/app', { initialUrl: path });
     await expectSignInShown();
-    expect(screen.queryByRole('header', { name: title })).toBeNull();
+    expect(screen.queryByRole(headingTitles.includes(title) ? 'heading' : 'header', { name: title })).toBeNull();
     expect(screen.queryByText('Preview')).toBeNull();
   });
 
   it('keeps Welcome public', async () => {
     await renderRouter('./src/app', { initialUrl: '/' });
     expect(screen).toHavePathname('/');
-    expect(screen.getByRole('header', { name: 'Welcome' })).toBeVisible();
+    expect(screen.getByRole('header', { name: 'Sign in to CaseStudy Tech' })).toBeVisible();
   });
 
-  it.each(['/', '/sign-in'])('offers only Continue with Google and states the educational boundary on %s', async (path) => {
+  it.each(['/', '/sign-in'])('offers only Sign in with Google and states the educational boundary on %s', async (path) => {
     await renderRouter('./src/app', { initialUrl: path });
     expect(screen.getAllByRole('button')).toHaveLength(1);
-    expect(screen.getByRole('button', { name: 'Continue with Google' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Sign in with Google' })).toBeVisible();
     expect(screen.queryByRole('link')).toBeNull();
     expect(screen.getByText(EDUCATIONAL_BOUNDARY)).toBeVisible();
   });
@@ -80,7 +93,7 @@ describe('protected routes when signed out', () => {
 
   it('signs in from Welcome straight to Library', async () => {
     await renderRouter('./src/app', { initialUrl: '/' });
-    await fireEvent.press(screen.getByRole('button', { name: 'Continue with Google' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Sign in with Google' }));
     await waitFor(() => expect(screen).toHavePathname('/library'));
   });
 });
@@ -91,7 +104,7 @@ describe('public routes when signed in', () => {
   it.each(['/', '/sign-in'])('sends a signed-in student from %s to Library', async (path) => {
     await renderRouter('./src/app', { initialUrl: path });
     await waitFor(() => expect(screen).toHavePathname('/library'));
-    expect(screen.getByRole('header', { name: 'Library' })).toBeVisible();
+    expect(screen.getByRole('heading', { name: libraryHeading })).toBeVisible();
   });
 });
 
@@ -109,7 +122,7 @@ describe('saved sign-in', () => {
     expect(screen.getByText('Checking your sign-in…')).toBeVisible();
     expect(screen.queryByRole('header')).toBeNull();
     await act(async () => finishRefresh(respond('/v1/auth/refresh')));
-    await waitFor(() => expect(screen.getByRole('header', { name: 'Session' })).toBeVisible());
+    await waitFor(() => expect(screen.getByRole('heading', { name: sessionHeading })).toBeVisible());
     expect(screen).toHavePathname('/library/session');
   });
 
@@ -135,7 +148,7 @@ describe('Sign in', () => {
     await renderRouter('./src/app', { initialUrl: '/sign-in' });
     const buttons = screen.getAllByRole('button');
     expect(buttons).toHaveLength(1);
-    expect(screen.getByRole('button', { name: 'Continue with Google' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Sign in with Google' })).toBeVisible();
     expect(screen.queryByRole('textbox')).toBeNull();
     expect(screen.queryByText(/apple|email|password|microsoft|facebook|github|guest/i)).toBeNull();
   });
@@ -143,7 +156,7 @@ describe('Sign in', () => {
   it('explains when Google sign-in does not complete', async () => {
     googleSignInMock.GoogleSignin.signIn.mockRejectedValueOnce(new Error('cancelled'));
     await renderRouter('./src/app', { initialUrl: '/sign-in' });
-    await fireEvent.press(screen.getByRole('button', { name: 'Continue with Google' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Sign in with Google' }));
     expect(await screen.findByRole('alert')).toHaveTextContent(copy.googleUnreachable);
     expect(screen).toHavePathname('/sign-in');
   });
@@ -151,7 +164,7 @@ describe('Sign in', () => {
   it('explains when the account service rejects the sign-in, without revealing details', async () => {
     testApi.mockRejectedValueOnce(new Error('private-provider-detail'));
     await renderRouter('./src/app', { initialUrl: '/sign-in' });
-    await fireEvent.press(screen.getByRole('button', { name: 'Continue with Google' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Sign in with Google' }));
     expect(await screen.findByRole('alert')).toHaveTextContent(copy.signInFailed);
     expect(screen.queryByText(/private-provider-detail/)).toBeNull();
     expect(screen).toHavePathname('/sign-in');
@@ -160,7 +173,7 @@ describe('Sign in', () => {
   it('explains that an account being deleted cannot sign in', async () => {
     testApi.mockRejectedValueOnce(new ApiError(403, 'account_deletion_pending'));
     await renderRouter('./src/app', { initialUrl: '/sign-in' });
-    await fireEvent.press(screen.getByRole('button', { name: 'Continue with Google' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Sign in with Google' }));
     expect(await screen.findByRole('alert')).toHaveTextContent(copy.beingDeleted);
     expect(screen).toHavePathname('/sign-in');
     expect(savedRefreshToken()).toBeNull();
@@ -170,7 +183,7 @@ describe('Sign in', () => {
     const spies = (['log', 'info', 'warn', 'error', 'debug'] as const).map((level) => jest.spyOn(console, level));
     try {
       await renderRouter('./src/app', { initialUrl: '/sign-in' });
-      await fireEvent.press(screen.getByRole('button', { name: 'Continue with Google' }));
+      await fireEvent.press(screen.getByRole('button', { name: 'Sign in with Google' }));
       await waitFor(() => expect(screen).toHavePathname('/library'));
       const written = JSON.stringify(spies.flatMap((spy) => spy.mock.calls));
       expect(written).not.toMatch(/test-google-credential|test-id-token|test-refresh-token/);
@@ -192,7 +205,7 @@ describe('Account', () => {
     for (const [path, title] of protectedRoutes) {
       await act(async () => router.push(path as Parameters<typeof router.push>[0]));
       await expectSignInShown();
-      expect(screen.queryByRole('header', { name: title })).toBeNull();
+      expect(screen.queryByRole(headingTitles.includes(title) ? 'heading' : 'header', { name: title })).toBeNull();
     }
   });
 
@@ -216,6 +229,8 @@ describe('Account', () => {
   it('names the dialog, focuses Cancel when it opens, and returns focus to Delete account when it closes', async () => {
     const { focus } = spyOnAccessibility();
     await renderRouter('./src/app', { initialUrl: '/account' });
+    // Opening the app passes through the access check, which focuses its own heading first.
+    focus.mockClear();
     await fireEvent.press(screen.getByRole('button', { name: 'Delete account' }));
     const dialog = screen.getByLabelText('Delete your account?');
     expect(dialog).toHaveProp('role', 'dialog');
@@ -239,8 +254,8 @@ describe('Account', () => {
     const notice = screen.getByRole('status');
     expect(notice).toHaveTextContent(copy.deletionReceived);
     expect(notice).toHaveProp('accessibilityLiveRegion', 'polite');
-    expect(notice).toHaveStyle({ color: '#17263c', fontSize: 18, lineHeight: 28 });
-    expect(notice.parent).toHaveStyle({ backgroundColor: '#e7effa', borderLeftWidth: 4, borderLeftColor: '#245691' });
+    expect(notice).toHaveStyle({ color: palette.ink, fontSize: 18, lineHeight: 28 });
+    expect(notice.parent).toHaveStyle({ backgroundColor: palette.sage, borderLeftWidth: 4, borderLeftColor: palette.teal });
     expect(screen.queryByRole('alert')).toBeNull();
     expect(announce.mock.calls).toEqual([[copy.deletionReceived]]);
     expect(savedRefreshToken()).toBeNull();

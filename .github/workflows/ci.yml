@@ -51,10 +51,31 @@ jobs:
       - run: npm run export:web
       - run: npm run export:android
       - run: npm run export:ios
+      - name: No speech vendor host, SDK or public key in the client (#20 T1)
+        run: python3 -I "$GITHUB_WORKSPACE/scripts/ci/check_client_vendor_free.py"
       - name: Install gitleaks
         run: bash "$GITHUB_WORKSPACE/scripts/ci/install-gitleaks.sh"
       - name: Secret scan of the exported client bundles
         run: bash "$GITHUB_WORKSPACE/scripts/ci/run-gitleaks.sh" dir "$GITHUB_WORKSPACE/apps/student/dist"
+
+  infra-static:
+    name: Infrastructure static checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: infra
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: '24'
+      # Static only: no body logging, audit logs, log sinks or unknown data stores in the gateway
+      # config and Terraform (#39 T9). It imports only node: builtins, so nothing is installed
+      # (no npm ci, no install scripts). The Firestore rules tests need the emulator and run locally.
+      - run: npm run test:static
 
   discover-services:
     name: Discover Python services
@@ -199,7 +220,7 @@ jobs:
 
   ci-gate:
     name: CI gate
-    needs: [student, discover-services, python, secret-scan, fixtures, workflow-lint]
+    needs: [student, infra-static, discover-services, python, secret-scan, fixtures, workflow-lint]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -210,7 +231,7 @@ jobs:
           SERVICES: ${{ needs.discover-services.outputs.services }}
         run: |
           failed=0
-          for job in student discover-services python secret-scan fixtures workflow-lint; do
+          for job in student infra-static discover-services python secret-scan fixtures workflow-lint; do
             result="$(jq --raw-output --arg job "$job" '.[$job].result' <<<"$RESULTS")"
             if [ "$job" = python ] && [ "$result" = skipped ] && [ "$SERVICES" = '[]' ]; then
               echo "python: skipped (no Python services found)"

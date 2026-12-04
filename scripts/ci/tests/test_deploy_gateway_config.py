@@ -1,7 +1,8 @@
 """Tests for scripts/ci/deploy/gateway_config.py (stdlib unittest only).
 
 The Terraform semantics these tests pin were checked with `terraform console` on 2026-11-22:
-rendering the real template both ways was byte-identical to templatefile().
+rendering the real template both ways was byte-identical to templatefile(). Re-checked on
+2026-12-01 (#20) for all four SESSION_SERVICE_URL x SPEECH_BENCH combinations.
 Run from the repository root: python -m unittest discover -s scripts/ci/tests
 """
 
@@ -39,8 +40,36 @@ VALUES = {
     "PROJECT_ID": "p-1",
     "ACCOUNTS_SERVICE_URL": "https://a.run.app",
     "SESSION_SERVICE_URL": "https://s.run.app",
+    "SPEECH_BENCH": "",
 }
+BENCH_VALUES = {**VALUES, "SPEECH_BENCH": "enabled"}
+BENCH_PATHS = ("/v1/sessions/speech-bench/clips", "/v1/sessions/speech-bench/turns")
+DEV_PROJECT = "casestudy-tech-dev-2e03d0"
+ENVIRONMENTS = _ROOT / "infra" / "environments"
 REAL_TEMPLATE = (_ROOT / "infra" / "gateway.yaml.template").read_text(encoding="utf-8")
+
+
+def path_operations(document: str, path: str) -> dict[str, str]:
+    """Each operation under `path` in a rendered config, mapped to its indented lines."""
+    lines = document.splitlines(keepends=True)
+    start = lines.index(f"  {path}:\n") + 1
+    operations: dict[str, str] = {}
+    method = ""
+    for line in lines[start:]:
+        if not line.startswith("    "):
+            break
+        if not line.startswith("     "):
+            method = line.strip().removesuffix(":")
+            operations[method] = ""
+        else:
+            operations[method] += line
+    return operations
+
+
+def write_environment(directory: Path, **fields: object) -> Path:
+    path = directory / "environment.json"
+    path.write_text(json.dumps({"projectId": DEV_PROJECT, **fields}), encoding="utf-8")
+    return path
 
 
 def live_json(document: str) -> dict[str, object]:
@@ -75,8 +104,27 @@ class RenderTest(unittest.TestCase):
             self.assertNotIn("%{", text)
         self.assertIn("/v1/sessions/health:", with_session)
         self.assertNotIn("/v1/sessions", without)
+        self.assertIn("/v1/scenarios:", with_session)
+        self.assertNotIn("/v1/scenarios", without)
         routes = [line.strip() for line in with_session.splitlines() if line.startswith("  /")]
         self.assertFalse([r for r in routes if "grading" in r.lower()], "grading has no route (AD-3)")
+
+    def test_scenario_library_routes_to_the_session_service_like_sessions(self) -> None:
+        # #28 R4: an open CORS preflight and a JWT-checked GET, nothing else.
+        rendered = gateway_config.render(REAL_TEMPLATE, VALUES)
+        operations = path_operations(rendered, "/v1/scenarios")
+        self.assertEqual(set(operations), {"options", "get"})
+        backend = (
+            "      x-google-backend:\n"
+            "        address: https://s.run.app\n"
+            "        jwt_audience: https://s.run.app\n"
+            "        path_translation: APPEND_PATH_TO_ADDRESS\n"
+        )
+        for method, body in operations.items():
+            with self.subTest(method):
+                self.assertIn(backend, body)
+        self.assertIn("      security: []\n", operations["options"])
+        self.assertNotIn("security:", operations["get"], "GET keeps the global firebase JWT check")
 
     def test_unsupported_constructs_fail_closed(self) -> None:
         cases = {
@@ -93,6 +141,91 @@ class RenderTest(unittest.TestCase):
         for label, template in cases.items():
             with self.subTest(label), self.assertRaises(gateway_config.TemplateError):
                 gateway_config.render(template, VALUES)
+
+
+class SpeechBenchRoutesTest(unittest.TestCase):
+    """#20 T2: the bench paths exist only when an environment turns them on."""
+
+    def test_bench_paths_are_off_by_default(self) -> None:
+        for session_url in ("https://s.run.app", ""):
+            with self.subTest(session_url=session_url):
+                rendered = gateway_config.render(
+                    REAL_TEMPLATE, {**VALUES, "SESSION_SERVICE_URL": session_url}
+                )
+                self.assertNotIn("speech-bench", rendered)
+                self.assertNotIn("speechBench", rendered)
+
+    def test_bench_on_adds_exactly_the_two_paths(self) -> None:
+        rendered = gateway_config.render(REAL_TEMPLATE, BENCH_VALUES)
+        routes = [line.strip() for line in rendered.splitlines() if line.startswith("  /")]
+        self.assertEqual([r for r in routes if "speech-bench" in r], [f"{p}:" for p in BENCH_PATHS])
+        off = gateway_config.render(REAL_TEMPLATE, VALUES)
+        self.assertEqual(rendered.count("operationId"), off.count("operationId") + 4)
+
+    def test_bench_paths_route_to_the_session_service_behind_the_jwt(self) -> None:
+        rendered = gateway_config.render(REAL_TEMPLATE, BENCH_VALUES)
+        backend = (
+            "      x-google-backend:\n"
+            "        address: https://s.run.app\n"
+            "        jwt_audience: https://s.run.app\n"
+            "        path_translation: APPEND_PATH_TO_ADDRESS\n"
+        )
+        for path in BENCH_PATHS:
+            operations = path_operations(rendered, path)
+            self.assertEqual(set(operations), {"options", "post"}, path)
+            for method, body in operations.items():
+                with self.subTest(path=path, method=method):
+                    self.assertIn(backend, body)
+            self.assertIn("      security: []\n", operations["options"])
+            self.assertNotIn("security:", operations["post"], "POST keeps the firebase JWT check")
+
+    def test_only_the_timed_turn_gets_the_longer_deadline(self) -> None:
+        rendered = gateway_config.render(REAL_TEMPLATE, BENCH_VALUES)
+        turns = path_operations(rendered, "/v1/sessions/speech-bench/turns")
+        clips = path_operations(rendered, "/v1/sessions/speech-bench/clips")
+        self.assertIn("        deadline: 30.0\n", turns["post"])
+        self.assertNotIn("deadline", clips["post"])
+
+    def test_bench_values_need_the_dev_project_and_a_session_url(self) -> None:
+        accounts = "https://accounts-x.a.run.app"
+        session = "https://session-x.a.run.app"
+        values = gateway_config.template_values(DEV_PROJECT, accounts, session, True)
+        self.assertEqual(values["SPEECH_BENCH"], "enabled")
+        self.assertEqual(
+            gateway_config.template_values(DEV_PROJECT, accounts, session)["SPEECH_BENCH"], ""
+        )
+        for project, session_url in (("casestudy-tech-prod-1", session), (DEV_PROJECT, "")):
+            with self.subTest(project=project, session_url=session_url), self.assertRaises(
+                gateway_config.TemplateError
+            ):
+                gateway_config.template_values(project, accounts, session_url, True)
+
+    def test_speech_bench_reads_a_strict_bool_for_the_rendered_project(self) -> None:
+        self.assertFalse(gateway_config.speech_bench({"projectId": DEV_PROJECT}, DEV_PROJECT))
+        self.assertTrue(
+            gateway_config.speech_bench({"projectId": DEV_PROJECT, "speechBench": True}, DEV_PROJECT)
+        )
+        cases = {
+            "string flag": {"projectId": DEV_PROJECT, "speechBench": "true"},
+            "number flag": {"projectId": DEV_PROJECT, "speechBench": 1},
+            "other project": {"projectId": "casestudy-tech-prod-1", "speechBench": False},
+            "no project": {"speechBench": False},
+            "not an object": [],
+        }
+        for label, environment in cases.items():
+            with self.subTest(label), self.assertRaises(gateway_config.TemplateError):
+                gateway_config.speech_bench(environment, DEV_PROJECT)
+
+    def test_only_the_development_environment_turns_the_bench_on(self) -> None:
+        files = sorted(ENVIRONMENTS.glob("*.json"))
+        self.assertTrue(files)
+        for path in files:
+            data = json.loads(path.read_text(encoding="utf-8"))
+            with self.subTest(path.name):
+                if data.get("speechBench") is True:
+                    self.assertEqual(data["projectId"], DEV_PROJECT)
+        development = json.loads((ENVIRONMENTS / "development.json").read_text(encoding="utf-8"))
+        self.assertIs(development.get("speechBench"), True, "PR-A turns it on; PR-B removes it")
 
 
 class ValuesTest(unittest.TestCase):
@@ -156,6 +289,7 @@ class MainTest(unittest.TestCase):
                 "--project-id", "casestudy-tech-dev-2e03d0",
                 "--accounts-url", "https://accounts-x.a.run.app",
                 "--session-url", "https://session-x.a.run.app",
+                "--environment", str(write_environment(Path(tmp))),
             )
             self.assertEqual(code, 0)
             text = rendered.read_text(encoding="utf-8")
@@ -166,6 +300,43 @@ class MainTest(unittest.TestCase):
             self.assertEqual(self.call("changed", "--rendered", str(rendered), "--live-json", str(live))[1],
                              "changed=true\n")
 
+    def test_render_reads_speech_bench_from_the_environment_file(self) -> None:
+        for flag, expected in ((True, True), (False, False), (None, False)):
+            with self.subTest(flag=flag), tempfile.TemporaryDirectory() as tmp:
+                fields = {} if flag is None else {"speechBench": flag}
+                rendered = Path(tmp) / "accounts.yaml"
+                template = Path(tmp) / "t"
+                template.write_text(REAL_TEMPLATE, encoding="utf-8")
+                code, _, _ = self.call(
+                    "render", "--template", str(template), "--out", str(rendered),
+                    "--project-id", DEV_PROJECT,
+                    "--accounts-url", "https://accounts-x.a.run.app",
+                    "--session-url", "https://session-x.a.run.app",
+                    "--environment", str(write_environment(Path(tmp), **fields)),
+                )
+                self.assertEqual(code, 0)
+                self.assertEqual("speech-bench" in rendered.read_text(encoding="utf-8"), expected)
+
+    def test_environment_for_another_project_fails_without_writing(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            template, rendered = Path(tmp) / "t", Path(tmp) / "out.yaml"
+            template.write_text(TEMPLATE, encoding="utf-8")
+            environment = Path(tmp) / "environment.json"
+            environment.write_text(
+                json.dumps({"projectId": "casestudy-tech-prod-1", "speechBench": True}),
+                encoding="utf-8",
+            )
+            code, out, err = self.call(
+                "render", "--template", str(template), "--out", str(rendered),
+                "--project-id", DEV_PROJECT,
+                "--accounts-url", "https://accounts-x.a.run.app",
+                "--session-url", "https://session-x.a.run.app",
+                "--environment", str(environment),
+            )
+            self.assertEqual((code, out), (1, ""))
+            self.assertIn("another project", err)
+            self.assertFalse(rendered.exists())
+
     def test_bad_value_fails_without_writing(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             template, rendered = Path(tmp) / "t", Path(tmp) / "out.yaml"
@@ -174,6 +345,7 @@ class MainTest(unittest.TestCase):
                 "render", "--template", str(template), "--out", str(rendered),
                 "--project-id", "casestudy-tech-dev-2e03d0",
                 "--accounts-url", "https://evil.example.com", "--session-url", "",
+                "--environment", str(write_environment(Path(tmp))),
             )
             self.assertEqual((code, out), (1, ""))
             self.assertIn("accounts URL", err)

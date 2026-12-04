@@ -34,22 +34,50 @@ variable "allowed_origins" {
   type    = list(string)
   default = ["https://casestudy-tech-dev-2e03d0.web.app", "https://casestudy-tech-dev-2e03d0.firebaseapp.com"]
 }
+# Speech bake-off (#20, T2, T7). Both default to false, so a plain apply never exposes the
+# Deepgram key or registers the bench routes. The owner turns them on for the run and off after it.
+variable "inject_deepgram_api_key" {
+  type        = bool
+  default     = false
+  description = "Expose the deepgram-api-key secret to the session container (CST_DEEPGRAM_API_KEY)."
+}
+variable "speech_bench_enabled" {
+  type        = bool
+  default     = false
+  description = "Register the dev-only /v1/sessions/speech-bench/* routes (#20). Development project only."
+  validation {
+    # The session service repeats this check at startup; this one stops the apply first.
+    condition     = !var.speech_bench_enabled || var.project_id == "casestudy-tech-dev-2e03d0"
+    error_message = "speech_bench_enabled may be true only in the development project casestudy-tech-dev-2e03d0."
+  }
+}
 
 locals {
-  # Pinned by owner decision OD-2 (2026-11-22, #65). docs/decisions/vertex-ai-governance.md records why.
+  # Pinned by owner decision OD-2 (2026-11-22, #65). docs/decisions/agent-platform-governance.md records why.
   # These are locals, not variables, so no tfvars file or -var flag can swap a model or region at
   # apply time. A change needs a reviewed diff, a new owner decision and an updated record.
   # Location is the `us` multi-region: us-central1 returned 404 for both models in the #65 probe, so
   # the owner's fallback applies (ARCHITECTURE §6 exception). Never "global": it may route a request
   # outside the US.
-  vertex = {
+  agent_platform = {
     location      = "us"
     persona_model = "gemini-3.8-flash"
     grader_model  = "gemini-4-argon"
   }
+  # Speech-to-Text V2 and Cloud TTS on their `us` regional hosts (#20, ARCHITECTURE §6 exception,
+  # T9). Locals, like agent_platform, so no tfvars can point the adapter at `global`. The adapter
+  # also refuses any other location or host at startup.
+  speech = {
+    location = "us"
+    stt_host = "us-speech.googleapis.com"
+    tts_host = "us-texttospeech.googleapis.com"
+  }
+  # Deepgram is offered to the bench only when its key is injected; Google needs no key (ADC).
+  speech_bench_providers = concat(["google"], var.inject_deepgram_api_key ? ["deepgram"] : [])
   services = toset([
     "run.googleapis.com", "artifactregistry.googleapis.com", "secretmanager.googleapis.com",
-    "iam.googleapis.com", "aiplatform.googleapis.com", "firestore.googleapis.com"
+    "iam.googleapis.com", "aiplatform.googleapis.com", "firestore.googleapis.com",
+    "speech.googleapis.com", "texttospeech.googleapis.com"
   ])
   # AD-3 timeout chain (innermost fires first so the session returns a controlled
   # lost-content error instead of a gateway 504):
@@ -81,15 +109,25 @@ resource "google_service_account" "identity" {
   depends_on   = [google_project_service.required]
 }
 
-# Vertex AI: inference only. roles/aiplatform.user also grants dataset, model,
+# Agent Platform: inference only. roles/aiplatform.user also grants dataset, model,
 # training-job and endpoint management, which neither service needs. This role is
 # also part of the zero-retention controls (#65): without cachedContents.create or
 # batchPredictionJobs.create, neither service can create an explicit context cache
 # or a batch job (record settings 3 and 8). Adding either permission needs an owner decision.
-resource "google_project_iam_custom_role" "vertex_invoke" {
-  role_id     = "cstVertexInvoke"
-  title       = "CaseStudy Vertex AI inference"
-  description = "Call hosted Vertex AI models (generateContent / predict) only."
+# Renamed from Vertex AI on 2026-11-25 (docs/decisions/agent-platform-governance.md,
+# "Rename, 2026-11-25"). The new role_id still forces a replacement.
+moved {
+  from = google_project_iam_custom_role.vertex_invoke
+  to   = google_project_iam_custom_role.agent_platform_invoke
+}
+moved {
+  from = google_project_iam_member.vertex
+  to   = google_project_iam_member.agent_platform
+}
+resource "google_project_iam_custom_role" "agent_platform_invoke" {
+  role_id     = "cstAgentPlatformInvoke"
+  title       = "CaseStudy Agent Platform inference"
+  description = "Call hosted Agent Platform models (generateContent / predict) only."
   permissions = ["aiplatform.endpoints.predict"]
 }
 # Session repeats the accounts identity check (ARCHITECTURE flow 2): revocation
@@ -113,11 +151,25 @@ resource "google_project_iam_custom_role" "grading" {
   description = "Create new score records and read the deletion marker; nothing else in Firestore."
   permissions = ["datastore.databases.get", "datastore.entities.get", "datastore.entities.create"]
 }
-resource "google_project_iam_member" "vertex" {
+resource "google_project_iam_member" "agent_platform" {
   for_each = google_service_account.identity
   project  = var.project_id
-  role     = google_project_iam_custom_role.vertex_invoke.name
+  role     = google_project_iam_custom_role.agent_platform_invoke.name
   member   = "serviceAccount:${each.value.email}"
+}
+# Speech-to-Text V2 sync recognize on the implicit `_` recognizer, with inline config (#20, T8).
+# No roles/speech.* role and no recognizer create, update or delete. Cloud TTS has no data-plane
+# permission to grant: any identity in a project with the API on can synthesize (README IAM).
+resource "google_project_iam_custom_role" "speech_recognize" {
+  role_id     = "cstSpeechRecognize"
+  title       = "CaseStudy speech recognition"
+  description = "Call Speech-to-Text V2 recognize only. No recognizer management."
+  permissions = ["speech.recognizers.recognize"]
+}
+resource "google_project_iam_member" "speech_recognize" {
+  project = var.project_id
+  role    = google_project_iam_custom_role.speech_recognize.name
+  member  = "serviceAccount:${google_service_account.identity["session"].email}"
 }
 resource "google_project_iam_member" "runtime" {
   for_each = {
@@ -158,6 +210,32 @@ resource "google_secret_manager_secret_iam_binding" "session" {
   members   = ["serviceAccount:${google_service_account.identity["session"].email}"]
 }
 
+# The Deepgram key (#20, T7) was created by hand in the console with automatic replication.
+# Terraform adopts the secret's metadata only: there is no secret_version resource, so the value
+# never enters configuration, state, tfvars, an output or git. The replication must match
+# `gcloud secrets describe deepgram-api-key`, or the plan replaces the secret and deletes its
+# versions. prevent_destroy makes such a plan fail, and deletion_protection still stops a delete
+# if this block is ever removed. The owner's plan must read "1 to import ... 0 to destroy".
+import {
+  to = google_secret_manager_secret.deepgram_api_key
+  id = "projects/${var.project_id}/secrets/deepgram-api-key"
+}
+resource "google_secret_manager_secret" "deepgram_api_key" {
+  secret_id           = "deepgram-api-key"
+  deletion_protection = true
+  replication {
+    auto {}
+  }
+  lifecycle { prevent_destroy = true }
+  depends_on = [google_project_service.required]
+}
+# Authoritative: only the session identity can read the key.
+resource "google_secret_manager_secret_iam_binding" "deepgram_api_key" {
+  secret_id = google_secret_manager_secret.deepgram_api_key.id
+  role      = "roles/secretmanager.secretAccessor"
+  members   = ["serviceAccount:${google_service_account.identity["session"].email}"]
+}
+
 # Ingress stays ALL because the gateway and the session service reach Cloud Run
 # over Google's public front end; IAM invoker bindings are the access boundary.
 resource "google_cloud_run_v2_service" "grading" {
@@ -181,12 +259,12 @@ resource "google_cloud_run_v2_service" "grading" {
         value = var.project_id
       }
       env {
-        name  = "CST_VERTEX_LOCATION"
-        value = local.vertex.location
+        name  = "CST_AGENT_PLATFORM_LOCATION"
+        value = local.agent_platform.location
       }
       env {
         name  = "CST_GRADER_MODEL"
-        value = local.vertex.grader_model
+        value = local.agent_platform.grader_model
       }
       startup_probe {
         http_get { path = "/health" }
@@ -202,7 +280,7 @@ resource "google_cloud_run_v2_service" "grading" {
   }
   # The deploy workflow sets the image after bootstrap (#105); gcloud stamps the client fields.
   lifecycle { ignore_changes = [template[0].containers[0].image, client, client_version] }
-  depends_on = [google_project_iam_member.runtime, google_project_iam_member.vertex]
+  depends_on = [google_project_iam_member.runtime, google_project_iam_member.agent_platform]
 }
 # Authoritative: only the session identity may invoke the grader (AD-3).
 # The gateway has no binding and no route here.
@@ -234,12 +312,12 @@ resource "google_cloud_run_v2_service" "session" {
         value = var.project_id
       }
       env {
-        name  = "CST_VERTEX_LOCATION"
-        value = local.vertex.location
+        name  = "CST_AGENT_PLATFORM_LOCATION"
+        value = local.agent_platform.location
       }
       env {
         name  = "CST_PERSONA_MODEL"
-        value = local.vertex.persona_model
+        value = local.agent_platform.persona_model
       }
       env {
         name  = "CST_ALLOWED_ORIGINS"
@@ -252,6 +330,41 @@ resource "google_cloud_run_v2_service" "session" {
       env {
         name  = "CST_GRADING_TIMEOUT_SECONDS"
         value = tostring(local.session_grading_client_seconds)
+      }
+      env {
+        name  = "CST_SPEECH_LOCATION"
+        value = local.speech.location
+      }
+      env {
+        name  = "CST_SPEECH_STT_HOST"
+        value = local.speech.stt_host
+      }
+      env {
+        name  = "CST_SPEECH_TTS_HOST"
+        value = local.speech.tts_host
+      }
+      # CST_SPEECH_PROVIDER stays unset until the #20 ADR is approved.
+      dynamic "env" {
+        for_each = var.speech_bench_enabled ? {
+          CST_SPEECH_BENCH           = "enabled"
+          CST_SPEECH_BENCH_PROVIDERS = jsonencode(local.speech_bench_providers)
+        } : {}
+        content {
+          name  = env.key
+          value = env.value
+        }
+      }
+      dynamic "env" {
+        for_each = var.inject_deepgram_api_key ? [1] : []
+        content {
+          name = "CST_DEEPGRAM_API_KEY"
+          value_source {
+            secret_key_ref {
+              secret  = google_secret_manager_secret.deepgram_api_key.secret_id
+              version = "latest"
+            }
+          }
+        }
       }
       dynamic "env" {
         for_each = var.inject_state_signing_key ? [1] : []
@@ -281,8 +394,10 @@ resource "google_cloud_run_v2_service" "session" {
   lifecycle { ignore_changes = [template[0].containers[0].image, client, client_version] }
   depends_on = [
     google_project_iam_member.runtime,
-    google_project_iam_member.vertex,
+    google_project_iam_member.agent_platform,
     google_secret_manager_secret_iam_binding.session,
+    google_secret_manager_secret_iam_binding.deepgram_api_key,
+    google_project_iam_member.speech_recognize,
   ]
 }
 # Authoritative: only the gateway identity; no allUsers binding.

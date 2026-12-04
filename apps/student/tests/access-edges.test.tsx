@@ -15,6 +15,8 @@ import {
 
 jest.mock('../src/auth/runtime', () => ({ session: jest.requireActual('./support/auth').testSession }));
 jest.mock('@react-native-google-signin/google-signin', () => jest.requireActual('./support/auth').googleSignInMock);
+// The session screen watches the device connection (#32).
+jest.mock('expo-network', () => jest.requireActual('./support/expoNetwork'));
 
 const deletionNotice = copy.deletionReceived;
 const deletionFailed = copy.deletionFailed;
@@ -23,7 +25,7 @@ const deletionCalls = () => testApi.mock.calls.filter(([path]) => path === '/v1/
 
 async function expectSignInShown() {
   await waitFor(() => expect(screen).toHavePathname('/sign-in'));
-  expect(screen.getByRole('header', { name: 'Sign in' })).toBeVisible();
+  expect(screen.getByRole('header', { name: 'Sign in to CaseStudy Tech' })).toBeVisible();
 }
 
 // Moves the clock past the one-hour ID token lifetime so the next access token request refreshes.
@@ -54,14 +56,14 @@ describe('session changes while a protected screen is open', () => {
 
   it('returns the student to Sign in when the session is revoked during a token refresh', async () => {
     await renderRouter('./src/app', { initialUrl: '/library/session' });
-    expect(screen.getByRole('header', { name: 'Session' })).toBeVisible();
+    expect(screen.getByRole('heading', { name: 'No practice session is open.' })).toBeVisible();
     expireIdToken();
     testApi.mockRejectedValueOnce(new Error('revoked'));
     await act(async () => {
       await expect(testSession.accessToken()).rejects.toThrow('Sign in again.');
     });
     await expectSignInShown();
-    expect(screen.queryByRole('header', { name: 'Session' })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'No practice session is open.' })).toBeNull();
     expect(savedRefreshToken()).toBeNull();
     expect(screen.getByRole('status')).toHaveTextContent(copy.expired);
   });
@@ -112,12 +114,12 @@ describe('Sign in after a failed attempt', () => {
     const failure = copy.googleUnreachable;
     googleSignInMock.GoogleSignin.signIn.mockRejectedValueOnce(new Error('network'));
     await renderRouter('./src/app', { initialUrl: '/sign-in' });
-    const button = screen.getByRole('button', { name: 'Continue with Google' });
+    const button = screen.getByRole('button', { name: 'Sign in with Google' });
     await fireEvent.press(button);
     expect(await screen.findByText(failure)).toBeVisible();
-    expect(screen.getByRole('button', { name: 'Continue with Google' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Sign in with Google' })).toBeEnabled();
     expect(testSession.state.status).toBe('anonymous');
-    await fireEvent.press(screen.getByRole('button', { name: 'Continue with Google' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Sign in with Google' }));
     await waitFor(() => expect(screen).toHavePathname('/library'));
     expect(screen.queryByText(failure)).toBeNull();
   });
@@ -125,7 +127,7 @@ describe('Sign in after a failed attempt', () => {
   it('stays on Sign in without signing in when the student closes the Google prompt', async () => {
     googleSignInMock.GoogleSignin.signIn.mockResolvedValueOnce({ type: 'cancelled', data: null } as never);
     await renderRouter('./src/app', { initialUrl: '/sign-in' });
-    await fireEvent.press(screen.getByRole('button', { name: 'Continue with Google' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Sign in with Google' }));
     expect(screen).toHavePathname('/sign-in');
     expect(testApi).not.toHaveBeenCalled();
     expect(testSession.state.status).toBe('anonymous');
@@ -134,7 +136,7 @@ describe('Sign in after a failed attempt', () => {
   it('reports a failure without contacting Google when no web client ID is configured', async () => {
     delete process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID;
     await renderRouter('./src/app', { initialUrl: '/sign-in' });
-    await fireEvent.press(screen.getByRole('button', { name: 'Continue with Google' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Sign in with Google' }));
     expect(await screen.findByText(copy.googleUnreachable)).toBeVisible();
     expect(googleSignInMock.GoogleSignin.signIn).not.toHaveBeenCalled();
     expect(testApi).not.toHaveBeenCalled();
@@ -146,24 +148,25 @@ describe('Sign in after a failed attempt', () => {
       finish = resolve;
     }));
     await renderRouter('./src/app', { initialUrl: '/sign-in' });
-    await fireEvent.press(screen.getByRole('button', { name: 'Continue with Google' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Sign in with Google' }));
     expect(await screen.findByText('Signing in…')).toHaveProp('accessibilityLiveRegion', 'polite');
-    expect(screen.getByRole('button', { name: 'Continue with Google' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Signing in…' })).toBeDisabled();
     await act(async () => finish(respond('/v1/auth/google')));
     await waitFor(() => expect(screen).toHavePathname('/library'));
   });
 });
 
 describe('web Google button without a configured client', () => {
-  it('explains that Google sign-in is unavailable instead of rendering a broken button', async () => {
+  // The card shows the words in its one message slot (issue 164 fix round 2, U8; tests/web/sign-in-card.test.tsx).
+  it('reports that Google sign-in is unavailable instead of rendering a broken button', async () => {
     delete process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID;
     const onError = jest.fn();
     const onCredential = jest.fn();
-    await render(<WebGoogleButton disabled={false} onCredential={onCredential} onError={onError} />);
-    const alert = componentScreen.getByRole('alert');
-    expect(alert).toHaveTextContent("Google sign-in isn't available right now. Please try again later.");
-    expect(alert).toHaveStyle({ color: '#9b2626' });
-    expect(onError).not.toHaveBeenCalled();
+    const onRetry = jest.fn();
+    await render(<WebGoogleButton busy={false} onCredential={onCredential} onError={onError} onRetry={onRetry} />);
+    expect(onError).toHaveBeenCalledWith('unavailable');
+    expect(componentScreen.queryByRole('alert')).toBeNull();
+    expect(componentScreen.queryByRole('button')).toBeNull();
     expect(onCredential).not.toHaveBeenCalled();
   });
 });
@@ -256,7 +259,7 @@ describe('account deletion edge cases', () => {
     await expectSignInShown();
     expect(screen.getByText(deletionNotice)).toBeVisible();
     expect(googleSignInMock.GoogleSignin.signOut).toHaveBeenCalled();
-    await fireEvent.press(screen.getByRole('button', { name: 'Continue with Google' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Sign in with Google' }));
     await waitFor(() => expect(screen).toHavePathname('/library'));
     await act(async () => testSession.signOut());
     await expectSignInShown();
