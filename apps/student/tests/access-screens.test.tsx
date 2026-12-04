@@ -84,7 +84,7 @@ describe('each access state has its own screen and only approved opens the stude
     [
       'denied',
       headings.denied,
-      "This account doesn't have access to practice sessions. If you think this is a mistake, ask your instructor.",
+      "This account doesn't have access to practice sessions. If you think this is a mistake, contact your program administrator.",
     ],
   ] as const)('shows %s as "%s"', async (access, heading, intro) => {
     await openAs(access);
@@ -242,7 +242,7 @@ describe('requesting access', () => {
     const { focus } = spyOnAccessibility();
     await fireEvent.press(screen.getByRole('button', { name: 'Request access' }));
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(
-      "We couldn't send your request. This account can't be used to request access. Sign out and try a different Google account, or ask your instructor.",
+      "We couldn't send your request. This account can't be used to request access. Sign out and try a different Google account, or contact your program administrator.",
     ));
     expect(screen.getByRole('heading', { name: headings.missing })).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Request access' })).toBeNull();

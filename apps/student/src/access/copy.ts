@@ -19,7 +19,7 @@ export const accessCopy = {
   },
   denied: {
     title: 'Access not granted',
-    intro: "This account doesn't have access to practice sessions. If you think this is a mistake, ask your instructor.",
+    intro: "This account doesn't have access to practice sessions. If you think this is a mistake, contact your program administrator.",
   },
   error: {
     title: "We couldn't check your access",
@@ -44,7 +44,7 @@ export const noticeCopy: Record<AccessNoticeKind, NoticeCopy> = {
   profileUnusable: {
     tone: 'error',
     title: "We couldn't send your request.",
-    body: "This account can't be used to request access. Sign out and try a different Google account, or ask your instructor.",
+    body: "This account can't be used to request access. Sign out and try a different Google account, or contact your program administrator.",
   },
 };
 

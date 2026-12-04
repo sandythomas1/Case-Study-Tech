@@ -157,7 +157,7 @@ describe('when this account cannot ask for access', () => {
     };
     await pressAndSettle('Request access', '/v1/access/request');
     expect(document.querySelector('[role="alert"]')?.textContent).toContain(
-      "This account can't be used to request access. Sign out and try a different Google account, or ask your instructor.",
+      "This account can't be used to request access. Sign out and try a different Google account, or contact your program administrator.",
     );
     expect(document.querySelectorAll('button')).toHaveLength(2);
     expect(document.activeElement).toBe(document.querySelector('h1'));
