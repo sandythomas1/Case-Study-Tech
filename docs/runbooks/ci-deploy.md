@@ -58,7 +58,8 @@ itself.
 | Setting | Owner after the first deploy | Terraform setting |
 |---|---|---|
 | accounts service and `account-deletion` job image | CI (`services/accounts` on `staging`) | `ignore_changes` on the image and the gcloud client annotations |
-| `session` and `grading` image | CI (`sessionImage`, `gradingImage` in `development.json`) | same |
+| `session` image | CI (`services/session` on `staging` when `sessionImage` is `"built"`, #171) | same |
+| `grading` image | CI (`gradingImage` in `development.json`, placeholder only) | same |
 | Served gateway config | CI (`infra/gateway.yaml.template`) | the api_config ignores `openapi_documents`; the gateway ignores `api_config` |
 
 So `-var=image` (accounts), `-var=session_image`, `-var=grading_image` and
@@ -66,12 +67,12 @@ So `-var=image` (accounts), `-var=session_image`, `-var=grading_image` and
 never changes a running image or the served gateway config. A change to the gateway template
 reaches the gateway on the next deploy, not through `terraform apply`.
 
-**Before `sessionImage` or `gradingImage` points at a real image:** the preconditions in
-`docs/runbooks/session-grading-deploy.md` step 3 still apply. #72's approval check must be deployed
-and security finding S12 (#104) resolved first. Until then the validator rejects anything but the
-placeholder (owner decision 2026-11-22). The pull request that ships a real image relaxes it in
-`scripts/ci/deploy/deploy_config.py`, which CODEOWNERS sends to the owner, and says how both
-preconditions are met.
+**Real images:** session runs the image CI builds (#171). The #72 precondition in
+`docs/runbooks/session-grading-deploy.md` step 3 is met, and the deploy rolls that image only once
+the service mounts the signing key (step 3a, one time). `scripts/ci/deploy/session_rollout.py`
+refuses to roll the placeholder onto a service that mounts the key. Grading stays on the
+placeholder: the validator (`scripts/ci/deploy/deploy_config.py`, CODEOWNERS) rejects anything
+else until security finding S12 (#104) is resolved.
 
 ## One-time owner setup
 
@@ -93,7 +94,7 @@ provider, the `cst-deploy` account, the `cstDeploy` custom role and these bindin
 | `roles/iam.workloadIdentityUser` | `cst-deploy`, for subject `repo:sandythomas1@145699956/Case-Study-Tech@1382155772:environment:development` only (GitHub's immutable subject format, #124) |
 | `cstDeploy` (get and update services and jobs, read revisions and operations) | project |
 | `roles/apigateway.admin` (owner decision 2026-11-22) | project |
-| `roles/artifactregistry.writer` | the `accounts` repository only |
+| `roles/artifactregistry.writer` | the `accounts` and `practice` repositories only (`practice` since #171) |
 | `roles/iam.serviceAccountUser` | each of `cst-accounts`, `cst-deletion`, `cst-gateway`, `cst-session` and `cst-grading` |
 
 Stop if it grants anything on the state bucket, a secret, Firestore or a project-wide
@@ -199,12 +200,18 @@ template. If the bad change is still on `staging`, it comes back.
 
 To stay rolled back, revert the change in a pull request into `dev`, then promote it to `staging`.
 For accounts, reverted source has the old git tree, so the deploy reuses the old image under a new
-revision instead of rebuilding. For session and grading, revert `sessionImage` or `gradingImage`.
+revision instead of rebuilding. For grading, revert `gradingImage`.
 For the gateway, revert the template; the deploy reuses the old content-addressed config.
 
-Once the session service mounts the signing key (`inject_state_signing_key=true`), never roll it
-back to the `hello` placeholder: that would hand the key to a third-party image. Apply
-`inject_state_signing_key=false` first, or roll back to the previous reviewed session image.
+For session, reverted source has the old tree too, so the deploy reuses that reviewed image.
+
+Once the session service mounts the signing key, never roll it back to the `hello` placeholder:
+that would hand the key to a third-party image. The deploy refuses it
+(`scripts/ci/deploy/session_rollout.py`). For a manual rollback, pick an earlier revision of the
+practice image. To return to the placeholder on purpose, first remove the key with
+`gcloud.cmd run services update session --remove-secrets=CST_STATE_SIGNING_KEY` together with
+`--image` set to the placeholder digest, in one command. Then plan with
+`inject_state_signing_key=false`.
 
 ## Prove the production gate (AC2)
 

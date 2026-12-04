@@ -132,10 +132,19 @@ resource "google_project_iam_member" "gateway" {
   member  = google_service_account.deploy.member
 }
 
-# Push and read the accounts image. Repository scope only, not the practice repository.
+# Push and read the accounts image. Repository scope only.
 resource "google_artifact_registry_repository_iam_member" "accounts" {
   location   = var.region
   repository = "accounts"
+  role       = "roles/artifactregistry.writer"
+  member     = google_service_account.deploy.member
+}
+
+# Push and read the session image (#171). Repository scope only. Writing here does not let a
+# grading image run: scripts/ci/deploy/deploy_config.py accepts only the placeholder for grading.
+resource "google_artifact_registry_repository_iam_member" "practice" {
+  location   = var.region
+  repository = "practice"
   role       = "roles/artifactregistry.writer"
   member     = google_service_account.deploy.member
 }

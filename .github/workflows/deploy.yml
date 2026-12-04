@@ -50,38 +50,71 @@ jobs:
           workload_identity_provider: ${{ steps.config.outputs.wif_provider }}
           service_account: ${{ steps.config.outputs.deploy_service_account }}
 
-      - name: Build and push the accounts image
-        id: accounts_image
+      - name: Build and push the accounts and session images
+        id: images
         env:
           REGION: ${{ steps.config.outputs.region }}
-          REPOSITORY: ${{ steps.config.outputs.accounts_repository }}
+          ACCOUNTS_REPOSITORY: ${{ steps.config.outputs.accounts_repository }}
+          SESSION_REPOSITORY: ${{ steps.config.outputs.session_repository }}
         run: |
-          # The tag is the git tree of services/accounts, so the same source maps to the same
-          # image on every branch and an unchanged service is not rebuilt.
-          tree="$(git rev-parse HEAD:services/accounts)"
-          tagged="$REPOSITORY:src-$tree"
           gcloud auth configure-docker "$REGION-docker.pkg.dev" --quiet
-          digest="$(gcloud artifacts docker images describe "$tagged" --format='value(image_summary.digest)' 2>/dev/null || true)"
-          if [ -z "$digest" ]; then
-            docker build --pull --tag "$tagged" services/accounts
-            docker push "$tagged"
-            digest="$(gcloud artifacts docker images describe "$tagged" --format='value(image_summary.digest)')"
-          else
-            echo "The image for this source already exists; reusing it."
+          # The tag is the git tree of the service's source, so the same source maps to the same
+          # image on every branch and an unchanged service is not rebuilt.
+          build_image() {
+            local name="$1" source="$2" repository="$3" tree tagged digest
+            tree="$(git rev-parse "HEAD:$source")"
+            tagged="$repository:src-$tree"
+            digest="$(gcloud artifacts docker images describe "$tagged" --format='value(image_summary.digest)' 2>/dev/null || true)"
+            if [ -z "$digest" ]; then
+              docker build --pull --tag "$tagged" "$source"
+              docker push "$tagged"
+              digest="$(gcloud artifacts docker images describe "$tagged" --format='value(image_summary.digest)')"
+            else
+              echo "The $name image for this source already exists; reusing it."
+            fi
+            if ! [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+              echo "::error::Could not read the $name image digest."
+              exit 1
+            fi
+            echo "$name=$repository@$digest" >> "$GITHUB_OUTPUT"
+          }
+          build_image accounts services/accounts "$ACCOUNTS_REPOSITORY"
+          # Built on every deploy, so it exists before the owner's one-time signing-key step (#171).
+          build_image session services/session "$SESSION_REPOSITORY"
+
+      - name: Decide the session rollout (#171)
+        id: session
+        env:
+          PROJECT_ID: ${{ steps.config.outputs.project_id }}
+          REGION: ${{ steps.config.outputs.region }}
+          TARGET: ${{ steps.config.outputs.session_image }}
+          BUILT: ${{ steps.images.outputs.session }}
+        run: |
+          # Reads env names only. Refuses the placeholder once the signing key is mounted, and
+          # keeps the live image until the key is (docs/runbooks/session-grading-deploy.md step 3).
+          live="$RUNNER_TEMP/session-live.json"
+          gcloud run services describe session --project="$PROJECT_ID" --region="$REGION" --format=json > "$live"
+          decision="$(python3 -I scripts/ci/deploy/session_rollout.py --live-json "$live" --target "$TARGET" --built "$BUILT")"
+          rm -f "$live"
+          echo "$decision" >> "$GITHUB_OUTPUT"
+          {
+            echo "### Session rollout"
+            echo "Built: \`$BUILT\`"
+            echo '```'
+            echo "$decision"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$decision" != "${decision/action=wait/}" ]; then
+            echo "::warning::The session service keeps its live image until the one-time signing-key step in docs/runbooks/session-grading-deploy.md puts the built image and the key in one revision."
           fi
-          if ! [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
-            echo "::error::Could not read the accounts image digest."
-            exit 1
-          fi
-          echo "image=$REPOSITORY@$digest" >> "$GITHUB_OUTPUT"
 
       - name: Roll out grading, session and accounts
         env:
           PROJECT_ID: ${{ steps.config.outputs.project_id }}
           REGION: ${{ steps.config.outputs.region }}
           GRADING_IMAGE: ${{ steps.config.outputs.grading_image }}
-          SESSION_IMAGE: ${{ steps.config.outputs.session_image }}
-          ACCOUNTS_IMAGE: ${{ steps.accounts_image.outputs.image }}
+          SESSION_IMAGE: ${{ steps.session.outputs.image }}
+          ACCOUNTS_IMAGE: ${{ steps.images.outputs.accounts }}
         run: |
           where=(--project="$PROJECT_ID" --region="$REGION" --quiet)
           # A new revision only when the image changed, then all traffic to the newest revision.
@@ -152,8 +185,8 @@ jobs:
           REGION: ${{ steps.config.outputs.region }}
           GATEWAY_URL: ${{ steps.config.outputs.accounts_gateway_url }}
           GRADING_IMAGE: ${{ steps.config.outputs.grading_image }}
-          SESSION_IMAGE: ${{ steps.config.outputs.session_image }}
-          ACCOUNTS_IMAGE: ${{ steps.accounts_image.outputs.image }}
+          SESSION_IMAGE: ${{ steps.session.outputs.image }}
+          ACCOUNTS_IMAGE: ${{ steps.images.outputs.accounts }}
         run: |
           work="$RUNNER_TEMP/health"
           mkdir -p "$work"

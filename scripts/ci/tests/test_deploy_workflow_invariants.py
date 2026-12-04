@@ -147,6 +147,33 @@ class WorkflowInvariantsTest(unittest.TestCase):
         self.assertNotIn("--environment", _uncommented(self.jobs["production"]))
 
 
+    def test_session_image_is_built_from_its_source_into_the_practice_repository(self) -> None:
+        # #171 AC1: built like accounts, tagged by the source tree.
+        development = _uncommented(self.jobs["development"])
+        self.assertIn('build_image session services/session "$SESSION_REPOSITORY"', development)
+        self.assertIn("SESSION_REPOSITORY: ${{ steps.config.outputs.session_repository }}", development)
+        self.assertIn('tree="$(git rev-parse "HEAD:$source")"', development)
+
+    def test_session_rolls_only_what_the_rollout_decision_chose(self) -> None:
+        # #171 AC4: the decision keeps the signing key off the placeholder, so nothing may
+        # bypass it and roll the configured target directly.
+        development = _uncommented(self.jobs["development"])
+        self.assertLess(
+            development.index("scripts/ci/deploy/session_rollout.py"),
+            development.index('roll_service session "$SESSION_IMAGE"'),
+        )
+        self.assertEqual(development.count("SESSION_IMAGE: ${{ steps.session.outputs.image }}"), 2)
+        self.assertEqual(development.count("steps.config.outputs.session_image"), 1)
+        self.assertIn("TARGET: ${{ steps.config.outputs.session_image }}", development)
+
+    def test_the_deploy_never_wires_or_reads_a_secret(self) -> None:
+        # The signing key reaches the session service only through the owner's runbook and
+        # Terraform, never through CI.
+        workflow = _uncommented(self.text)
+        for fragment in ("--update-secrets", "--set-secrets", "--set-env-vars", "--update-env-vars", "gcloud secrets"):
+            self.assertNotIn(fragment, workflow, fragment)
+
+
 class ProviderMatchesWorkflowTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
@@ -225,6 +252,20 @@ class ProviderMatchesWorkflowTest(unittest.TestCase):
             data["deployServiceAccount"],
             f"{account.group(1)}@{data['projectId']}.iam.gserviceaccount.com",
         )
+
+    def test_deployer_writes_images_to_two_named_repositories_only(self) -> None:
+        # #171 R4: repository-scoped writer on accounts and practice; never project-wide.
+        bindings = re.findall(
+            r'resource "google_artifact_registry_repository_iam_member" "[a-z_]+" \{(.*?)\n\}',
+            self.terraform,
+            re.S,
+        )
+        repositories = sorted(re.search(r'repository\s*=\s*"([a-z-]+)"', b).group(1) for b in bindings)  # type: ignore[union-attr]
+        self.assertEqual(repositories, ["accounts", "practice"])
+        for body in bindings:
+            self.assertRegex(body, r'role\s*=\s*"roles/artifactregistry\.writer"')
+        self.assertNotRegex(self.terraform, r'"google_project_iam_member"[^{]*\{[^}]*artifactregistry')
+        self.assertNotIn("secretmanager", self.terraform)
 
     def test_no_terraform_module_creates_a_service_account_key(self) -> None:
         for path in sorted((_ROOT / "infra").rglob("*.tf")):

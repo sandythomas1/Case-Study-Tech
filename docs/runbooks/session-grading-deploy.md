@@ -9,8 +9,8 @@ run of steps 2–4 by an agent was a one-off owner exception that does not carry
 Project `casestudy-tech-dev-2e03d0`, region `us-central1`, synthetic data only (AD-5). Commands run
 from the repository root in PowerShell. They set no gcloud defaults.
 
-What this deploys: two private services running the Cloud Run `hello` placeholder until #31 and
-Phase 5 build real images, two service identities and three custom roles, the `practice` image
+What this deploys: two private services, seeded with the Cloud Run `hello` placeholder (session
+runs the CI-built image after step 3a; grading waits for Phase 5 and S12), two service identities and three custom roles, the `practice` image
 repository and the `session-state-signing-key` secret. It stores no transcript, audio or session
 state.
 
@@ -77,9 +77,9 @@ account access.
 ## 3. Deploy both services
 
 Both image variables have no default and must end in `@sha256:<64 hex>`. Terraform rejects
-tags. Until #31 and Phase 5 ship, pin the public placeholder by digest with this read-only lookup.
-Leave `inject_state_signing_key` at its default of `false`, so the signing key never reaches a
-third-party image.
+tags. On a new environment, seed both services with the public placeholder by digest, using this
+read-only lookup. Leave `inject_state_signing_key` at its default of `false`, so the signing key
+never reaches a third-party image.
 
 ```powershell
 terraform -chdir=infra/session-grading plan "-out=services.tfplan" "-var=session_image=$hello" "-var=grading_image=$hello"
@@ -89,20 +89,74 @@ $gradingUrl = terraform -chdir=infra/session-grading output -raw grading_service
 ```
 
 The image variables seed the first deploy only. Terraform ignores later image changes, because
-the deploy workflow owns the running images (#105, `docs/runbooks/ci-deploy.md`). To run a reviewed
-image from `us-central1-docker.pkg.dev/casestudy-tech-dev-2e03d0/practice`, change `sessionImage` or
-`gradingImage` in `infra/environments/development.json` in a pull request; the next `staging`
-deploy rolls it. Until the hard precondition below is met, the deploy validator accepts only the
-placeholder, and that pull request also relaxes `scripts/ci/deploy/deploy_config.py`. Every plan
-must still pass valid image variables, or it fails validation. Add
-`-var=inject_state_signing_key=true` only with the reviewed #31 session image already running.
+the deploy workflow owns the running images (#105, `docs/runbooks/ci-deploy.md`).
 
-**Hard precondition for any real image or `inject_state_signing_key=true`:** the #72 approval check
-is deployed in the accounts service, the session service and the Firestore rules. Until then, deploy
-only the digest-pinned `hello` placeholder, because without #72 an unapproved account could start
-sessions. Stop and ask the owner if #72 is not deployed. Separately, before a real grading image
-runs, resolve security review S12 (#104): grading's project-wide create permission could also write
-deletion markers.
+- **Session (#171):** `sessionImage` in `infra/environments/development.json` is `"built"`. Every
+  `staging` deploy builds `services/session` into
+  `us-central1-docker.pkg.dev/casestudy-tech-dev-2e03d0/practice/session`, tagged by its source tree.
+  It rolls that image only once the service mounts the signing key. Until then it keeps the live
+  image and warns. The deploy refuses to roll the placeholder onto a service that mounts the key.
+  Step 3a puts the first built image and the key into one revision.
+- **Grading:** it stays on the placeholder. The validator accepts nothing else until security
+  review S12 (#104) is resolved, because grading's project-wide create permission could also
+  write deletion markers.
+
+**Hard precondition for any real image or `inject_state_signing_key=true`:** the #72 approval
+check is deployed in the accounts service, the session service and the Firestore rules. Without
+it, an unapproved account could start sessions. It reached `staging` on 2026-12-04, and the owner
+deployed the rules. Stop and ask the owner if a future environment lacks it.
+
+## 3a. First real session image: the image and the key in one revision (one time)
+
+Run this once, after a `staging` deploy whose **Session rollout** summary reads `action=wait`.
+Rule: never set `inject_state_signing_key=true` while the service runs `hello`, and never roll the
+built image without the key. The session service refuses to start without
+`CST_STATE_SIGNING_KEY`.
+
+1. Prerequisite: `infra/ci-deploy` is applied with the `practice` writer binding
+   (`docs/runbooks/ci-deploy.md` step 1). Without it, the deploy stops at the build, before any
+   rollout.
+2. Make sure the key's newest version is base64url text. Step 2 says why: a raw-bytes version from
+   an earlier run stops startup. It prints only a version number.
+
+   ```powershell
+   python infra/session-grading/bootstrap_signing_key.py
+   ```
+
+3. Copy `Built:` from the deploy's **Session rollout** summary, and check that it is this project's
+   `practice` image, pinned by digest:
+
+   ```powershell
+   $built = "<Built: value from the summary>"
+   if ($built -notmatch '^us-central1-docker\.pkg\.dev/casestudy-tech-dev-2e03d0/practice/session@sha256:[0-9a-f]{64}$') { throw "not the practice session image" }
+   gcloud.cmd artifacts docker images describe $built --format="value(image_summary.digest)"
+   ```
+
+4. Roll the image and the key together. This creates one revision, so the key never meets `hello`:
+
+   ```powershell
+   gcloud.cmd run services update session --image=$built --update-secrets=CST_STATE_SIGNING_KEY=session-state-signing-key:latest --region=us-central1 --project=casestudy-tech-dev-2e03d0
+   ```
+
+   If the revision fails to start, Cloud Run keeps serving the previous one. Read its logs for
+   the reason (they never contain the key), then fix and rerun.
+5. Hand the key back to Terraform. From now on, every plan in this module passes
+   `-var=inject_state_signing_key=true` and the live image:
+
+   ```powershell
+   $session = gcloud.cmd run services describe session --region=us-central1 --project=casestudy-tech-dev-2e03d0 --format="value(spec.template.spec.containers[0].image)"
+   terraform -chdir=infra/session-grading plan "-out=key.tfplan" "-var=session_image=$session" "-var=grading_image=$hello" "-var=inject_state_signing_key=true"
+   ```
+
+   Expect no change that removes `CST_STATE_SIGNING_KEY` or touches the image. An update that only
+   reorders env entries is fine. If the plan shows anything else on `session`, stop. Then
+   `terraform -chdir=infra/session-grading apply key.tfplan`.
+6. Prove it (#171 AC3). Rerun the step 5 checks. Then, with a synthetic approved account and a
+   synthetic unapproved one (AD-5), start a session through the gateway. Expect `200` for the
+   approved one and the #72 refusal for the unapproved one. Paste status codes only, on #171.
+
+**Don't** run a plan without `-var=inject_state_signing_key=true` after step 5. It would remove
+the key, and the next revision would not start.
 
 ## 4. Add the session routes to the gateway
 

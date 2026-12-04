@@ -7,8 +7,9 @@ variable "region" {
   default = "us-central1"
 }
 # Images must be digest-pinned (no tags, no default), so a revision can never run
-# an unreviewed image. Until #31 ships, the runbook pins the public hello image by
-# digest and leaves inject_state_signing_key false, so the key never reaches it.
+# an unreviewed image. They seed the first deploy with the public hello image by
+# digest, with inject_state_signing_key false, so the key never reaches it. The key goes
+# live with the first CI-built session image (#171, runbook step 3a).
 variable "session_image" {
   type        = string
   description = "Session image pinned by digest (...@sha256:<64 hex>)."
