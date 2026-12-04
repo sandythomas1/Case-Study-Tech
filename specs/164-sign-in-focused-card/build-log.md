@@ -52,3 +52,7 @@
 - qa-tester re-check: PASS 6/6, D1 fixed in the browser, U1–U3, U7–U9 proven, 1701 tests. New F1 Medium: focus drops after Try again.
 - F1: the Lead fixed it directly (one file plus a test, per the one-file rule; no third fix round). 1703/1703 tests, lint and typecheck clean.
 - review.md written: no open blocking finding.
+
+## Phase 6: Ship
+- Commit 35b62d3, PR #166 into dev; demo on pr-media at 3c31347. Board: In Progress → Agent Review, Stage Testing; AC1–AC6 ticked on #164. The PR was opened from the machine's gh login (sandythomas1), so the owner merges.
+- Dispatches: 1 design agent, 3 implementer runs (build + 2 fix rounds), 3 qa-tester runs (incl. 1 maxTurns continuation), 1 policy-reviewer, 1 ux-language-advocate. Roster: design, implementer, qa-tester, policy-reviewer, ux-language-advocate.
