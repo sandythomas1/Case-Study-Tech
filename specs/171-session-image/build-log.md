@@ -12,3 +12,4 @@
 - Routing: security-reviewer (audit). Reason: secrets wiring, a new IAM binding and a deploy
   validator relaxation are mandatory triggers. policy-reviewer: the diff touches a service deploy
   contract and ARCHITECTURE §9 boundaries.
+- Reviews on 1e23f04: policy-reviewer FINDINGS (2 blocking doc items, no violation, no ESCALATE). security-reviewer FINDINGS (2 MEDIUM, 6 LOW, not blocking). All dispositions are in review.md. Fix round 1 applied by the Lead.

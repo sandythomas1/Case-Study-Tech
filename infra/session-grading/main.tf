@@ -30,6 +30,12 @@ variable "inject_state_signing_key" {
   type        = bool
   default     = false
   description = "Expose the state-signing key to the session container. Set true only for a reviewed #31 image."
+  # The key never reaches Google's public placeholder (#171). Plans after runbook step 3a pass the
+  # live CI-built image, so this holds even though Terraform ignores later image changes.
+  validation {
+    condition     = !var.inject_state_signing_key || !startswith(var.session_image, "us-docker.pkg.dev/cloudrun/container/hello")
+    error_message = "inject_state_signing_key=true needs session_image to be the CI-built practice image, never the hello placeholder."
+  }
 }
 variable "allowed_origins" {
   type    = list(string)

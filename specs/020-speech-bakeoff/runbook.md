@@ -19,6 +19,9 @@ Every command targets the development project `casestudy-tech-dev-2e03d0`. Terra
 
 ## O2. Import the secret and add the speech APIs and role (both flags stay false)
 
+O2 ran on 2026-12-03. If you rerun it after `docs/runbooks/session-grading-deploy.md` step 3a, use
+the O5 form: the live `$session` image and `-var=inject_state_signing_key=true`.
+
 1. Check the hand-created secret's metadata. This reads no secret value.
 
    ```powershell

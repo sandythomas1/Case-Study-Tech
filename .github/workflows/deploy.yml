@@ -89,12 +89,14 @@ jobs:
           REGION: ${{ steps.config.outputs.region }}
           TARGET: ${{ steps.config.outputs.session_image }}
           BUILT: ${{ steps.images.outputs.session }}
+          REPOSITORY: ${{ steps.config.outputs.session_repository }}
         run: |
-          # Reads env names only. Refuses the placeholder once the signing key is mounted, and
-          # keeps the live image until the key is (docs/runbooks/session-grading-deploy.md step 3).
+          # Reads env names and secret references only. Refuses the placeholder while any secret
+          # is mounted, and keeps the live image until the signing key is
+          # (docs/runbooks/session-grading-deploy.md step 3).
           live="$RUNNER_TEMP/session-live.json"
           gcloud run services describe session --project="$PROJECT_ID" --region="$REGION" --format=json > "$live"
-          decision="$(python3 -I scripts/ci/deploy/session_rollout.py --live-json "$live" --target "$TARGET" --built "$BUILT")"
+          decision="$(python3 -I scripts/ci/deploy/session_rollout.py --live-json "$live" --target "$TARGET" --built "$BUILT" --repository "$REPOSITORY")"
           rm -f "$live"
           echo "$decision" >> "$GITHUB_OUTPUT"
           {
@@ -114,6 +116,10 @@ jobs:
           REGION: ${{ steps.config.outputs.region }}
           GRADING_IMAGE: ${{ steps.config.outputs.grading_image }}
           SESSION_IMAGE: ${{ steps.session.outputs.image }}
+          SESSION_ACTION: ${{ steps.session.outputs.action }}
+          SESSION_TARGET: ${{ steps.config.outputs.session_image }}
+          SESSION_BUILT: ${{ steps.images.outputs.session }}
+          SESSION_REPOSITORY: ${{ steps.config.outputs.session_repository }}
           ACCOUNTS_IMAGE: ${{ steps.images.outputs.accounts }}
         run: |
           where=(--project="$PROJECT_ID" --region="$REGION" --quiet)
@@ -131,7 +137,23 @@ jobs:
           }
           # Callee first: session calls grading, the gateway calls session and accounts.
           roll_service grading "$GRADING_IMAGE"
-          roll_service session "$SESSION_IMAGE"
+          if [ "$SESSION_ACTION" = "wait" ]; then
+            # Waiting never changes the image, so nothing can overwrite the owner's step 3a.
+            echo "session keeps its live image until the one-time signing-key step."
+            gcloud run services update-traffic session --to-latest "${where[@]}"
+          else
+            # Decide again on a fresh read just before the update (#171). If the service changed
+            # since the decision (for example the owner's step 3a), stop instead of overwriting it.
+            fresh="$RUNNER_TEMP/session-fresh.json"
+            gcloud run services describe session "${where[@]}" --format=json > "$fresh"
+            recheck="$(python3 -I scripts/ci/deploy/session_rollout.py --live-json "$fresh" --target "$SESSION_TARGET" --built "$SESSION_BUILT" --repository "$SESSION_REPOSITORY")"
+            rm -f "$fresh"
+            if [ "$recheck" != "$(printf 'action=roll\nimage=%s' "$SESSION_IMAGE")" ]; then
+              echo "::error::The session service changed since the rollout decision. Nothing was rolled; re-run the deploy by merging again."
+              exit 1
+            fi
+            roll_service session "$SESSION_IMAGE"
+          fi
           roll_service accounts "$ACCOUNTS_IMAGE"
           current="$(gcloud run jobs describe account-deletion "${where[@]}" --format='value(spec.template.spec.template.spec.containers[0].image)')"
           if [ "$current" = "$ACCOUNTS_IMAGE" ]; then
