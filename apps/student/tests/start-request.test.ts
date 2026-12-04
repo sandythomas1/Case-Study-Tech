@@ -24,6 +24,24 @@ describe('the start request (R7)', () => {
     });
   });
 
+  it('carries the scenario title, time limit and feedback timing for the voice side card (#43)', () => {
+    setStartRequest({
+      scenarioId: 'routine_intake',
+      format: 'voice',
+      optedIn: false,
+      clientName: 'Jordan',
+      avatarTone: 'sage',
+      scenarioTitle: 'Routine intake',
+      timeLimitMinutes: 10,
+      feedbackTiming: 'Feedback after the session',
+    });
+    expect(readStartRequest()).toMatchObject({
+      scenarioTitle: 'Routine intake',
+      timeLimitMinutes: 10,
+      feedbackTiming: 'Feedback after the session',
+    });
+  });
+
   it('keeps its own copy, which nothing can change afterwards', () => {
     const request: { -readonly [K in keyof StartRequest]: StartRequest[K] } = {
       scenarioId: 'crisis_risk',

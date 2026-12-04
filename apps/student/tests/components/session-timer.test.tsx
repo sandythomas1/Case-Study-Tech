@@ -156,3 +156,49 @@ describe('SessionTimer', () => {
     expect(screen.getByText('00:00 remaining')).toBeVisible();
   });
 });
+
+describe('SessionTimer holding its warnings (#43, while the client speaks)', () => {
+  const timer = (seconds: number, hold: boolean) => <SessionTimer remainingSeconds={seconds} holdAnnouncements={hold} />;
+
+  it('keeps a polite warning while held, still updating the clock, and says it once on release', async () => {
+    const announce = spyOnAnnouncements();
+    const { rerender } = await render(timer(301, true));
+    await rerender(timer(300, true));
+    expect(screen.getByText('05:00 remaining')).toBeVisible();
+    expect(screen.getByRole('timer')).toHaveAccessibleName('5 minutes remaining');
+    expect(announce).not.toHaveBeenCalled();
+    await rerender(timer(299, true));
+    expect(announce).not.toHaveBeenCalled();
+    await rerender(timer(298, false));
+    expect(announce.mock.calls).toEqual([['5 minutes remaining.', { queue: true, priority: 'default' }]]);
+    await rerender(timer(297, true));
+    await rerender(timer(296, false));
+    expect(announce).toHaveBeenCalledTimes(1);
+  });
+
+  it('says only the latest held warning when both pass while held', async () => {
+    const announce = spyOnAnnouncements();
+    const { rerender } = await render(timer(301, true));
+    await rerender(timer(300, true));
+    await rerender(timer(120, true));
+    await rerender(timer(119, false));
+    expect(announce.mock.calls).toEqual([['2 minutes remaining.', { queue: true, priority: 'default' }]]);
+  });
+
+  it('never holds "Time is up", and drops a held warning it replaces', async () => {
+    const announce = spyOnAnnouncements();
+    const { rerender } = await render(timer(121, true));
+    await rerender(timer(120, true));
+    await rerender(timer(0, true));
+    expect(announce.mock.calls).toEqual([['Time is up. The session has ended.', { queue: false, priority: 'high' }]]);
+    await rerender(timer(0, false));
+    expect(announce).toHaveBeenCalledTimes(1);
+  });
+
+  it('announces as before when not held', async () => {
+    const announce = spyOnAnnouncements();
+    const { rerender } = await render(timer(301, false));
+    await rerender(timer(300, false));
+    expect(announce.mock.calls).toEqual([['5 minutes remaining.', { queue: true, priority: 'default' }]]);
+  });
+});

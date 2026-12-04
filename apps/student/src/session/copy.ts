@@ -1,3 +1,4 @@
+import { productName } from '../access/copy';
 import { MAX_MESSAGE_CHARACTERS } from './conversation';
 import type { EndReason } from './sessionApi';
 
@@ -93,9 +94,94 @@ export const sessionCopy = {
     title: 'No practice session is open.',
     body: "Choose a scenario in the library to start one. A conversation can't be picked up again after the app reloads.",
   },
+  // Every word voice mode adds (#43, ui.md). The words new to the app were approved by the owner on
+  // 2026-12-03, so a wording change is one edit here. Words voice reuses stay where they are above.
   voice: {
+    // A build with no voice adapter (S7).
     title: "Voice practice isn't available yet.",
     body: 'You can practice this scenario in text instead.',
+    continueInText: 'Continue in text',
+    useText: 'Use text instead',
+    check: {
+      title: 'Voice check',
+      eyebrow: (name: string) => `Ready for ${name}`,
+      checking: 'Checking your connection and microphone…',
+      ready: 'Everything looks ready.',
+      // Online, but voice can't run right now.
+      unreachable: "Voice practice isn't responding right now. Try again, or use text instead.",
+      begin: 'Begin session',
+      // One accessible element per row: "Connection, Stable and ready".
+      row: (label: string, status: string) => `${label}, ${status}`,
+      connection: {
+        label: 'Connection',
+        checking: 'Checking…',
+        ready: 'Stable and ready',
+        offline: 'Not connected',
+        unreachable: "Voice isn't responding",
+      },
+      microphone: {
+        label: 'Microphone',
+        checking: 'Checking…',
+        prompting: 'Allow access when your device asks',
+        ready: 'Allowed and ready',
+        notChecked: 'Not checked yet',
+      },
+    },
+    // The microphone can't be used: the check is replaced by this card, and voice never starts (SES-6).
+    denied: {
+      eyebrow: 'Microphone unavailable',
+      title: 'Microphone access is off.',
+      body: 'No audio was captured. You can continue this practice by typing instead.',
+      retry: 'Retry microphone permission',
+      // After Retry, when the microphone is still blocked.
+      againWeb: 'Your browser is still blocking the microphone. Allow it for this site in your browser settings, then try again.',
+      againNative: `Microphone access is still off. Turn it on for ${productName} in your device's Settings, then try again.`,
+    },
+    unusable: {
+      title: "We couldn't use your microphone.",
+      body: 'No audio was captured. Check that a microphone is connected and not in use by another app, or continue this practice by typing instead.',
+    },
+    // The status pill is plain text; the announcer says only real turn changes (D-16).
+    pill: {
+      listening: 'Listening to you',
+      speaking: (name: string) => `${name} is speaking`,
+      muted: 'Microphone muted',
+    },
+    announce: { listening: 'Listening to you.', muted: 'Microphone muted.' },
+    // A changing label, never a pressed state (D-24).
+    mute: 'Mute microphone',
+    unmute: 'Unmute microphone',
+    // A reply that can't be spoken is shown as text (R5).
+    cantHear: {
+      title: (name: string) => `You can't hear ${name} right now.`,
+      body: (name: string) => `${name}'s replies will show here as text. You can keep talking, or use text instead.`,
+    },
+    replyLabel: (name: string) => `${name}'s reply`,
+    // A spoken turn that didn't reach the client: the student says it again (text mode keeps its own words).
+    turnFailed: {
+      title: "Your last turn didn't go through.",
+      body: "Your conversation is still here. Say it again when you're ready. If it keeps happening, check your internet connection.",
+    },
+    // Offline in voice, under the existing "You're offline." title: listening waits for the connection.
+    offline: {
+      body: "Practice requires an internet connection. Your conversation is still here, and the time keeps running. You can keep talking when you're back online.",
+    },
+    // The end dialog's body in voice: there is no unsent text to clear.
+    confirmEndBody: "You won't be able to continue this conversation.",
+    // On the text screen after a switch from voice, for the rest of the session (R4).
+    continued: { title: 'Your conversation continues in text.', body: 'Every turn so far is kept, and the time keeps running.' },
+    // Only in a demo build, for the whole session (S7).
+    demo: {
+      title: 'Voice demo',
+      body: (name: string) => `${name}'s replies are sample lines. This isn't a real practice session.`,
+    },
+    // The wide web side card (Figma, SDD v1.0 per D-39).
+    side: {
+      eyebrow: 'Your session',
+      length: (minutes: number) => `${minutes}-minute practice`,
+      modes: 'Voice and text are available',
+      temporary: 'Audio and conversation are temporary. Only scores are retained.',
+    },
   },
   lost: {
     eyebrow: 'Attempt interrupted',

@@ -468,3 +468,110 @@ describe('the conversation module source', () => {
     expect(imports.every((line) => line.startsWith('import type'))).toBe(true);
   });
 });
+
+describe('a spoken turn (#43, R4)', () => {
+  const voiceSent: ConversationAction = { type: 'voice-sent' };
+  const speaking = (from: Conversation = active()) => run([voiceSent], from);
+  const heardReply = (from: Conversation, heard = 'I hear school has been hard.', at = 6_000) =>
+    run([{ type: 'turn-result', at, heard, result: { kind: 'reply', reply: 'It really has.', state: 'state-2', remainingMs: 580000 } }], from);
+
+  it('puts a spoken turn in flight with no words yet, and keeps the message box closed', () => {
+    const conversation = speaking();
+    expect(conversation.phase).toEqual({ name: 'sending' });
+    expect(conversation.voiceTurn).toBe(true);
+    expect(conversation.pending).toBeUndefined();
+    expect(canEdit(conversation)).toBe(false);
+    expect(canEnd(conversation)).toBe(true);
+  });
+
+  it('starts nothing new while a turn is in flight, or before the session starts', () => {
+    const inFlight = speaking();
+    expect(run([voiceSent], inFlight)).toBe(inFlight);
+    expect(run([voiceSent], initialConversation)).toBe(initialConversation);
+    const typedTurn = sending();
+    expect(run([voiceSent], typedTurn)).toBe(typedTurn);
+  });
+
+  it('adds what the student was heard to say and the reply, keeps the state and resyncs the clock', () => {
+    const conversation = heardReply(speaking());
+    expect(conversation.phase).toEqual({ name: 'active' });
+    expect(conversation.turns).toEqual([
+      { role: 'student', text: 'I hear school has been hard.' },
+      { role: 'client', text: 'It really has.' },
+    ]);
+    expect(conversation.token).toBe('state-2');
+    expect(conversation.clock).toEqual({ remainingMs: 580000, receivedAt: 6_000 });
+    expect(conversation.voiceTurn).toBe(false);
+  });
+
+  it('keeps spoken and typed turns together in order', () => {
+    const spoken = heardReply(speaking(), 'Spoken one');
+    const typedAfter = replied(run([{ type: 'draft', text: 'Typed two' }, { type: 'send' }], spoken), 'Reply two', 'state-3', 9_000);
+    expect(typedAfter.turns.map((turn) => turn.text)).toEqual(['Spoken one', 'It really has.', 'Typed two', 'Reply two']);
+  });
+
+  it.each(['retryable', 'rejected'] as const)('goes back to listening with nothing to send again after a %s spoken turn', (kind) => {
+    const failed = turnResult(speaking(), { kind });
+    expect(failed.phase).toEqual({ name: 'active' });
+    expect(failed.voiceTurn).toBe(false);
+    expect(failed.pending).toBeUndefined();
+    expect(failed.notice).toBeUndefined();
+    expect(failed.turns).toEqual([]);
+  });
+
+  it('closes at the turn limit and loses the attempt like a typed turn', () => {
+    const limited = turnResult(speaking(), { kind: 'turn-limit' });
+    expect(limited.phase).toEqual({ name: 'turn-limit' });
+    expect(limited.voiceTurn).toBe(false);
+    const lost = turnResult(speaking(), { kind: 'lost' });
+    expect(lost.phase).toEqual({ name: 'lost' });
+    expect(lost.voiceTurn).toBe(false);
+    expect(content(lost)).toEqual(cleared);
+  });
+
+  it('waits for a spoken turn in flight when the time runs out', () => {
+    const timeUp = run([{ type: 'time-up' }], speaking());
+    expect(timeUp.phase).toEqual({ name: 'time-up' });
+    expect(timeUp.voiceTurn).toBe(true);
+    expect(mustEndNow(timeUp)).toBe(false);
+  });
+
+  it('keeps the heard words and the state of a spoken reply that lands after the time, without its reply', () => {
+    const landed = heardReply(run([{ type: 'time-up' }], speaking()), 'Last spoken words');
+    expect(landed.phase).toEqual({ name: 'time-up' });
+    expect(landed.turns).toEqual([{ role: 'student', text: 'Last spoken words' }]);
+    expect(landed.token).toBe('state-2');
+    expect(landed.voiceTurn).toBe(false);
+    expect(mustEndNow(landed)).toBe(true);
+  });
+
+  it.each(['time-up', 'turn-limit', 'rejected', 'retryable'] as const)(
+    'ends with the held state when a late spoken turn comes back %s',
+    (kind) => {
+      const settled = turnResult(run([{ type: 'time-up' }], speaking()), { kind });
+      expect(settled.token).toBe('state-1');
+      expect(settled.voiceTurn).toBe(false);
+      expect(mustEndNow(settled)).toBe(true);
+    },
+  );
+
+  it('has nothing to send again when an end during a spoken turn fails', () => {
+    const failed = run([{ type: 'end' }, { type: 'end-result', result: { kind: 'failed' } }], speaking());
+    expect(failed.phase).toEqual({ name: 'active' });
+    expect(failed.voiceTurn).toBe(false);
+    expect(failed.pending).toBeUndefined();
+    expect(failed.notice).toBe('end-failed');
+  });
+
+  it('drops a spoken turn in flight when the page is abandoned', () => {
+    const abandoned = run([{ type: 'abandon' }], speaking());
+    expect(abandoned.phase).toEqual({ name: 'lost' });
+    expect(abandoned.voiceTurn).toBe(false);
+    expect(heardReply(abandoned)).toBe(abandoned);
+  });
+
+  it('holds no spoken turn at the start', () => {
+    expect(initialConversation.voiceTurn).toBe(false);
+    expect(active().voiceTurn).toBe(false);
+  });
+});

@@ -21,7 +21,7 @@ export type Phase =
   | { name: 'start-failed' }
   // The message box is open.
   | { name: 'active' }
-  // One turn is in flight; `pending` holds its text.
+  // One turn is in flight: `pending` holds its text, or `voiceTurn` says it was spoken.
   | { name: 'sending' }
   // The last turn didn't reach the client; `pending` and the draft are kept to send again.
   | { name: 'retry' }
@@ -47,6 +47,8 @@ export type Conversation = Readonly<{
   clock: TimerSync | undefined;
   // The trimmed text of the turn in flight, or of the one to send again.
   pending: string | undefined;
+  // A spoken turn is in flight (#43). Its words are known only when the reply arrives, with them.
+  voiceTurn: boolean;
   // What is in the message box, as typed.
   draft: string;
   notice: Notice | undefined;
@@ -59,7 +61,10 @@ export type ConversationAction =
   | { type: 'start-result'; result: SessionStart; at: number }
   | { type: 'draft'; text: string }
   | { type: 'send' }
-  | { type: 'turn-result'; result: TurnResult; at: number }
+  // The voice adapter has sent what the student said (#43).
+  | { type: 'voice-sent' }
+  // `heard`: what the student was heard to say, for a spoken turn.
+  | { type: 'turn-result'; result: TurnResult; at: number; heard?: string }
   | { type: 'time-up' }
   | { type: 'end' }
   | { type: 'end-result'; result: EndResult }
@@ -71,6 +76,7 @@ const empty = {
   token: undefined,
   clock: undefined,
   pending: undefined,
+  voiceTurn: false,
   draft: '',
   notice: undefined,
 } as const;
@@ -99,10 +105,13 @@ export const canSend = (conversation: Conversation) =>
 export const canEnd = (conversation: Conversation) =>
   is(conversation, 'active', 'sending', 'retry', 'turn-limit', 'time-up');
 
+// A typed or spoken turn is on its way to the client.
+const inFlight = (conversation: Conversation) => conversation.pending !== undefined || conversation.voiceTurn;
+
 // The time ran out and no turn is still in flight, so the app should end the session now. Not after
 // a failed end: the student tries again from the screen, so a failing end never repeats on its own.
 export const mustEndNow = (conversation: Conversation) =>
-  is(conversation, 'time-up') && conversation.pending === undefined && conversation.notice !== 'end-failed';
+  is(conversation, 'time-up') && !inFlight(conversation) && conversation.notice !== 'end-failed';
 
 // Milliseconds left at local time `now`, or undefined when no session is running.
 export function remainingMsAt(conversation: Conversation, now: number): number | undefined {
@@ -150,23 +159,37 @@ function send(conversation: Conversation): Conversation {
   return { ...conversation, phase: { name: 'sending' }, pending: text, notice: undefined };
 }
 
-const withReply = (conversation: Conversation, reply: string, state: string, remainingMs: number, at: number) => ({
-  turns: [...conversation.turns, { role: 'student', text: conversation.pending ?? '' }, { role: 'client', text: reply }] as const,
+// The voice adapter sent a spoken turn. Its words come back with the reply (`heard`).
+function voiceSent(conversation: Conversation): Conversation {
+  if (!canEdit(conversation)) return conversation;
+  return { ...conversation, phase: { name: 'sending' }, pending: undefined, voiceTurn: true, notice: undefined };
+}
+
+// The student's side of a turn that reached the client: what was heard, or what was typed.
+const studentTurn = (conversation: Conversation, heard: string | undefined): Turn => ({
+  role: 'student',
+  text: heard ?? conversation.pending ?? '',
+});
+
+const withReply = (conversation: Conversation, heard: string | undefined, reply: string, state: string, remainingMs: number, at: number) => ({
+  turns: [...conversation.turns, studentTurn(conversation, heard), { role: 'client', text: reply }] as const,
   token: state,
   clock: { remainingMs, receivedAt: at },
   pending: undefined,
+  voiceTurn: false,
   draft: '',
   notice: undefined,
 });
 
-function turned(conversation: Conversation, result: TurnResult, at: number): Conversation {
+function turned(conversation: Conversation, result: TurnResult, at: number, heard: string | undefined): Conversation {
   if (result.kind === 'left') return cleared(conversation, { name: 'left' });
-  if (is(conversation, 'time-up') && conversation.pending !== undefined) return lateTurn(conversation, result);
+  if (is(conversation, 'time-up') && inFlight(conversation)) return lateTurn(conversation, result, heard);
   if (!is(conversation, 'sending')) return conversation;
-  const closed = { ...conversation, pending: undefined, draft: '', notice: undefined };
+  const settled = { ...conversation, voiceTurn: false };
+  const closed = { ...settled, pending: undefined, draft: '', notice: undefined };
   switch (result.kind) {
     case 'reply':
-      return { ...conversation, ...withReply(conversation, result.reply, result.state, result.remainingMs, at), phase: { name: 'active' } };
+      return { ...conversation, ...withReply(conversation, heard, result.reply, result.state, result.remainingMs, at), phase: { name: 'active' } };
     case 'time-up':
       return { ...closed, phase: { name: 'time-up' } };
     case 'turn-limit':
@@ -174,39 +197,45 @@ function turned(conversation: Conversation, result: TurnResult, at: number): Con
     case 'lost':
       return cleared(conversation, { name: 'lost' });
     case 'rejected':
-      return { ...conversation, phase: { name: 'active' }, pending: undefined, notice: 'not-sent' };
     case 'retryable':
-      return { ...conversation, phase: { name: 'retry' } };
+      // Spoken words can't be sent again: the student just speaks again.
+      if (conversation.voiceTurn) return { ...closed, phase: { name: 'active' } };
+      return result.kind === 'rejected'
+        ? { ...conversation, phase: { name: 'active' }, pending: undefined, notice: 'not-sent' }
+        : { ...conversation, phase: { name: 'retry' } };
   }
 }
 
 // A turn that was in flight when the time ran out. The student's message stays where it was shown,
 // and its state is kept so the end includes it, but the reply comes after the time and is never shown.
-function lateTurn(conversation: Conversation, result: TurnResult): Conversation {
+function lateTurn(conversation: Conversation, result: TurnResult, heard: string | undefined): Conversation {
   if (result.kind === 'lost') return cleared(conversation, { name: 'lost' });
   if (result.kind === 'reply')
     return {
       ...conversation,
-      turns: [...conversation.turns, { role: 'student', text: conversation.pending ?? '' }],
+      turns: [...conversation.turns, studentTurn(conversation, heard)],
       token: result.state,
       pending: undefined,
+      voiceTurn: false,
     };
-  return { ...conversation, pending: undefined };
+  return { ...conversation, pending: undefined, voiceTurn: false };
 }
 
 function timeUp(conversation: Conversation): Conversation {
   if (is(conversation, 'sending')) return { ...conversation, phase: { name: 'time-up' }, draft: '', notice: undefined };
   if (!is(conversation, 'active', 'retry', 'turn-limit')) return conversation;
-  return { ...conversation, phase: { name: 'time-up' }, pending: undefined, draft: '', notice: undefined };
+  return { ...conversation, phase: { name: 'time-up' }, pending: undefined, voiceTurn: false, draft: '', notice: undefined };
 }
 
 function end(conversation: Conversation): Conversation {
   if (!canEnd(conversation)) return conversation;
   const { name } = conversation.phase;
-  // A send still in flight is dropped; if the end fails, its text is there to send again.
-  const resume: Resumable = name === 'sending' ? 'retry' : (name as Resumable);
+  // A send still in flight is dropped; if the end fails, its text is there to send again. A spoken
+  // turn has no text to send again, so the student goes back to their turn.
+  const dropped: Resumable = conversation.voiceTurn ? 'active' : 'retry';
+  const resume: Resumable = name === 'sending' ? dropped : (name as Resumable);
   const pending = resume === 'retry' ? conversation.pending : undefined;
-  return { ...conversation, phase: { name: 'ending', resume }, pending, notice: undefined };
+  return { ...conversation, phase: { name: 'ending', resume }, pending, voiceTurn: false, notice: undefined };
 }
 
 function ended(conversation: Conversation, result: EndResult): Conversation {
@@ -240,8 +269,10 @@ export function conversationReducer(conversation: Conversation, action: Conversa
       return edit(conversation, action.text);
     case 'send':
       return send(conversation);
+    case 'voice-sent':
+      return voiceSent(conversation);
     case 'turn-result':
-      return turned(conversation, action.result, action.at);
+      return turned(conversation, action.result, action.at, action.heard);
     case 'time-up':
       return timeUp(conversation);
     case 'end':
