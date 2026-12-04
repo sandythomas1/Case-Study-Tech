@@ -3,7 +3,8 @@
     "private":  true,
     "type":  "module",
     "scripts":  {
-                    "test":  "node --test rules.test.mjs"
+                    "test":  "node --test rules.test.mjs data-audit.test.mjs",
+                    "test:static":  "node --test data-audit.test.mjs"
                 },
     "devDependencies":  {
                             "@firebase/rules-unit-testing":  "^5.0.2",

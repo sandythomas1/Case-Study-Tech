@@ -18,6 +18,7 @@ from fastapi import Depends, FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response
+from fastapi.telemetry import TelemetryConfig
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictStr
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
@@ -46,6 +47,18 @@ PATH_BODY_CAPS: Final[Mapping[str, int]] = {
 }
 REFUSED_ORIGINS: Final = frozenset({"*", "null"})
 _START_REFUSED_STATUS: Final = {"scenario_unavailable": 404, "opt_in_required": 403}
+
+# FastAPI's native OpenTelemetry is on by default, and its logs record
+# validation failures and exception messages, which can carry turn text. Off
+# in every signal, and never configured automatically (owner decision
+# 2026-12-03, #39; tests/test_native_telemetry_off.py).
+NO_TELEMETRY: Final[TelemetryConfig] = {
+    "tracing": False,
+    "metrics": False,
+    "logs": False,
+    "operation_spans": False,
+    "auto_configure": False,
+}
 
 
 class _Body(BaseModel):
@@ -233,7 +246,11 @@ def create_app(
 ) -> FastAPI:
     """Construct the app without creating credentials or connecting to cloud."""
     app = FastAPI(
-        title="CaseStudy Tech Sessions", docs_url=None, redoc_url=None, openapi_url=None
+        title="CaseStudy Tech Sessions",
+        docs_url=None,
+        redoc_url=None,
+        openapi_url=None,
+        telemetry=NO_TELEMETRY,
     )
     # Added first, so it is the innermost middleware: its 500 still passes
     # through the limits, CORS and no-store middleware below.

@@ -1,7 +1,8 @@
 import { after, before, test } from 'node:test';
 import { readFile } from 'node:fs/promises';
 import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebase/rules-unit-testing';
-import { doc, getDoc, setDoc, updateDoc, deleteDoc, collection, getDocs } from 'firebase/firestore';
+import { doc, getDoc, setDoc, updateDoc, deleteDoc, collection, getDocs, addDoc } from 'firebase/firestore';
+import { MARKERS } from './audit-markers.mjs';
 let env;
 // Every record that must read nothing. null means no access record at all.
 const UNAPPROVED = {
@@ -89,5 +90,44 @@ test('no client can write the access record (AC5)', async () => {
     const record = await getDoc(doc(context.firestore(), 'access/pending'));
     if (record.data().state !== 'pending') throw new Error('a client write changed the record');
     if ((await getDoc(doc(context.firestore(), 'access/missing'))).exists()) throw new Error('a client created a record');
+  });
+});
+
+// Session-data audit (#39, T5): no client can persist free text anywhere, own paths included. The
+// app has no Firestore client SDK, so this guards a future one: the catch-all deny must hold.
+const FREE_TEXT_PATHS = [
+  'students/a',
+  'students/a/transcripts/x',
+  'students/a/sessions/x',
+  'students/a/notes/x',
+  'students/a/scores/fabricated',
+  'sessions/x',
+  'transcripts/x',
+  'drafts/a',
+  'audit/x',
+];
+const FREE_TEXT_COLLECTIONS = ['students/a/transcripts', 'students/a/sessions', 'sessions', 'transcripts'];
+test('no client can write free text to any path: approved, unapproved or signed out (#39)', async () => {
+  const writers = { approved: student('a'), unapproved: student('pending'), signedOut: env.unauthenticatedContext().firestore() };
+  for (const db of Object.values(writers)) {
+    for (const path of FREE_TEXT_PATHS) {
+      await assertFails(setDoc(doc(db, path), { text: MARKERS.clientWrite }));
+      await assertFails(setDoc(doc(db, path), { text: MARKERS.clientWrite }, { merge: true }));
+    }
+    for (const path of FREE_TEXT_COLLECTIONS) await assertFails(addDoc(collection(db, path), { text: MARKERS.clientWrite }));
+    // An existing document the approved owner may read still takes no text.
+    await assertFails(updateDoc(doc(db, 'students/a/scores/one'), { text: MARKERS.clientUpdate }));
+  }
+  await env.withSecurityRulesDisabled(async (context) => {
+    const db = context.firestore();
+    for (const path of FREE_TEXT_PATHS) {
+      const snapshot = await getDoc(doc(db, path));
+      if (JSON.stringify(snapshot.data() ?? {}).includes('CST-AUDIT-')) throw new Error(`a client wrote free text to ${path}`);
+    }
+    for (const path of FREE_TEXT_COLLECTIONS) {
+      const listed = await getDocs(collection(db, path));
+      if (listed.docs.some((d) => JSON.stringify(d.data()).includes('CST-AUDIT-'))) throw new Error(`a client added free text to ${path}`);
+    }
+    if (JSON.stringify((await getDoc(doc(db, 'students/a/scores/one'))).data()).includes('CST-AUDIT-')) throw new Error('a client changed a score');
   });
 });
