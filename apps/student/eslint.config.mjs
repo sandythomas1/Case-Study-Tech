@@ -6,6 +6,7 @@ import ts from 'typescript-eslint';
 const noIpLookup =
   "Don't read the device's IP address: on the web expo-network asks a third-party service for it. Use getNetworkStateAsync.";
 const ipLookup = 'getIpAddressAsync';
+const noConsole = "Don't log from app code: what a student says and the session state must never reach the console (#39, DAT-1).";
 
 export default ts.config(
   { ignores: ['node_modules/**', 'dist/**', '.expo/**', 'coverage/**', 'android/**', 'ios/**'] },
@@ -55,6 +56,22 @@ export default ts.config(
       ],
     },
   },
-  // The speech bench (#20) must never log what it measures (L3).
-  { files: ['src/bench/**'], rules: { 'no-console': 'error' } },
+  // No app code logs to the console: what a student says, the reply and the session state must
+  // never reach it (#39, DAT-1), and the speech bench (#20) never logs what it measures (L3).
+  // tests/data-audit-guards.test.ts runs a probe through this rule.
+  // no-console sees only the bare `console`, so the same console reached through the global
+  // object is refused too.
+  {
+    files: ['src/**'],
+    rules: {
+      'no-console': 'error',
+      'no-restricted-properties': [
+        'error',
+        { object: 'globalThis', property: 'console', message: noConsole },
+        { object: 'window', property: 'console', message: noConsole },
+        { object: 'global', property: 'console', message: noConsole },
+        { object: 'self', property: 'console', message: noConsole },
+      ],
+    },
+  },
 );

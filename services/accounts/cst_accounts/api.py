@@ -3,12 +3,13 @@
 import contextlib
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
-from typing import Annotated, Literal
+from typing import Annotated, Final, Literal
 
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response
+from fastapi.telemetry import TelemetryConfig
 from pydantic import BaseModel, ConfigDict, Field
 
 from .content_free_log import ContentFreeErrors
@@ -26,6 +27,18 @@ from .domain import (
     Tokens,
     Unavailable,
 )
+
+# FastAPI's native OpenTelemetry is on by default, and its logs record
+# validation failures and exception messages, which can carry credentials. Off
+# in every signal, and never configured automatically (owner decision
+# 2026-12-03, #39; tests/test_native_telemetry_off.py).
+NO_TELEMETRY: Final[TelemetryConfig] = {
+    "tracing": False,
+    "metrics": False,
+    "logs": False,
+    "operation_spans": False,
+    "auto_configure": False,
+}
 
 
 class GoogleCredential(BaseModel):
@@ -57,7 +70,12 @@ def create_app(
     auth: IdentityProvider, store: AccountStore, origins: tuple[str, ...] = ()
 ) -> FastAPI:
     """Construct the app without creating credentials or connecting to cloud."""
-    app = FastAPI(title="CaseStudy Tech Accounts", docs_url=None, redoc_url=None)
+    app = FastAPI(
+        title="CaseStudy Tech Accounts",
+        docs_url=None,
+        redoc_url=None,
+        telemetry=NO_TELEMETRY,
+    )
     # Added first, so it is the innermost middleware: its 500 still passes
     # through the CORS and no-store middleware below, like every other response.
     app.add_middleware(ContentFreeErrors)
