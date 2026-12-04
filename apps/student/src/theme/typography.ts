@@ -34,6 +34,8 @@ export const typography = {
   intro: { fontFamily: fontStack.body, fontSize: 17, lineHeight: 25, fontWeight: '400' },
   label: { fontFamily: fontStack.body, fontSize: 16, lineHeight: 22, fontWeight: '600' },
   button: { fontFamily: fontStack.body, fontSize: 16, lineHeight: 22, fontWeight: '600' },
+  // Short supporting lines under a control, such as the sign-in trust line (issue 164).
+  small: { fontFamily: fontStack.body, fontSize: 14, lineHeight: 20, fontWeight: '400' },
   meta: { fontFamily: fontStack.body, fontSize: 13, lineHeight: 18, fontWeight: '700' },
   // The reference asks for 800, a weight DM Sans is not loaded in, so the 700 face draws it.
   eyebrow: {

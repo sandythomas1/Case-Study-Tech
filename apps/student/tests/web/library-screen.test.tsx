@@ -110,10 +110,10 @@ const viewNames = [
 
 describe('the scenario library on the web', () => {
   it('uses the web heading and page title', async () => {
-    document.title = 'Case-Study-Tech';
+    document.title = 'CaseStudy Tech';
     await openLibrary();
     expect(document.querySelector('h1')?.textContent).toBe('What would you like to practice?');
-    expect(document.title).toBe('What would you like to practice? · Case-Study-Tech');
+    expect(document.title).toBe('What would you like to practice? · CaseStudy Tech');
   });
 
   it('has no axe problems with the cards shown', async () => {

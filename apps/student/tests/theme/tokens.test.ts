@@ -11,6 +11,7 @@ describe('typography (tokens-assets.md, Typography)', () => {
     expect(typography.lead).toMatchObject({ fontFamily: fontStack.body, fontSize: 18, lineHeight: 28 });
     expect(typography.intro).toMatchObject({ fontFamily: fontStack.body, fontSize: 17 });
     expect(typography.meta).toMatchObject({ fontFamily: fontStack.body, fontSize: 13, fontWeight: '700' });
+    expect(typography.small).toMatchObject({ fontFamily: fontStack.body, fontSize: 14, lineHeight: 20, fontWeight: '400' });
     expect(typography.eyebrow).toMatchObject({
       fontFamily: fontStack.body,
       fontSize: 13,
@@ -81,6 +82,7 @@ describe('layout', () => {
       tabBar: { ios: 78, android: 76 },
       minControl: { button: 48, option: 52, tab: 44, iconButton: { web: 42, ios: 44, android: 48 } },
       dialog: { maxWidth: 460, padding: 32 },
+      focusCard: { maxWidth: 480, noteMaxWidth: 560 },
       wideBreakpoint: 700,
     });
   });

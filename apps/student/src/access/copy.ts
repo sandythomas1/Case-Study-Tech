@@ -1,7 +1,7 @@
 import type { AccessNoticeKind } from '../auth/session';
 
 // Every word the access screen shows. Fixed client text only: nothing from a server response.
-export const productName = 'Case-Study-Tech';
+export const productName = 'CaseStudy Tech';
 
 export const accessCopy = {
   checking: { title: 'Checking your access', status: 'Checking your access…' },

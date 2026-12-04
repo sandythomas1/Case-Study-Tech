@@ -1,6 +1,7 @@
 import { useContext, useEffect, useRef, type ReactNode } from 'react';
 import { AccessibilityInfo, ScrollView, StyleSheet, Text, View, type StyleProp, type TextStyle } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { productName } from '../access/copy';
 import { radii } from '../theme/radii';
 import { spacing } from '../theme/spacing';
 import { typography } from '../theme/typography';
@@ -22,7 +23,7 @@ export function PageFrame({ title, children }: { title: string; children: ReactN
     <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right', 'bottom']}>
       <ScrollView contentContainerStyle={styles.scroll}>
         <View style={styles.content}>
-          <Text style={styles.brand}>Case-Study-Tech</Text>
+          <Text style={styles.brand}>{productName}</Text>
           <Text ref={heading} accessibilityRole="header" {...focusableFromCode} style={styles.title}>{title}</Text>
           {children}
         </View>

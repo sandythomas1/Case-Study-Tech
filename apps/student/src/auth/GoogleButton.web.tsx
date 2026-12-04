@@ -1,5 +1,8 @@
-import { useEffect, useRef } from "react";
-import { AlertText } from "../components/Page";
+import { useEffect, useRef, useState } from "react";
+import { accessCopy } from "../access/copy";
+import { Button } from "../components/Button";
+import type { GoogleButtonProps } from "./googleButtonProps";
+import { GoogleSignInButton } from "./GoogleSignInButton";
 type GoogleId = {
   initialize(options: {
     client_id: string;
@@ -16,17 +19,52 @@ declare global {
     google?: { accounts: { id: GoogleId } };
   }
 }
-type Props = {
-  onCredential(credential: string): void;
-  onError(): void;
-  disabled: boolean;
-};
-export function GoogleButton({ onCredential, onError, disabled }: Props) {
+// Google draws its button between 200 and 400 px wide; it fills the card up to that.
+const googleWidth = { min: 200, max: 400 } as const;
+export function googleButtonWidth(available: number) {
+  if (!Number.isFinite(available) || available <= 0) return googleWidth.max;
+  return Math.round(Math.min(googleWidth.max, Math.max(googleWidth.min, available)));
+}
+// The width rule every button in this slot shares: the card's width, kept to the range Google
+// draws. The app's own buttons sit in a flex column box, so their stretch fills it.
+const buttonBox = { width: "100%", minWidth: googleWidth.min, maxWidth: googleWidth.max } as const;
+const columnBox = { ...buttonBox, display: "flex", flexDirection: "column" } as const;
+const ignorePress = () => undefined;
+const scriptSelector = "script[data-cst-google]";
+// The page's one Google script, added when missing. A script that failed to load stays marked as
+// failed, and is replaced only when the student asks to try again.
+function googleScript(replaceFailed: boolean) {
+  let script = document.querySelector<HTMLScriptElement>(scriptSelector);
+  if (script?.dataset.cstFailed && replaceFailed) {
+    script.remove();
+    script = null;
+  }
+  if (!script) {
+    script = document.createElement("script");
+    script.src = "https://accounts.google.com/gsi/client";
+    script.async = true;
+    script.dataset.cstGoogle = "true";
+    document.head.append(script);
+  }
+  return script;
+}
+// Google's own rendered button (its outline theme is the neutral style), because only it returns
+// the ID token the accounts service checks. While the sign-in finishes, the app's neutral button
+// takes its place to show "Signing in…". If Google's script doesn't load, Try again loads it anew.
+// Google's button stays mounted, hidden, while either shows.
+export function GoogleButton({ onCredential, onError, onRetry, busy }: GoogleButtonProps) {
+  const frame = useRef<HTMLDivElement>(null);
   const element = useRef<HTMLDivElement>(null);
   const configured = !!process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID;
+  const [attempt, setAttempt] = useState(0);
+  const [failed, setFailed] = useState(false);
   useEffect(() => {
-    if (!configured) return;
+    if (!configured) {
+      onError("unavailable");
+      return;
+    }
     let active = true;
+    const script = googleScript(attempt > 0);
     const initialize = () => {
       if (!active || !element.current || !window.google) return;
       window.google.accounts.id.initialize({
@@ -39,44 +77,55 @@ export function GoogleButton({ onCredential, onError, disabled }: Props) {
         type: "standard",
         theme: "outline",
         size: "large",
-        text: "continue_with",
-        width: 280,
+        text: "signin_with",
+        shape: "pill",
+        logo_alignment: "center",
+        width: googleButtonWidth(frame.current?.clientWidth ?? 0),
       });
     };
-    let script = document.querySelector<HTMLScriptElement>(
-      "script[data-cst-google]",
-    );
-    if (!script) {
-      script = document.createElement("script");
-      script.src = "https://accounts.google.com/gsi/client";
-      script.async = true;
-      script.dataset.cstGoogle = "true";
-      document.head.append(script);
-    }
+    const unreachable = () => {
+      script.dataset.cstFailed = "true";
+      if (!active) return;
+      setFailed(true);
+      onError("unreachable");
+    };
     script.addEventListener("load", initialize);
-    script.addEventListener("error", onError);
-    initialize();
+    script.addEventListener("error", unreachable);
+    if (script.dataset.cstFailed) unreachable();
+    else initialize();
     return () => {
       active = false;
-      script?.removeEventListener("load", initialize);
-      script?.removeEventListener("error", onError);
+      script.removeEventListener("load", initialize);
+      script.removeEventListener("error", unreachable);
     };
-  }, [configured, onCredential, onError]);
-  if (!configured)
-    return (
-      <AlertText>
-        Google sign-in isn&apos;t available right now. Please try again later.
-      </AlertText>
-    );
+  }, [attempt, configured, onCredential, onError]);
+  const retry = () => {
+    setFailed(false);
+    onRetry();
+    setAttempt((count) => count + 1);
+  };
+  // The card says why in its message slot; there is nothing to press.
+  if (!configured) return null;
   return (
     <div
-      ref={element}
-      aria-disabled={disabled}
-      style={{
-        pointerEvents: disabled ? "none" : "auto",
-        opacity: disabled ? 0.6 : 1,
-      }}
-    />
+      ref={frame}
+      style={{ display: "flex", flexDirection: "column", alignItems: "center", width: "100%" }}
+    >
+      <div
+        ref={element}
+        data-google-button=""
+        style={{ ...buttonBox, display: busy || failed ? "none" : "flex", justifyContent: "center" }}
+      />
+      {busy ? (
+        <div style={columnBox}>
+          <GoogleSignInButton busy announce={false} onPress={ignorePress} />
+        </div>
+      ) : failed ? (
+        <div style={columnBox}>
+          <Button tone="secondary" label={accessCopy.error.action} fill onPress={retry} />
+        </div>
+      ) : null}
+    </div>
   );
 }
 export async function signOutGoogle() {

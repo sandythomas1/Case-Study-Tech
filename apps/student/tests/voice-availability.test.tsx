@@ -1,4 +1,5 @@
 import { fireEvent, renderRouter, screen, waitFor } from 'expo-router/testing-library';
+import appConfig from '../app.json';
 import { productName } from '../src/access/copy';
 import { preparationCopy, preparationHeading } from '../src/preparation/copy';
 import { sessionCopy } from '../src/session/copy';
@@ -165,7 +166,8 @@ describe('the voice words (owner-approved, ui.md)', () => {
 
   it('names the app as the app does everywhere in the native Settings line (F3)', () => {
     expect(sessionCopy.voice.denied.againNative).toContain(productName);
-    expect(sessionCopy.voice.denied.againNative).not.toContain('CaseStudy Tech');
+    // Device Settings lists the app by app.json's expo.name, so the two must stay the same (owner, issue 164).
+    expect(appConfig.expo.name).toBe(productName);
   });
 
   it('says "{name} is speaking", not "Client is speaking" (owner, 2026-12-03)', () => {

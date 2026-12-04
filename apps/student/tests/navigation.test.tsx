@@ -27,8 +27,8 @@ beforeEach(async () => {
 describe('student navigation preview before sign-in', () => {
   it('signs in from Welcome, prepares a scenario, opens the session without the tab bar, and returns to Library without creating a result', async () => {
     await renderRouter('./src/app', { initialUrl: '/' });
-    expect(screen.getByRole('header', { name: 'Welcome' })).toBeVisible();
-    await fireEvent.press(screen.getByRole('button', { name: 'Continue with Google' }));
+    expect(screen.getByRole('header', { name: 'Sign in to CaseStudy Tech' })).toBeVisible();
+    await fireEvent.press(screen.getByRole('button', { name: 'Sign in with Google' }));
     await waitFor(() => expect(screen).toHavePathname('/library'));
     await fireEvent.press(await screen.findByRole('button', { name: viewRoutineIntake }));
     expect(screen).toHavePathname('/library/preparation');
@@ -52,7 +52,7 @@ describe('student navigation preview before sign-in', () => {
 
   it('discloses preview limitations when Welcome opens directly', async () => {
     await renderRouter('./src/app', { initialUrl: '/' });
-    expect(screen.getByRole('header', { name: 'Welcome' })).toBeVisible();
+    expect(screen.getByRole('header', { name: 'Sign in to CaseStudy Tech' })).toBeVisible();
     expect(screen.getByText('Preview')).toBeVisible();
     expect(screen.getByText(previewNotice)).toBeVisible();
     expect(screen.queryByRole('textbox')).toBeNull();

@@ -199,15 +199,15 @@ describe('notice marks', () => {
 
 describe('the web page title', () => {
   it('names each state after its heading and the app, and gives the title back on leaving', async () => {
-    document.title = 'Case-Study-Tech';
+    document.title = 'CaseStudy Tech';
     await openAccess(() => ({ state: 'missing' }));
-    expect(document.title).toBe('Request access · Case-Study-Tech');
+    expect(document.title).toBe('Request access · CaseStudy Tech');
     buttonNamed('Request access').focus();
     await press('Enter');
     await settle();
-    expect(document.title).toBe('Waiting for approval · Case-Study-Tech');
+    expect(document.title).toBe('Waiting for approval · CaseStudy Tech');
     await cleanupWeb();
-    expect(document.title).toBe('Case-Study-Tech');
+    expect(document.title).toBe('CaseStudy Tech');
   });
 
   it.each([
@@ -217,7 +217,7 @@ describe('the web page title', () => {
     }],
   ])('names the %s screen', async (title, access) => {
     await openAccess(access);
-    expect(document.title).toBe(`${title} · Case-Study-Tech`);
+    expect(document.title).toBe(`${title} · CaseStudy Tech`);
   });
 
   it('has no axe problems while waiting', async () => {

@@ -122,12 +122,12 @@ async function tabThrough(steps: number) {
 
 describe('the preparation screen on the web', () => {
   it('has one level-1 heading and names the page after it', async () => {
-    document.title = 'Case-Study-Tech';
+    document.title = 'CaseStudy Tech';
     await openPreparation('routine_intake');
     const headings = document.querySelectorAll('h1');
     expect(headings).toHaveLength(1);
     expect(headings[0].textContent).toBe('Prepare to meet Jordan');
-    expect(document.title).toBe('Prepare to meet Jordan · Case-Study-Tech');
+    expect(document.title).toBe('Prepare to meet Jordan · CaseStudy Tech');
     expect(Array.from(document.querySelectorAll('h2')).map((node) => node.textContent)).toEqual(['Your objective', 'Session setup']);
   });
 
@@ -273,7 +273,7 @@ describe('the preparation screen on the web', () => {
   it('has no axe problems when the scenario is not available', async () => {
     await openPreparation('family_session');
     expect(document.querySelector('h1')?.textContent).toBe("This scenario isn't available.");
-    expect(document.title).toBe("This scenario isn't available. · Case-Study-Tech");
+    expect(document.title).toBe("This scenario isn't available. · CaseStudy Tech");
     await expectNoAxeViolations();
   });
 

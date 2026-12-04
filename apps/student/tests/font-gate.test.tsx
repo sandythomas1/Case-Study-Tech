@@ -28,13 +28,13 @@ describe('bundled fonts at launch', () => {
     await renderRouter('./src/app', { initialUrl: '/' });
     expect(screen.queryByRole('header')).toBeNull();
     await act(async () => fonts().resolve());
-    await waitFor(() => expect(screen.getByRole('header', { name: 'Welcome' })).toBeVisible());
+    await waitFor(() => expect(screen.getByRole('header', { name: 'Sign in to CaseStudy Tech' })).toBeVisible());
   });
 
   it('opens in the system fonts when the bundled fonts fail to load', async () => {
     const fonts = pendingFonts();
     await renderRouter('./src/app', { initialUrl: '/' });
     await act(async () => fonts().reject(new Error('missing font file')));
-    await waitFor(() => expect(screen.getByRole('header', { name: 'Welcome' })).toBeVisible());
+    await waitFor(() => expect(screen.getByRole('header', { name: 'Sign in to CaseStudy Tech' })).toBeVisible());
   });
 });

@@ -435,6 +435,6 @@ describe('document title', () => {
     await openAs('pending');
     await expectAccessScreen(headings.pending);
     const { documentTitle } = jest.requireActual('../src/access/copy') as typeof import('../src/access/copy');
-    expect(documentTitle(headings.pending)).toBe('Waiting for approval · Case-Study-Tech');
+    expect(documentTitle(headings.pending)).toBe('Waiting for approval · CaseStudy Tech');
   });
 });

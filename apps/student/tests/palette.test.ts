@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { colors } from '../src/components/Page';
-import { contrastPairs, contrastThresholds, palette, scrim, type PaletteToken } from '../src/theme/palette';
+import { contrastPairs, contrastThresholds, googleMarkColours, palette, scrim, type PaletteToken } from '../src/theme/palette';
 import { contrastRatio } from './support/contrast';
 
 const tokens = Object.keys(palette) as PaletteToken[];
@@ -26,7 +26,7 @@ describe('contrastRatio (WCAG 2.x relative luminance)', () => {
 });
 
 describe('palette', () => {
-  it('holds the Figma tokens plus the darker input border', () => {
+  it('holds the Figma tokens plus the darker input border and the Google button neutrals', () => {
     expect(palette).toEqual({
       ivory: '#F7F7F2',
       white: '#FFFFFF',
@@ -44,6 +44,8 @@ describe('palette', () => {
       rose: '#F9E7E3',
       red: '#8C3B34',
       disabled: '#E2E7E2',
+      googleInk: '#1F1F1F',
+      googleEdge: '#747775',
     });
   });
 
@@ -90,6 +92,20 @@ describe('contrast pairs for fix round 1', () => {
 
   it('covers the focus ring against every surface it sits on: page, dialog and selected tab', () => {
     expect([has('teal', 'ivory'), has('teal', 'white'), has('teal', 'sage')]).toEqual([true, true, true]);
+  });
+});
+
+describe('Google sign-in button colours (issue 164)', () => {
+  const pair = (foreground: PaletteToken, background: PaletteToken) =>
+    contrastPairs.find((entry) => entry.foreground === foreground && entry.background === background);
+
+  it('checks the label as text and the edge as a control boundary on the white card', () => {
+    expect(pair('googleInk', 'white')?.kind).toBe('text');
+    expect(pair('googleEdge', 'white')?.kind).toBe('ui');
+  });
+
+  it('keeps the G mark to the four brand colours', () => {
+    expect(googleMarkColours).toEqual({ red: '#EA4335', blue: '#4285F4', yellow: '#FBBC05', green: '#34A853' });
   });
 });
 

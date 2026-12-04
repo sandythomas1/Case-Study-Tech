@@ -2,13 +2,9 @@ import {
   GoogleSignin,
   isSuccessResponse,
 } from "@react-native-google-signin/google-signin";
-import { Button } from "../components/Button";
-type Props = {
-  onCredential(credential: string): void;
-  onError(): void;
-  disabled: boolean;
-};
-export function GoogleButton({ onCredential, onError, disabled }: Props) {
+import type { GoogleButtonProps } from "./googleButtonProps";
+import { GoogleSignInButton } from "./GoogleSignInButton";
+export function GoogleButton({ onCredential, onError, busy }: GoogleButtonProps) {
   async function signIn() {
     try {
       const webClientId = process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID;
@@ -23,13 +19,12 @@ export function GoogleButton({ onCredential, onError, disabled }: Props) {
       if (isSuccessResponse(response) && response.data.idToken)
         onCredential(response.data.idToken);
     } catch {
-      onError();
+      onError("unreachable");
     }
   }
   return (
-    <Button
-      label="Continue with Google"
-      disabled={disabled}
+    <GoogleSignInButton
+      busy={busy}
       onPress={() => {
         void signIn();
       }}
