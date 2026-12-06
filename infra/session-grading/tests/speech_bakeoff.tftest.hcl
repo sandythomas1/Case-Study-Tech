@@ -221,3 +221,28 @@ run "bench_is_refused_outside_development" {
 
   expect_failures = [var.speech_bench_enabled]
 }
+
+# #171: the signing key never reaches the hello placeholder, even if a plan asks for it.
+run "signing_key_is_refused_with_the_placeholder_image" {
+  command = plan
+
+  variables {
+    inject_state_signing_key = true
+  }
+
+  expect_failures = [var.inject_state_signing_key]
+}
+
+run "signing_key_is_mounted_with_the_ci_built_image" {
+  command = plan
+
+  variables {
+    session_image            = "us-central1-docker.pkg.dev/casestudy-tech-dev-2e03d0/practice/session@sha256:2222222222222222222222222222222222222222222222222222222222222222"
+    inject_state_signing_key = true
+  }
+
+  assert {
+    condition     = contains([for e in google_cloud_run_v2_service.session.template[0].containers[0].env : e.name], "CST_STATE_SIGNING_KEY")
+    error_message = "With a CI-built image and the flag on, the session service must mount the signing key."
+  }
+}

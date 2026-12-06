@@ -25,24 +25,33 @@ Pushes to the same branch queue. A deploy that has started is never cancelled ha
 ## What a development deploy does
 
 1. **Validates `infra/environments/development.json`** (`scripts/ci/deploy/deploy_config.py`).
-   A malformed project, provider, URL or image stops the run before it signs in. Session and
-   grading images must be the digest-pinned Cloud Run `hello` placeholder until #72 and S12
-   (#104) are cleared (see below).
+   A malformed project, provider, URL or image stops the run before it signs in. `gradingImage`
+   must be the digest-pinned Cloud Run `hello` placeholder until S12 (#104) is cleared.
+   `sessionImage` is `"built"` (the image this run builds) or that placeholder (#171, see below).
 2. **Signs in** as `cst-deploy` with a short-lived token. The provider accepts only the first
    attempt of a `push` to `refs/heads/staging` in this repository (by numeric ID), running
    `.github/workflows/deploy.yml` in the `development` environment.
-3. **Builds the accounts image** from `services/accounts` and pushes it as
-   `…/accounts/accounts:src-<git tree of services/accounts>`. If that tag already exists, it reuses
-   the image, so unchanged source is never rebuilt. The CI gate already ran the accounts tests on
-   the pull request that reached `staging`.
-4. **Rolls the services**, callee first: `grading`, `session`, `accounts`, then the
-   `account-deletion` job. A service gets a new revision only when its image differs from the
+3. **Builds the accounts and session images.** `services/accounts` is pushed as
+   `…/accounts/accounts:src-<git tree>`, and `services/session` as
+   `…/practice/session:src-<git tree>`. If a tag already exists, the run reuses that image, so
+   unchanged source is never rebuilt. The CI gate already ran each service's tests on the pull
+   request that reached `staging`.
+4. **Decides the session rollout** (`scripts/ci/deploy/session_rollout.py`, #171) from the live
+   service's env names, never their values:
+   - Target `built` and the state-signing key is mounted: roll the built image.
+   - Target `built` and no key yet: keep the live image and warn. The owner then runs
+     `docs/runbooks/session-grading-deploy.md` step 3a.
+   - Target is the placeholder and the key is mounted: refuse and fail before any rollout.
+
+   The summary shows the built image and the decision.
+5. **Rolls the services**, callee first: `grading`, `session` (the step 4 image), `accounts`, then
+   the `account-deletion` job. A service gets a new revision only when its image differs from the
    target. Each service then sends 100% of traffic to its newest revision.
-5. **Rolls the gateway config** only when the rendered `infra/gateway.yaml.template` differs from
+6. **Rolls the gateway config** only when the rendered `infra/gateway.yaml.template` differs from
    the config the gateway serves (`scripts/ci/deploy/gateway_config.py`). The new config is named
    `accounts-ci-<first 12 hex of its sha256>`, uses the `cst-gateway` backend identity, and is
    reused if a re-run renders the same content.
-6. **Checks health** (`scripts/ci/deploy/check_health.py`): each service is Ready, runs exactly the
+7. **Checks health** (`scripts/ci/deploy/check_health.py`): each service is Ready, runs exactly the
    target image and serves all traffic from its newest revision. Then gateway `/health` and
    `/v1/sessions/health` must return 200, and each service's own run.app URL must refuse an
    anonymous caller with 403, so the deploy made none of them public. The HTTP
@@ -58,7 +67,8 @@ itself.
 | Setting | Owner after the first deploy | Terraform setting |
 |---|---|---|
 | accounts service and `account-deletion` job image | CI (`services/accounts` on `staging`) | `ignore_changes` on the image and the gcloud client annotations |
-| `session` and `grading` image | CI (`sessionImage`, `gradingImage` in `development.json`) | same |
+| `session` image | CI (`services/session` on `staging` when `sessionImage` is `"built"`, #171) | same |
+| `grading` image | CI (`gradingImage` in `development.json`, placeholder only) | same |
 | Served gateway config | CI (`infra/gateway.yaml.template`) | the api_config ignores `openapi_documents`; the gateway ignores `api_config` |
 
 So `-var=image` (accounts), `-var=session_image`, `-var=grading_image` and
@@ -66,12 +76,12 @@ So `-var=image` (accounts), `-var=session_image`, `-var=grading_image` and
 never changes a running image or the served gateway config. A change to the gateway template
 reaches the gateway on the next deploy, not through `terraform apply`.
 
-**Before `sessionImage` or `gradingImage` points at a real image:** the preconditions in
-`docs/runbooks/session-grading-deploy.md` step 3 still apply. #72's approval check must be deployed
-and security finding S12 (#104) resolved first. Until then the validator rejects anything but the
-placeholder (owner decision 2026-11-22). The pull request that ships a real image relaxes it in
-`scripts/ci/deploy/deploy_config.py`, which CODEOWNERS sends to the owner, and says how both
-preconditions are met.
+**Real images:** session runs the image CI builds (#171). The #72 precondition in
+`docs/runbooks/session-grading-deploy.md` step 3 is met, and the deploy rolls that image only once
+the service mounts the signing key (step 3a, one time). `scripts/ci/deploy/session_rollout.py`
+refuses to roll the placeholder onto a service that mounts the key. Grading stays on the
+placeholder: the validator (`scripts/ci/deploy/deploy_config.py`, CODEOWNERS) rejects anything
+else until security finding S12 (#104) is resolved.
 
 ## One-time owner setup
 
@@ -93,7 +103,7 @@ provider, the `cst-deploy` account, the `cstDeploy` custom role and these bindin
 | `roles/iam.workloadIdentityUser` | `cst-deploy`, for subject `repo:sandythomas1@145699956/Case-Study-Tech@1382155772:environment:development` only (GitHub's immutable subject format, #124) |
 | `cstDeploy` (get and update services and jobs, read revisions and operations) | project |
 | `roles/apigateway.admin` (owner decision 2026-11-22) | project |
-| `roles/artifactregistry.writer` | the `accounts` repository only |
+| `roles/artifactregistry.writer` | the `accounts` and `practice` repositories only (`practice` since #171) |
 | `roles/iam.serviceAccountUser` | each of `cst-accounts`, `cst-deletion`, `cst-gateway`, `cst-session` and `cst-grading` |
 
 Stop if it grants anything on the state bucket, a secret, Firestore or a project-wide
@@ -114,6 +124,10 @@ terraform -chdir=infra/accounts plan "-var=image=$accountsImage" "-var=session_s
 
 Both must report no changes. If either wants to change an image, an annotation or the gateway,
 stop: the branch is not the one this runbook describes.
+
+After `session-grading-deploy.md` step 3a, add `-var=inject_state_signing_key=true` to the
+`infra/session-grading` plan, and pass the live session image instead of `$hello`. Without the flag,
+the plan removes the key and the next session revision won't start.
 
 ### 3. Create the GitHub environments
 
@@ -199,12 +213,18 @@ template. If the bad change is still on `staging`, it comes back.
 
 To stay rolled back, revert the change in a pull request into `dev`, then promote it to `staging`.
 For accounts, reverted source has the old git tree, so the deploy reuses the old image under a new
-revision instead of rebuilding. For session and grading, revert `sessionImage` or `gradingImage`.
+revision instead of rebuilding. For grading, revert `gradingImage`.
 For the gateway, revert the template; the deploy reuses the old content-addressed config.
 
-Once the session service mounts the signing key (`inject_state_signing_key=true`), never roll it
-back to the `hello` placeholder: that would hand the key to a third-party image. Apply
-`inject_state_signing_key=false` first, or roll back to the previous reviewed session image.
+For session, reverted source has the old tree too, so the deploy reuses that reviewed image.
+
+Once the session service mounts any secret (the signing key, or the Deepgram key during #20),
+never roll it back to the `hello` placeholder: that would hand the secret to a third-party image.
+The deploy refuses it (`scripts/ci/deploy/session_rollout.py`), and so does Terraform for the
+signing key. For a manual rollback, pick an earlier revision of the practice image. To return
+to the placeholder on purpose, drop every secret and set the placeholder in one command:
+`gcloud.cmd run services update session --clear-secrets --image=<placeholder digest>`. Then
+plan with `inject_state_signing_key=false` and `inject_deepgram_api_key=false`.
 
 ## Prove the production gate (AC2)
 

@@ -10,8 +10,10 @@ Gateway stays in `infra/accounts` (AD-4). The deploy workflow renders its sessio
 live `session` URL.
 
 Bootstrap and verify with [the runbook](../../docs/runbooks/session-grading-deploy.md). After
-bootstrap, the deploy workflow rolls both images from `sessionImage` and `gradingImage` in
-`infra/environments/development.json`, and Terraform ignores image changes. Roll back with
+bootstrap, the deploy workflow rolls both images, as `sessionImage` and `gradingImage` in
+`infra/environments/development.json` say (session: the image CI builds from `services/session`, #171;
+grading: the placeholder). Terraform ignores image changes. The first real session image and the
+signing key go live together through runbook step 3a. Roll back with
 [the CI deploy runbook](../../docs/runbooks/ci-deploy.md#rollback). `cst-deploy` (from
 `infra/ci-deploy`) can act as `cst-session` and `cst-grading` to roll a revision; it holds no role
 in the table below.

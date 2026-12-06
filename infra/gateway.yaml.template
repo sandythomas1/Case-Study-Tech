@@ -214,5 +214,5 @@ paths:
         jwt_audience: ${SESSION_SERVICE_URL}
         path_translation: APPEND_PATH_TO_ADDRESS
         deadline: 30.0
-      responses: { '200': { description: Transcript, reply, audio and new signed state }, '401': { description: Rejected }, '403': { description: Not approved } }
+      responses: { '200': { description: 'Transcript, reply, audio and new signed state' }, '401': { description: Rejected }, '403': { description: Not approved } }
 %{ endif ~}

@@ -12,6 +12,7 @@ import base64
 import importlib.util
 import io
 import json
+import re
 import sys
 import tempfile
 import unittest
@@ -141,6 +142,20 @@ class RenderTest(unittest.TestCase):
         for label, template in cases.items():
             with self.subTest(label), self.assertRaises(gateway_config.TemplateError):
                 gateway_config.render(template, VALUES)
+
+
+class FlowMappingTest(unittest.TestCase):
+    """An unquoted comma inside a `{ ... }` value starts a new key, so API Gateway rejects the
+    config (staging deploy run 47294428015: "Invalid OpenAPI file" on the bench turn's 200)."""
+
+    def test_no_unquoted_flow_value_holds_a_comma(self) -> None:
+        unquoted_value = re.compile(r"(?:description|summary): ([^'\"{}][^{}]*?)s*}")
+        for label, values in (("bench off", VALUES), ("bench on", BENCH_VALUES)):
+            rendered = gateway_config.render(REAL_TEMPLATE, values)
+            for number, line in enumerate(rendered.splitlines(), start=1):
+                for value in unquoted_value.findall(line):
+                    with self.subTest(label, line=number, value=value):
+                        self.assertNotIn(",", value)
 
 
 class SpeechBenchRoutesTest(unittest.TestCase):
