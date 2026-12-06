@@ -114,3 +114,42 @@ Files are disjoint, so the batches run concurrently in the one checkout. No agen
 - O1b DONE, verified by the Lead in the console: STT 'US endpoint Recognize requests per minute' = 60; TTS 'All requests per minute' = 60; STT data logging disabled (the owner holds a dated screenshot locally); Deepgram has only CST-Test (Member, expires 2026-12-31). O1 and O2 ticked in tasks.md. Branch feature/20-bench-clips created from origin/dev so the O3 output lands there.
 - O3 DONE (owner, 2026-12-04): the STOP probe passed (Chirp 3 HD served on us-texttospeech); 32 clips, 110.8 s in total, longest 4.65 s; '34 files changed'. The owner's ADC default quota project is another project, but the script billed the dev project explicitly (--quota-project).
 - Lead checks on feature/20-bench-clips: session pytest 1957 passed twice. One earlier run had a one-off failure in test_qa_acceptance::test_carryover_a_firestore_outage_is_503_never_approval, which passes alone and on re-runs (an existing flake, unrelated). ruff, format and mypy clean; check_synthetic_fixtures passed (32 allowlisted); .pcm is binary per .gitattributes. Transcript demo recorded.
+
+## 2026-12-04: O4 blocker found
+- #170 merged 07:47Z, so O3 is complete. Owner: "run the benchmark".
+- Lead finding (L2): deploy.yml builds and pushes only the accounts image. development.json pins sessionImage and gradingImage to hello@sha256:04e460af…. So the O4 dev → staging merge would NOT deploy the session service, and the bench routes would hit the placeholder. This is the 2026-11-25 follow-up ('the deploy.yml image build'). DECISION NEEDED sent.
+- Owner (2026-12-04): "Add a session build to CI (Recommended)".
+- Lead found two more preconditions before building it (L2, re-asked):
+  1. Runbook session-grading-deploy.md §3 hard precondition and #105 owner decision: no real session image until the #72 approval check is deployed in accounts, session and Firestore rules. 152b888 (#72) is on dev, not in staging. Rules are deployed by hand (infra/accounts/README.md).
+  2. The session service requires CST_STATE_SIGNING_KEY (main.py:66) and won't start without it. The key must reach only a reviewed image (inject_state_signing_key), so the first real image and the key injection have to land together.
+  - Gap in the #20 plan: O5 pins $hello, so the bench routes would never reach real code.
+- Owner (2026-12-04): "Two steps, #72 first (Recommended)".
+- Lead filed #171 "Build and deploy the session service image from CI": Ready, Human Review Pending, Owner decision, Plan Phase 2, Seq 3.9, milestone Update #2. #20 is now blocked by #171. The build starts only once the owner marks #171 Reviewed and step 1 (staging promotion plus Firestore rules) is done.
+- Update video delivered: output/CaseStudy_Tech_Voice_Mode_Demo_2026-12-04.mp4 (1080p, 48 s, simulated voice, captioned).
+- 2026-12-04: Staging deploy run 47294428015 failed at the gateway roll: an unquoted comma in the bench turn's 200 description made the OpenAPI file invalid. The services rolled and the gateway kept its old config. Fix plus guard test in PR #173 (fix/20-gateway-bench-response, owner review for infra/). Demo: pr-media df25f39.
+- Owner: "done". Confirmed: dev→staging merged, #72 in staging, #171 Reviewed. #171 started on feature/171-session-image.
+- 2026-12-04 16:17 UTC: owner merged #173 (gateway quote fix) and #174 (#171 session image) into `dev`. #171 set Done in Dev. Next, owner only: apply `infra/ci-deploy` (1 to add), promote `dev → staging`, confirm Session rollout `action=wait`, run session-grading-deploy §3a, then O5.
+
+## 2026-12-05: /build "finish milestone 2" (resume)
+- State: Milestone 2's only open Issue is #20. origin/staging is at 5f6b877, so the dev → staging promotion of #173/#174 hasn't happened yet. No open PR for #20 or #171.
+- Bookkeeping: D1–D3 shipped in PR-A (#157): the main.tf flags, the gateway bench conditional, and check_client_vendor_free.py wired at ci.yml:55. Ticked in tasks.md. O4 stays open until the promotion after #173/#174.
+- Routing: no dispatch. Every remaining task (O4 promotion → ci-deploy apply → §3a → O5–O8 → O9) needs the owner's cloud credentials or merge rights, and R1/R2/Q3 need the live numbers. There's nothing for a specialist to reduce.
+- HUMAN ACTION REQUIRED sent: apply infra/ci-deploy, promote dev → staging, check Session rollout action=wait, run runbook §3a steps 3–7, then O5. The O6 device build stays gated until 2026-12-14 (react-native-audio-api 1.0.2 age rule).
+- Owner (2026-12-05): "ddo this" (the four HUMAN ACTION steps).
+- Step 1 DONE (Lead): infra/ci-deploy plan was exactly 1 to add (google_artifact_registry_repository_iam_member.practice); applied, "1 added, 0 changed, 0 destroyed".
+- Step 2: PR #175 (dev → staging) opened, all CI checks pass. The merge is BLOCKED by the staging ruleset (1 approving code-owner review, last-push approval). The PR was opened from the owner's gh login, so it can't be self-approved. The Lead didn't use --admin: the rulesets are the boundary. The owner merges it.
+- Step 3 (§3a step 3, bootstrap_signing_key.py) was denied by the auto-mode permission classifier (secret write). Not retried. The owner runs it.
+- Steps 3–4 remaining: owner.
+- Owner merged #175 at 2026-12-06T05:28:46Z. Deploy run 47613267321 started.
+- §3a step 3 DONE: the owner explicitly asked to run bootstrap_signing_key.py; the Lead ran it: "State-signing key version 2 added to Secret Manager."
+- 2026-12-06 Deploy run 47613267321 succeeded. The session service stayed on hello with no key (action=wait). Built: practice/session@sha256:678af5528fe392d7afeb8fa44d0e1ce19250221d85f225af8fff9d8a245851c6.
+- Lead noticed the runbook's AG-9 line ("Agents never do") after running the ci-deploy apply and the §3a step 5 update on "ddo this". It asked the owner. Owner: "Authorize me, one-off (Recommended)". Recorded in docs/decisions/ag9-one-off-exceptions.md.
+- §3a step 4: digest verified. Step 5: session-00005-d72 serves the built image plus key. Step 6: plan with inject_state_signing_key=true: No changes. Step 7 part 1: §5 checks 1–11 = 403, 403, 200, 401/401, 404, cst-session only, cst-gateway only, [], 200, custom roles only (now including cstSpeechRecognize from PR-A; the runbook table needs that word, a follow-up for R2), cst-session only.
+- Step 7 part 2 (synthetic approved/unapproved via the gateway): left to the owner. No tooling exists, and approving access is AGT-6.
+- O5 apply: 0 added, 1 changed, 0 destroyed (CST_DEEPGRAM_API_KEY secretRef, CST_SPEECH_BENCH=enabled, PROVIDERS=["google","deepgram"]). session-00006-zft at 05:44:07Z.
+- O5 live tests: left to the owner (ADC impersonation of cst-session, Deepgram key in the shell).
+- 2026-12-06 O5 live tests. Owner: "run all the neccesary commands"; then "Time-limited grant, 2 hours (Recommended)" and "Yes, include Deepgram (Recommended)".
+  - Impersonated ADC failed at first: the owner lacked iam.serviceAccounts.getAccessToken on cst-session (Owner doesn't include it). The grant command was blocked for the agent, so the owner ran it: Token Creator on cst-session, condition request.time < 2026-12-06T11:14:28Z.
+  - Google: 2 passed, as cst-session with only its custom roles (A9 for Google). Deepgram: the secret read was blocked for the agent, so it's left to the owner's own run.
+  - Grant removed right after (remove-iam-policy-binding --all); the SA policy is back to roles/iam.serviceAccountUser only. ADC restore to the owner's own login started.
+- O5 Deepgram (owner's run, 2026-12-06): 2 passed, 2 skipped. O5 DONE (Google 2 + Deepgram 2). O4 ticked too: #175 promoted PR-A plus #173/#174. Next: O6, from 2026-12-14 (react-native-audio-api age). The bench stays enabled until O8.
