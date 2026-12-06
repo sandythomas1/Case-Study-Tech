@@ -28,8 +28,9 @@ has the owner's answers verbatim). The live results will be posted on #20 as num
 - **Candidates:**
   - **Google:** Speech-to-Text V2 Chirp 3, sync `recognize`, on `us-speech.googleapis.com`. Text-to-Speech
     with one Chirp 3 HD persona voice on `us-texttospeech.googleapis.com`. Persona voice: the code
-    default is `en-US-Chirp3-HD-Aoede` (set by `CST_SPEECH_GOOGLE_VOICE`). **Pending (O3 probe):**
-    confirmation that the `us` endpoint serves it.
+    default is `en-US-Chirp3-HD-Aoede` (set by `CST_SPEECH_GOOGLE_VOICE`). The O3 STOP probe (owner,
+    2026-12-04) confirmed that `us-texttospeech.googleapis.com` serves Chirp 3 HD, so there's no
+    `global` fallback.
   - **Deepgram (#101, `speech-deepgram.md`):** Flux STT and Aura-2 TTS, voice `thalia`.
   - Not compared: Azure (#102), parked by owner decision 2026-12-01, and OpenAI, dropped by owner
     decision 2026-11-22.
@@ -82,9 +83,26 @@ All five were settled on 2026-12-01 and are quoted verbatim from `build-log.md` 
 | Deepgram | Device | | | | | | | | | | | | | |
 | Deepgram | Web | | | | | | | | | | | | | |
 
-- **Cost:** measured audio seconds in and characters out, multiplied by the vendor price page, with the
-  page URL and the date read. **Pending (R1).**
-- **Availability:** errors during the runs, plus the vendor's published SLA. **Pending (R1).**
+- **Cost:** measured audio seconds in and characters out, multiplied by the unit prices below. **Pending
+  (R1):** the measured units and the multiplication. Re-read each page on the day R1 is filled, and
+  update this table if a price has changed.
+
+  | Service (as the adapter calls it) | List price, first tier | Billing unit | Page (read 2026-12-06) |
+  |---|---|---|---|
+  | Google Speech-to-Text V2, Chirp 3, sync `recognize` | $0.016 per minute (standard models, 0–500k min/month) | Audio processed, per second | https://cloud.google.com/speech-to-text/pricing |
+  | Google Text-to-Speech, Chirp 3 HD | $30 per 1M characters (the first 1M characters a month are free) | Input characters | https://cloud.google.com/text-to-speech/pricing |
+  | Deepgram Flux STT, English (`/v2/listen`) | $0.0065 per minute, pay as you go | Audio streamed | https://deepgram.com/pricing |
+  | Deepgram Aura-2 TTS (`/v1/speak`) | $0.030 per 1,000 characters, pay as you go | Input characters | https://deepgram.com/pricing |
+
+  Per 1,000 reply characters, that's $0.030 for Google (once past the free tier) and $0.030 for Deepgram, so TTS
+  costs the same. STT differs by about 2.5×. The 10-minute cap (owner decision, 2026-12-03, #27) bounds both.
+- **Availability:** errors during the runs (**Pending, R1**), plus the published SLAs:
+  - **Google:** Speech-to-Text and Text-to-Speech each commit to ≥ 99.9% monthly uptime, with credits
+    from 10%, capped at 50%. Read 2026-12-06: https://cloud.google.com/speech-to-text/sla,
+    https://cloud.google.com/text-to-speech/sla.
+  - **Deepgram:** no uptime commitment published for pay as you go. Deepgram's own pages cite
+    99.9% and 99.99% for Dedicated/Enterprise, and only a written enterprise agreement binds.
+    That ties to the #101 AC4 terms request.
 
 ## Streaming estimate (D-2)
 

@@ -130,6 +130,18 @@ Push-Location services/session; uv run pytest -m live; Pop-Location
 
    Expect `1 to change, 0 to destroy`, with only the session service's allowed origins changing.
 
+   Sign-in from the channel needs two more lists, found on 2026-12-06:
+   - **Accounts allowed origins.** After sign-in, the app calls `GET /v1/access` on the accounts
+     service, which has its own CORS list. Plan `infra/accounts` with the same origins, the live
+     accounts image and `session_service_url`. Expect only `CST_ALLOWED_ORIGINS` to change.
+   - **The web OAuth client's authorized JavaScript origins** (Cloud console → APIs & Services →
+     Credentials). Google sign-in refuses an origin that isn't listed. It's console only, so the
+     owner does it. Firebase Auth authorized domains don't need it: the server exchange uses a
+     fixed `requestUri`.
+
+   PowerShell 5.1 strips the quotes from a JSON list passed with `-var=`. Pass the list in a
+   `.tfvars.json` file with `-var-file` instead.
+
 3. Build the physical-device dev build with `EXPO_PUBLIC_SPEECH_BENCH=1`, following
    `apps/student` dev-build instructions.
 
@@ -141,7 +153,11 @@ terraform -chdir=infra/session-grading apply bench-off.tfplan
 firebase.cmd hosting:channel:delete speech-bench --project casestudy-tech-dev-2e03d0 --force
 ```
 
-Expect `1 to change, 0 to destroy`. The session service drops `CST_SPEECH_BENCH*`,
+Also plan and apply `infra/accounts` with the default `allowed_origins` (expect `1 to change`, only
+`CST_ALLOWED_ORIGINS`), and remove the channel origin from the web OAuth client's JavaScript origins
+in the console.
+
+Expect `1 to change, 0 to destroy` in each module. The session service drops `CST_SPEECH_BENCH*`,
 `CST_DEEPGRAM_API_KEY` and the channel origin. The imported secret, the role and the APIs stay. PR-B
 removes `"speechBench": true` from `infra/environments/development.json`, and its `staging` deploy
 removes the bench routes from the gateway. Until that deploy runs, the gateway routes there but the

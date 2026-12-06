@@ -116,7 +116,7 @@
   Changes to these owner-reviewed docs go through PR-A review. [P] · plan: Owner decisions · AC4
 
 ### Infra (@devops, OFFLINE)
-- [ ] D1. Terraform delta in `infra/session-grading/main.tf`:
+- [x] D1. Terraform delta in `infra/session-grading/main.tf`:
   - APIs and `local.speech` pins, passed to the Cloud Run env.
   - `cstSpeechRecognize` and its `cst-session` binding.
   - The `deepgram-api-key` import, `prevent_destroy`, an authoritative accessor binding, and
@@ -128,13 +128,13 @@
   The tftest asserts every plan item under "tftest". Update the README IAM table (including TTS has
   no role). Done when `terraform fmt -check`, `validate` and `terraform test` pass. [P] ·
   plan: Terraform delta · AC1, AC2 · T5, T6, T7, T8, T9
-- [ ] D2. Gateway: put both bench paths in `infra/gateway.yaml.template` under a
+- [x] D2. Gateway: put both bench paths in `infra/gateway.yaml.template` under a
   `%{ if SPEECH_BENCH ~}` conditional (default off; turn `deadline: 30.0`). In
   `scripts/ci/deploy/gateway_config.py`, read `speechBench` from
   `infra/environments/development.json` (set `true`). Extend `test_deploy_gateway_config.py` for on
   and off, and confirm no other environment emits the paths. (dep: A6 paths) [P] ·
   plan: API Contract (Gateway) · AC2 · T2
-- [ ] D3. Add `scripts/ci/check_client_vendor_free.py` with tests, wired into CI. It fails on
+- [x] D3. Add `scripts/ci/check_client_vendor_free.py` with tests, wired into CI. It fails on
   vendor hosts or `EXPO_PUBLIC_*KEY` in `apps/student/src` and the built `dist/web`. CI wiring under
   `.github/` waits for owner review. [P] · plan: Security & Privacy (T1) · AC2 · T1
 
@@ -171,9 +171,9 @@
 - [x] O3. Run `uv run python scripts/make_bench_clips.py` (owner ADC). **If it prints "STOP: voice
   not served in us", stop and tell the Lead. Never use global.** The Lead commits the clips,
   manifest and allowlist entry to PR-A. (dep: A8, O2) @owner · NEEDS-OWNER · AC2 · T3, T9
-- [ ] O4. Review PR-A. It touches `.github/` and owner-reviewed docs. Merge it into `dev`, then
+- [x] O4. Review PR-A. It touches `.github/` and owner-reviewed docs. Merge it into `dev`, then
   `dev → staging`, which is the dev deploy. (dep: Q1, Q2, O3) @owner · NEEDS-OWNER · AC1, AC5
-- [ ] O5. Apply with `speech_bench_enabled=true` and `inject_deepgram_api_key=true`. Run
+- [x] O5. Apply with `speech_bench_enabled=true` and `inject_deepgram_api_key=true`. Run
   `uv run pytest -m live` (A9). (dep: O4) @owner · NEEDS-OWNER · AC1, AC2
 - [ ] O6. Deploy the bench web export (`EXPO_PUBLIC_SPEECH_BENCH=1`) to a Firebase Hosting preview
   channel with an expiry, and add that exact origin to `allowed_origins`, then apply (L2). Build
