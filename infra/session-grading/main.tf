@@ -350,7 +350,11 @@ resource "google_cloud_run_v2_service" "session" {
         name  = "CST_SPEECH_TTS_HOST"
         value = local.speech.tts_host
       }
-      # CST_SPEECH_PROVIDER stays unset until the #20 ADR is approved.
+      # Owner decision 2026-12-06 (#20, docs/decisions/speech-provider.md): Google for the MVP.
+      env {
+        name  = "CST_SPEECH_PROVIDER"
+        value = "google"
+      }
       dynamic "env" {
         for_each = var.speech_bench_enabled ? {
           CST_SPEECH_BENCH           = "enabled"

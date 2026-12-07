@@ -770,6 +770,7 @@ expand the guardrails into the full agent policy.
 | CD-3 | The grader still fails the PA-10(a) gate after tuning | Spend one week tuning the anchor wording and the grader prompt. Labels never change. Then release only the scenarios that pass, with the failing ones flagged off in config. The 100% crisis-override rule is never relaxed. RC-22 allows a subset; this is a recorded exception to DD-07's "exactly three". |
 | CD-4 | Session time limit (PA-5, OQ-04) | 10 minutes for all three scenarios, set in config. |
 | CD-5 | Who labels the calibration set (PA-10) | A model family different from the grader's drafts each transcript to a target label from the anchor spec. The owner approves every label before grader work starts. |
+| CD-6 | MVP scope (owner decision, 2026-12-06, #20) | The MVP and class release ship `routine_intake` and `resistant_client` only. `crisis_risk` stays built but flagged off in config (SES-4) until a speech path is cleared for simulated self-harm content. Owner: "go for the first two scenarios and add the crisis risk later outside of an MVP version … then we can just use only the Google model for now", and "Plan and design doc (Recommended)". This is a recorded exception to DD-07's "exactly three", like CD-3. The crisis rules (SES-2, SES-8, SCO-5, the 100% override) are unchanged and apply when it ships. Speech is Google only, so CD-1 has no alternate and a speech terms gap holds the release. |
 
 An agent that sees a trigger reports it on the Issue and stops. The owner invokes the rule.
 
