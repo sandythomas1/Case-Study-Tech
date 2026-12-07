@@ -74,7 +74,7 @@ state. `prevent_destroy` and `deletion_protection` block any delete. The owner c
 | `inject_deepgram_api_key` | `false` | Sets `CST_DEEPGRAM_API_KEY` from the secret by reference, and offers Deepgram to the bench |
 | `speech_bench_enabled` | `false` | Sets `CST_SPEECH_BENCH=enabled` and `CST_SPEECH_BENCH_PROVIDERS`. Refused outside `casestudy-tech-dev-2e03d0` |
 
-`CST_SPEECH_PROVIDER` stays unset until the #20 ADR is approved. No Data Access audit config exists
+`CST_SPEECH_PROVIDER` is `google`, as the #20 ADR records (owner decision, 2026-12-06). No Data Access audit config exists
 for the speech APIs (T6-2), and `test_speech_terraform.py` keeps it that way. The Speech quota cap
 is set in the console, not here: the provider has no Service Usage quota-override resource and the
 Speech V2 metric names are unverified.

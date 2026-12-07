@@ -58,7 +58,7 @@ file differ, this file records the decisions and the code as built (plan PA-11).
 | Session service | Verifies and signs conversation state, persona turns, speech calls, time limit, conduct safeguard, end of session, grader call; the released-scenario library read (`GET /v1/scenarios`, #28) | `services/session` | Speech interface (#64), the three read-only scenario configs (#27) and the library read (#28); the rest is Phase 3–4 |
 | Grading service | Private. Accepts only complete transcripts from the session service, scores against the anchor spec, validates evidence, writes scores, returns the report | not yet | Phase 5 |
 | Gemini Enterprise Agent Platform (formerly Vertex AI) | Persona inference and grader inference, as separate calls with separate prompts | — | `gemini-3.8-flash` for personas, `gemini-4-argon` for the grader (OD-2, settled 2026-11-22 in `docs/decisions/agent-platform-governance.md`) |
-| Speech provider | Speech-to-text and text-to-speech behind a replaceable interface | `services/session/cst_session/speech` | Interface and fake built (#64); Google and Deepgram candidate adapters built (#20, #101); ADR pending (`docs/decisions/speech-provider.md`) |
+| Speech provider | Speech-to-text and text-to-speech behind a replaceable interface | `services/session/cst_session/speech` | Interface and fake built (#64); Google selected for the MVP (`docs/decisions/speech-provider.md`, 2026-12-06); the Deepgram adapter stays in the code, unused (#101) |
 | Firestore | `students/{uid}/scores/{scoreId}`, `account_deletions/{uid}` and one server-only access record per account (`access/{uid}`) | `infra/firestore.rules` | Built in PR #62; access record and gate built in #72 |
 | Email provider | Sends the owner one email per access request (name and Google email only) | not yet | Vendor open (OD-3, #74) |
 | Secret Manager | Every provider credential, the Identity Platform API key and the state-signing key | `infra/` | Built in PR #62 |
@@ -141,7 +141,7 @@ Do not replace these without an owner decision and a new decision record.
 | Edge | One API Gateway config, per-route backends | AD-4 |
 | Identity | Identity Platform with Google sign-in only; server-side token exchange | RC-01, DD-05, ADR 0001 |
 | Models | Hosted models on Agent Platform with a prompt harness; no fine-tuning or self-hosting | DD-01, SDD §2.3 |
-| Speech | Replaceable interface; vendor chosen by the Phase 2 ADR | RC-16, PA-2 |
+| Speech | Replaceable interface; Google Speech-to-Text Chirp 3 and Text-to-Speech Chirp 3 HD, one request per turn (2026-12-06 ADR) | RC-16, PA-2 (MVP exception) |
 | Data | Firestore: score records, saved transcripts encrypted at the application layer with a Cloud KMS key, and one access record per account (POLICY DAT-1 and DAT-2 exceptions) | DD-03, RC-04, PA-12, owner decision 2026-11-18 (`docs/decisions/transcript-storage.md`) |
 | Infrastructure | Terraform under `infra/`; gateway config generated from a template. After bootstrap, the deploy workflow rolls images and gateway configs with gcloud (owner decision 2026-11-22, #105; `docs/runbooks/ci-deploy.md` "Who owns what") | PA-11 |
 | Report export | PDF built on the device; no server render endpoint | PA-6 |
@@ -214,7 +214,7 @@ Cloud Run (plan IR-5).
 
 | ID | Question | Blocks | Settled by |
 |---|---|---|---|
-| OQ-01 | Speech vendor and turn transport (one request per turn, or streaming) | Voice session work | Pending #20 ADR (`docs/decisions/speech-provider.md`, Proposed). Open until the owner approves it |
+| OQ-01 | Speech vendor and turn transport (one request per turn, or streaming) | Voice session work | **Closed 2026-12-06** (#20, `docs/decisions/speech-provider.md`, Accepted). Google, one request per turn, for the MVP. The PA-2 miss is an owner exception; streaming is #178 |
 | OD-3 | Which email provider sends the owner's access-request emails | Owner notification email (#74) | Owner decision with a data-use record (POLICY DAT-5) |
 
 Known risk: AD-2 (rewind). Revisit it before any instructor or cohort feature.
