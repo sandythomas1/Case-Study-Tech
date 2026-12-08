@@ -17,3 +17,6 @@
 
 - Owner directed, “run the build on this account”. Resumed shipping through `sandythomas1` under that authorization. Owner-decision review and the branch rules still apply.
 - Published the [Playwright GIF](https://github.com/sandythomas1/Case-Study-Tech/blob/0269dbf8ec02ccf6a77806bd4564b22818ccacd4/048-conduct-safeguard-test-set/048-conduct-safeguard-test-set.gif?raw=true) and [WebM](https://github.com/sandythomas1/Case-Study-Tech/blob/0269dbf8ec02ccf6a77806bd4564b22818ccacd4/048-conduct-safeguard-test-set/048-conduct-safeguard-test-set.webm?raw=true) on pr-media, from verified source fa1b289.
+
+- Opened [PR #181](https://github.com/sandythomas1/Case-Study-Tech/pull/181) from the feature branch into dev and verified #48 is Agent Review. The PR carries the demo and links to the approval and test evidence.
+- Final roster: domain-expert, implementer and qa-tester. Three dispatches.
