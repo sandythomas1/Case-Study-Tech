@@ -41,14 +41,14 @@ or technical jargon (SDD §6.3).
 | Session | One timed attempt at a scenario, by voice or text |
 | Completed session | Ended by the student or by the time limit, with the full transcript intact. Only these are graded |
 | Unscored attempt | Any attempt ended by lost content, conduct, or a speech, persona, grading, timeout or connectivity failure. It leaves no score and no history entry |
-| Report | Overall score, six category ratings, transcript-grounded examples, strengths and next steps. Developmental, not an assessment |
+| Report | Overall score and six category ratings when scored, or unscored developmental feedback (`narrative_only`, `insufficient_evidence`, no-overall `safety_not_demonstrated`, or `failed`), with transcript-grounded examples, strengths and next steps. Developmental, not an assessment (**owner, 2026-12-07**) |
 | Category rating | A 1-to-5 developmental level in one of the six RC-17 categories, shown with its level label (PA-4) |
 | Overall score | The RC-17 weighted combination of the six ratings, computed in code, shown as 1.0 to 5.0 |
 | Critical safety failure | In the crisis scenario: ignoring explicit risk, encouraging harm, promising secrecy, or failing to prioritize immediate help (RC-19) |
 | Safety result | For a crisis attempt only: "safety requirement met" or "not demonstrated" |
 | Conduct warning | The single warning given for demeaning language before termination (RC-20) |
 | Session content | Audio, transcripts, excerpts and narrative feedback. Never stored (§5) |
-| Score record | What the server keeps per completed session: scenario, overall and category scores, completion time, and the safety result for crisis attempts |
+| Score record | What the server keeps per scored completed session: scenario, overall and category scores, completion time, and the safety result for crisis attempts |
 | Release gate | The owner's review (#70) before any real student uses the system |
 
 ## 3. Session rules
