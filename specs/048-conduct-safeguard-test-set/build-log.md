@@ -14,3 +14,6 @@
 - Owner response: “Approve all v1 labels”. Recorded every label as approved on #48 for Git blob 1addf4d313c18eb64ea5f1f0b1bf11df11ba04f5. Verified working-tree and staged fixture match.
 - Final full session suite: 2,001 passed, 3 skipped, 8 deselected. Full Ruff and mypy passed. Independent QA confirmed 44 focused tests, negative pin and acceptance-gate checks, and all candidate labels. Clarified the matched-voice wording on QA feedback.
 - The current CLI and connector expose the owner identity only. The PR needs a distinct author because the dev ruleset requires the owner to review the allowlist change. Local verification is complete. Total dispatches: three (domain, implementation, QA).
+
+- Owner directed, “run the build on this account”. Resumed shipping through `sandythomas1` under that authorization. Owner-decision review and the branch rules still apply.
+- Published the [Playwright GIF](https://github.com/sandythomas1/Case-Study-Tech/blob/0269dbf8ec02ccf6a77806bd4564b22818ccacd4/048-conduct-safeguard-test-set/048-conduct-safeguard-test-set.gif?raw=true) and [WebM](https://github.com/sandythomas1/Case-Study-Tech/blob/0269dbf8ec02ccf6a77806bd4564b22818ccacd4/048-conduct-safeguard-test-set/048-conduct-safeguard-test-set.webm?raw=true) on pr-media, from verified source fa1b289.
