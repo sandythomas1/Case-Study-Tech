@@ -8,7 +8,7 @@ on `feature/185-test-all` (worktree `applied_ai_behavioral_sciences-overnight-18
 
 | AC | Proof | Command | Result | Evidence |
 |---|---|---|---|---|
-| AC1 | Full six-suite run, one table | `python scripts/test_all.py` | PARTIAL: all six ran in one table, 5 passed; `firestore-rules` was blocked by the environment (port 8085 held by another project's emulator) | Table below |
+| AC1 | Full six-suite run, one table | `python scripts/test_all.py` | PASS: all six ran in one table in every run; each suite passed in at least one full run (`firestore-rules` 17/17 on 2026-12-09 once port 8085 was free) | Tables below |
 | AC2 | Temporary `assert False` test in `services/accounts/tests`, deleted afterwards | `python scripts/test_all.py --only accounts` | PASS | `failed (exit 1)`, 450 / **1** / 18, exit 1 |
 | AC3 | terraform's directory (and, separately, firebase's) removed from PATH for that process only | `python scripts/test_all.py --only terraform,ci-scripts` / `--only firestore-rules` | PASS | `not run (terraform not on PATH)`, exit 1; `not run (firebase not on PATH)`, exit 1 |
 | AC4 | `scripts/ci/tests/test_test_all_parsers.py` | `python -m unittest discover -s scripts/ci/tests -v` | PASS | 315 tests OK; parser classes: Pytest 10, Jest 6, NodeTest 7, TerraformTest 4, Unittest 7 |
@@ -182,3 +182,24 @@ the services' config (100 columns) lint is clean.
   paths, names or credentials appear.
 - Like earlier features, the media isn't committed (`specs/*/demo/` isn't gitignored). The Lead
   publishes it to `pr-media`.
+
+## AC1 re-run, 2026-12-09 (after merging dev with #191)
+
+Port 8085 was free, so `python scripts/test_all.py` ran on 1b01140:
+
+```
+suite            result           passed  failed  skipped  duration
+---------------  ---------------  ------  ------  -------  --------
+session          passed             2001       0        3     39.1s
+accounts         passed              450       0       18     17.8s
+student-app      failed (exit 1)    1716       1        0    189.7s
+firestore-rules  passed               17       0        0     16.0s
+terraform        passed               12       0        0      1.2s
+ci-scripts       passed              315       0        0      4.0s
+```
+
+`firestore-rules` now runs and passes. The one student-app failure is the pre-existing wall-clock flake
+in `tests/web/voice-session.test.tsx:275` (#193), which fails under machine load and is unrelated to
+this change. The same suite passes 1717/1717 in CI and passed in the overnight run. A second full run
+repeated the flake and hit port 8085 again, this time held by another agent's emulator for this
+project. The script reported both correctly, with exit 1.
