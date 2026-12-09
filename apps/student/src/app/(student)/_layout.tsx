@@ -5,8 +5,8 @@ import { TabButton } from '../../components/TabButton';
 import { TabBarLabel } from '../../components/presentation/Navigation';
 import { palette } from '../../theme/palette';
 
-// The tab bar's own look, and none at all during a practice session: a tab press there would drop
-// the conversation without asking (#32, R5).
+// The tab bar's own look, and none at all during a practice session or on a feedback report: a tab
+// press there would drop the conversation (#32, R5) or the written feedback (#38, REP-2) without asking.
 const tabBar = { height: 'auto', minHeight: 64 } as const;
 const noTabBar = { display: 'none' } as const;
 
@@ -23,7 +23,8 @@ export default function StudentLayout() {
 }
 
 function StudentTabs() {
-  const inSession = useSegments().at(-1) === 'session';
+  const last = useSegments().at(-1);
+  const inSession = last === 'session' || last === 'report';
   return (
     <Tabs screenOptions={{
       headerShown: false,
