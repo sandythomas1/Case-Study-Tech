@@ -574,4 +574,23 @@ describe('a spoken turn (#43, R4)', () => {
     expect(initialConversation.voiceTurn).toBe(false);
     expect(active().voiceTurn).toBe(false);
   });
+
+  it('drops the conversation when a voice turn reports lost before sending', () => {
+    const withTurns = replied(sending('One'), 'Client reply', 'state-2', 500000);
+    const lost = turnResult(withTurns, { kind: 'lost' });
+    expect(lost.phase).toEqual({ name: 'lost' });
+    expect(content(lost)).toEqual(cleared);
+  });
+
+  it('returns to active with turns intact when a spoken turn is interrupted after voice-sent', () => {
+    const withTurns = replied(sending('One'), 'Client reply', 'state-2', 500000);
+    const inFlight = run([{ type: 'voice-sent' }], withTurns);
+    expect(inFlight.phase).toEqual({ name: 'sending' });
+    expect(inFlight.voiceTurn).toBe(true);
+    const recovered = run([{ type: 'voice-interrupted' }], inFlight);
+    expect(recovered.phase).toEqual({ name: 'active' });
+    expect(recovered.voiceTurn).toBe(false);
+    expect(recovered.turns).toEqual(withTurns.turns);
+    expect(recovered.token).toBe('state-2');
+  });
 });

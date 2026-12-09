@@ -162,6 +162,17 @@ export const sessionCopy = {
       title: "Your last turn didn't go through.",
       body: "Your conversation is still here. Say it again when you're ready. If it keeps happening, check your internet connection.",
     },
+    // Voice or transcription dropped, with the conversation still intact in app memory (#44, REC-1, row 12).
+    // `body` adds REC-4's explicit "No score has been saved."; `retrying` and `stillUnavailable` are new
+    // recovery strings for #44 Deep review.
+    interrupted: {
+      eyebrow: 'Connection interrupted',
+      title: 'Voice connection dropped. Your conversation is safe.',
+      body: 'Everything said so far is still here. No score has been saved.',
+      retry: 'Retry voice',
+      retrying: 'Checking voice…',
+      stillUnavailable: 'Voice connection is still unavailable. Retry voice, or continue in text.',
+    },
     // Offline in voice, under the existing "You're offline." title: listening waits for the connection.
     offline: {
       body: "Practice requires an internet connection. Your conversation is still here, and the time keeps running. You can keep talking when you're back online.",
