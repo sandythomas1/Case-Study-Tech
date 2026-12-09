@@ -142,3 +142,28 @@ The bump changed native-code packages (react-native 0.88.1, react-native-screens
 ### Release gate status
 
 Every high and critical finding the gate covers is resolved by a supported in-range update, and the emulator, real-store and installed Android checks the gate asked for were repeated on the committed bump. None of them was declared inapplicable or risk-accepted, and no audit threshold or override changed. Two moderate advisories remain in build and test tooling only, with no in-range upstream fix. They are below the CI gate's threshold, so this is not a clean audit and not a risk acceptance. Adopt the upstream fixes when they ship: `@expo/fingerprint` moving to minimatch 11.0.1 or later, and the Jest coverage chain moving to test-exclude 8. Dependabot does not cover npm in this repository (see [ci-tool-dependabot.md](decisions/ci-tool-dependabot.md)), so check this during dependency updates.
+
+## Expo patch alignment, 2026-12-09 (#191)
+
+Expo published SDK 58 patch releases, so `npx expo install --check`, a step in the Student app CI job, began failing on `dev` (run 48393802507) and on every open PR, with no code change. `npx expo install --fix` moved these to the versions the SDK expects:
+
+| Package | Before | After |
+|---|---|---|
+| expo | 58.1.1 | 58.1.2 |
+| expo-router | 58.0.34 | 58.0.35 |
+| expo-secure-store | 58.0.3 | 58.0.4 |
+| expo-status-bar | 58.0.5 | 58.0.6 |
+| react-native | 0.88.1 | 0.88.2 |
+| react-native-screens | 4.30.1 | 4.31.0 |
+
+react-native wasn't in the check's list. The fix moved it because expo 58.1.2 expects 0.88.2. The lockfile also dropped the top-level `@emnapi/core` and `@emnapi/runtime` entries, which are optional peer dependencies.
+
+| Check | Result |
+|---|---|
+| `npm ci`, then `npx expo install --check` | Dependencies are up to date |
+| `npm audit --audit-level=high` | Exit 0. 23 moderate findings, 0 high, 0 critical, the same counts as the `dev` lockfile |
+| `npm run lint`, `npm run typecheck` | Clean |
+| `npm test` | 1717 passed, 73 suites |
+| `expo export` for web, Android and iOS | All three exported |
+
+**Limitation:** react-native and react-native-screens include native code. As in 2026-11-22, the JavaScript exports prove bundling only. No installed Android or iOS build was made for this patch bump.
