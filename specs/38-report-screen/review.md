@@ -5,7 +5,10 @@ Review depth: Standard. Reviewers: ux-language-advocate (design), domain-expert 
 Skipped: security-reviewer (no auth, rules, secrets or stored data; persistence and fixture gating were
 covered by policy review and the export test).
 
-## Owner decisions (parked; see the overnight brief)
+## Owner decisions (resolved 2026-12-09)
+
+Owner, verbatim: O1–O9 "Approve recommended set (Recommended)"; C1 "Add 'not_determined' value (Recommended)"
+(recorded on #35 and #37). The copy markers changed from PROPOSED to approved.
 
 | # | Decision | Built default (one-place change) |
 |---|---|---|
@@ -22,7 +25,7 @@ covered by policy review and the export test).
 | 2 | policy | Refused card said "wasn't saved" | Non-blocking | Fixed: W84 only |
 | 3 | policy | No web `beforeunload` guard (REP-2) | Non-blocking | Fixed, DOM test |
 | 4 | policy | No export-level guard against shipping fixtures; stale comment | Non-blocking | Fixed: real export test with positive control; comment fixed |
-| 5 | domain | Wording (W4, W14, W17–19, W24, W35–37, W43, leave dialog) | Changes needed | Applied as PROPOSED, part of O7 |
+| 5 | domain | Wording (W4, W14, W17–19, W24, W35–37, W43, leave dialog) | Changes needed | Applied; approved by the owner with O7 (2026-12-09) |
 | 6 | QA | Visual differences from Figma web-18–22 (action card, insight card tints/icons, radar labels, category list style, chip icon, crisis card colours/icons, failure card style, pending style) | AC1 gap | Fixed in fix round 2; remaining differences are intended (verification.md) |
 | 7 | QA | Back arrow and Leave button share the accessible name "Leave report" | Minor | Fixed: arrow is "Back" with a hint |
 | 8 | QA | Crisis preview states reuse routine/resistant strengths text | Preview only | Fixed: built from scored-crisis-met |

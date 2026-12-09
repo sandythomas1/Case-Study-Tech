@@ -119,3 +119,9 @@
   crisis contract → "Add 'not_determined' value (Recommended)" (recorded on #35 and #37; not #38's code).
 - Blocked on CI: dev and every PR fail Student app at `npx expo install --check` (upstream Expo patches).
   #191 fixes it first; then #38 ships: copy PROPOSED → approved, publish GIF, commit, PR into dev.
+- Applied: copy markers PROPOSED → approved (copy.ts, failure.ts, the privacy test's provenance regex),
+  decisions.ts header. Report tests, lint, typecheck pass. Committed e96ee6f.
+- The e2e harness lived only in the overnight scratchpad; copied into `specs/38-report-screen/e2e/` (the
+  repo convention keeps recording scripts under specs/), with the hard-coded worktree path made relative.
+- Merged origin/dev (#191, #183, #44): student app 1916/1916, lint, typecheck, expo check clean.
+- GIF frames checked by the Lead (captions match; synthetic data only; blank frames are page loads).
