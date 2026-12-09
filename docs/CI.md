@@ -150,6 +150,50 @@ and new sha. Update the entry so the new content gets reviewed. An entry without
 or a valid sha, or one for a path that is no longer tracked, fails the check. CODEOWNERS requests
 the owner's review of the allowlist; the rulesets enforce it once Code Owner review is required.
 
+## Run every suite locally
+
+One command runs every test suite with its documented command and prints one table (Issue #185).
+It needs Python 3.12 or later and uses only the standard library:
+
+```sh
+python scripts/test_all.py
+```
+
+| Suite | Command | Runs in |
+|---|---|---|
+| `session` | `uv run pytest` | `services/session` |
+| `accounts` | `uv run pytest` | `services/accounts` |
+| `student-app` | `npm test` (jest) | `apps/student` |
+| `firestore-rules` | `firebase emulators:exec --only firestore --project demo-casestudy-tech "npm --prefix infra test"` | repository root |
+| `terraform` | `terraform -chdir=infra/session-grading test` | repository root |
+| `ci-scripts` | `python -m unittest discover -s scripts/ci/tests`, with the same interpreter | repository root |
+
+The suites run one after another. The table shows each suite's result, its passed, failed and
+skipped counts, and how long it took. The last 30 lines of output of any suite that failed are
+printed under the table.
+
+- `--only <suite>` runs only the named suites. Repeat the flag or separate names with commas:
+  `--only session,terraform`. An unknown name is a usage error (exit 2). `--list` prints the suites.
+- The exit code is 0 only when every selected suite ran and its command exited 0. The result comes
+  from the exit code. The counts are read from the tool's summary line and are for information
+  only. If that line can't be read, the table says "counts unavailable" instead of showing zeros.
+- A suite is **not run** when a tool it needs is not on PATH (`uv`; `npm` and `node`; `firebase`,
+  `npm`, `node` and `java`; `terraform`) or a one-time setup step is missing. A suite that did not
+  run makes the whole run fail, so a missing tool never looks like a pass. The steps it checks for
+  are listed under the table:
+  - `npm ci` in `apps/student`;
+  - `npm ci --prefix infra`;
+  - `terraform -chdir=infra/session-grading init -backend=false`. In a checkout that holds real
+    state, run it in a scratch copy (see `infra/session-grading/README.md`).
+- The rules suite starts its own Firestore emulator through `firebase emulators:exec`, on the
+  `demo-casestudy-tech` project, so it never touches a live project. Running `npm test` in `infra`
+  on its own fails with `ECONNREFUSED` because no emulator is listening. Java 21 or later is
+  needed.
+- A suite that runs for more than 30 minutes is stopped and shown as an error.
+
+CI keeps its own jobs (see [What runs](#what-runs)), and this script does not replace them. CI does
+not run the Firestore rules suite or `terraform test`.
+
 ## Reproduce locally
 
 Run from the repository root unless noted. Commands are the same in PowerShell and in a POSIX
