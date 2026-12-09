@@ -19,19 +19,29 @@ type CategoryRowProps = {
   // where the contract says levels are not shown (decision D-2, for example insufficient_evidence
   // or safety_not_demonstrated without an average). The category's name and weight still show.
   showLevel?: boolean;
+  // The weight as the screen words it, such as "20% weight" (F-20). Without it, the percent alone.
+  weightText?: string;
+  // Makes the row one element for screen readers, read as this, such as "Empathic engagement, 20%
+  // weight, level 4 of 5, Consistent". Without it, each text is read in turn.
+  spokenLabel?: string;
 };
 
 // One rubric category in a report: its name and weight, then its level out of the scale's maximum
 // and the level's label, or the unrated wording when the grader abstained.
-export function CategoryRow({ letter, category, scale, unratedLabel, reasonText, showLevel = true }: CategoryRowProps) {
+export function CategoryRow({ letter, category, scale, unratedLabel, reasonText, showLevel = true, weightText, spokenLabel }: CategoryRowProps) {
   return (
-    <View testID={`category-${category.id}`} style={styles.row}>
+    <View
+      testID={`category-${category.id}`}
+      style={styles.row}
+      accessible={spokenLabel ? true : undefined}
+      aria-label={spokenLabel}
+    >
       <View style={styles.badge} aria-hidden accessible={false} importantForAccessibility="no-hide-descendants">
         <Text style={styles.letter}>{letter}</Text>
       </View>
       <View style={styles.what}>
         <Text style={styles.name}>{category.name}</Text>
-        <Text style={styles.weight}>{`${category.weight_percent}%`}</Text>
+        <Text style={styles.weight}>{weightText ?? `${category.weight_percent}%`}</Text>
       </View>
       {category.outcome === 'rated' ? (
         showLevel ? (
@@ -51,16 +61,16 @@ export function CategoryRow({ letter, category, scale, unratedLabel, reasonText,
 }
 
 const styles = StyleSheet.create({
+  // One row of a divided list, as in the reference (captures *-20 to *-22): a rule under each row,
+  // no card of its own.
   row: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     alignItems: 'center',
     gap: spacing[3],
-    backgroundColor: palette.white,
-    borderRadius: radii.notice,
-    borderWidth: 1,
-    borderColor: palette.border,
-    padding: spacing[4],
+    borderBottomWidth: 1,
+    borderBottomColor: palette.border,
+    paddingVertical: spacing[3],
   },
   badge: {
     width: 32,

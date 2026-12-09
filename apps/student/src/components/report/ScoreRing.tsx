@@ -15,10 +15,13 @@ type ScoreRingProps = {
   strokeWidth?: number;
   // Makes the ring one named image. Leave it out when the score is already written beside it.
   label?: string;
+  // A short line under the score, such as "of 5", so the ring reads as a score on the scale and
+  // never as a percentage (RISK-05). Supplied by the report screen.
+  caption?: string;
 };
 
 // A centred ring whose arc is the score's share of the scale. It never shows a percentage.
-export function ScoreRing({ value, max, display, size = 132, strokeWidth = 12, label }: ScoreRingProps) {
+export function ScoreRing({ value, max, display, size = 132, strokeWidth = 12, label, caption }: ScoreRingProps) {
   const ring = ringGeometry({ value, max, size, strokeWidth });
   const { x, y } = ring.center;
   return (
@@ -34,6 +37,7 @@ export function ScoreRing({ value, max, display, size = 132, strokeWidth = 12, l
       </Svg>
       <View style={styles.middle}>
         <Text style={[styles.display, { fontSize: size / 4, lineHeight: size / 3.4 }]}>{display}</Text>
+        {caption ? <Text style={[styles.caption, { fontSize: size / 10, lineHeight: size / 8 }]}>{caption}</Text> : null}
       </View>
     </Graphic>
   );
@@ -42,4 +46,5 @@ export function ScoreRing({ value, max, display, size = 132, strokeWidth = 12, l
 const styles = StyleSheet.create({
   middle: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
   display: { ...typography.score, letterSpacing: 0, color: palette.ink, textAlign: 'center' },
+  caption: { ...typography.meta, fontWeight: '600', color: palette.muted, textAlign: 'center' },
 });
