@@ -1,6 +1,7 @@
 """The three vetted scenarios, loaded read-only from version-controlled config.
 
-The MVP ships exactly three scenarios (RC-22, DD-07). Each one is a TOML file in
+Exactly three scenarios are configured (RC-22, DD-07); a release flag may hold one
+back (CD-3), and the MVP releases two (CD-6, #183). Each one is a TOML file in
 ``configs/``, named after its id. Loading is strict: a missing, unknown or
 wrong-typed key fails, and so does any set of files other than the three
 expected ids. A failure raises ``CatalogueError`` naming the file and key, so a

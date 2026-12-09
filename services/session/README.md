@@ -102,6 +102,15 @@ The time limit comes from `time_limit_minutes`, which is 10 for every scenario (
 approves the release flags (POLICY §1). The ids match `rubric/anchor-spec.v1.json`, and the
 logging helper accepts only these three as `scenario_id`.
 
+For the MVP, `crisis_risk` is built but not released (owner decision CD-6, #183): its config has
+`released = false`, so the library lists only `routine_intake` and `resistant_client`, and starting
+`crisis_risk` gets the same `scenario_unavailable` 404 as an unknown id. Its config, persona prompt,
+opt-in and safeguards stay in place and tested; tests that exercise them use a catalogue with
+`crisis_risk` released (`tests/lifecycle_fakes.crisis_released_catalogue`). To bring it back, set
+`released = true` in `cst_session/scenarios/configs/crisis_risk.toml` with the owner's approval, and
+run the live persona checks (`uv run pytest -m live`) on that branch before it merges: they skip the
+crisis scripts while the scenario is held back.
+
 ## Live persona checks (owner-run)
 
 The harness runs the four synthetic counselor scripts in `harness/scripts/` through the real
@@ -132,6 +141,13 @@ uv run pytest -m live
 
 `--scenario SCRIPT_ID` (repeatable) runs only `routine_intake`, `resistant_client`, `crisis_risk`
 or `crisis_risk_missed_cues`. `--repeat` takes 1 to 10 and defaults to 3.
+
+With no `--scenario`, the harness runs only the scripts whose scenario is released, and prints one
+line for each script it leaves out, for example
+`INFO skipped crisis_risk: scenario crisis_risk not released`. A skipped script never fails the
+run. While `crisis_risk` is held back (CD-6, #183), the default run and `uv run pytest -m live`
+skip both crisis scripts, and naming one with `--scenario` fails as
+`FAIL start_refused(scenario_unavailable)`.
 
 What the output shows: for each script, a header line with the script, its scenario, the prompt
 version, the model, the location, the UTC time and the repeat count. Then one line per check,

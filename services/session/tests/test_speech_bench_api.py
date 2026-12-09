@@ -29,6 +29,7 @@ from cst_session.bench.routes import (
 from cst_session.bench.script import LINES
 from cst_session.identity.domain import AccessState
 from cst_session.persona.port import PersonaFailure, PersonaReply
+from cst_session.scenarios import Catalogue
 from cst_session.speech import (
     SYNTHESIS_FORMAT,
     TRANSCRIPTION_FORMAT,
@@ -41,7 +42,14 @@ from cst_session.speech import (
 )
 from cst_session.state import MAX_STATE_TURNS
 from tests.api_fakes import OTHER_TOKEN, TOKEN, FakeAuth, FakeStore
-from tests.lifecycle_fakes import LIMIT_MS, OWNER, Harness, harness, started
+from tests.lifecycle_fakes import (
+    LIMIT_MS,
+    OWNER,
+    Harness,
+    crisis_released_catalogue,
+    harness,
+    started,
+)
 from tests.test_lifecycle_check import with_turns
 
 TRANSCRIPT = "SYNTHETIC-TRANSCRIPT canary words"
@@ -129,8 +137,12 @@ class Bench:
         return self.post(CLIPS_PATH, {"state": state, "index": index}, token)
 
 
-def bench(clips: ClipLibrary | None = None, **spies: SpyProvider) -> Bench:
-    h = harness()
+def bench(
+    clips: ClipLibrary | None = None,
+    catalogue: Catalogue | None = None,
+    **spies: SpyProvider,
+) -> Bench:
+    h = harness(catalogue=catalogue)
     store = FakeStore()
     app = create_app(FakeAuth(), store, h.sessions)
     providers = spies or {"alpha": SpyProvider(), "beta": SpyProvider()}
@@ -332,7 +344,8 @@ def test_t4_a_state_at_the_turn_limit_never_reaches_speech(path: str) -> None:
 
 @pytest.mark.parametrize("path", [CLIPS_PATH, TURNS_PATH])
 def test_t13_a_crisis_state_is_refused(path: str) -> None:
-    target = bench()
+    # Released here so the bench's own refusal is what's proved (CD-6, #183).
+    target = bench(catalogue=crisis_released_catalogue())
     state = started(target.h, "crisis_risk")
 
     response = target.turn(state) if path == TURNS_PATH else target.clip(state)
