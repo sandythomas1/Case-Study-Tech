@@ -11,3 +11,6 @@
 - Checks: see verification.md. One run hit the pre-existing wall-clock flake in
   `tests/web/voice-session.test.tsx` (real 1.3 s sleep, asserts the timer still reads ≥ 4:50; fails under
   load). It passed on the other two runs and isn't caused by this change. Filed separately.
+- CI round 1: Linux `npm ci` failed, "Missing: @emnapi/core@1.11.3, @emnapi/runtime@1.11.3 from lock file".
+  Windows npm had pruned the two optional peer entries. Restored them verbatim from dev's lockfile (same
+  position and versions); Windows `npm ci` and `expo install --check` still pass.
