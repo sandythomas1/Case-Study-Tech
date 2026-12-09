@@ -4,6 +4,7 @@ import { Banner } from '../components/Banner';
 import { Button } from '../components/Button';
 import type { FocusTarget } from '../components/foundation';
 import { ClientAvatar } from '../components/icons/ClientAvatar';
+import { moveFocus, StatusText } from '../components/Page';
 import { useConnectivity } from '../preparation/connectivity';
 import { Notice } from '../components/presentation/Notice';
 import { palette } from '../theme/palette';
@@ -13,6 +14,7 @@ import { spacing } from '../theme/spacing';
 import { typography } from '../theme/typography';
 import type { VoicePort, VoiceReplyAudio } from '../voice/port';
 import { sessionCopy } from './copy';
+import { SessionCard } from './SessionCard';
 import { EndFailed, PrivacyCover } from './SessionParts';
 import type { StartRequest } from './startRequest';
 import { holdsConversation, outOfTime, type ConversationController } from './useConversation';
@@ -49,7 +51,7 @@ type Playing = { audio: VoiceReplyAudio; reply: string };
 // level meter or recording indicator (SES-7, RC-03), and keeps nothing said beyond the conversation.
 export function VoiceSession(props: VoiceSessionProps) {
   const { request, name, voice, controller, paused, onSpeakingChange } = props;
-  const { conversation, away, takeVoiceTurn } = controller;
+  const { conversation, away, takeVoiceTurn, focusWhenFree } = controller;
   const phase = conversation.phase.name;
   const mode = useLayoutMode();
   const [muted, setMuted] = useState(false);
@@ -58,16 +60,31 @@ export function VoiceSession(props: VoiceSessionProps) {
   const [textReply, setTextReply] = useState<VoiceMoment['textReply']>();
   const [cantHear, setCantHear] = useState(false);
   const [turnFailed, setTurnFailed] = useState(false);
+  const [interrupted, setInterrupted] = useState(false);
+  const [retryingVoice, setRetryingVoice] = useState(false);
+  const [retryMisses, setRetryMisses] = useState(0);
+  const [resumedAnnouncement, setResumedAnnouncement] = useState(0);
   const shownReplies = useRef(0);
+  const mounted = useRef(true);
+  const interruptedHeading = useRef<FocusTarget>(null);
+  const retryButton = useRef<FocusTarget>(null);
+  const muteButton = useRef<FocusTarget>(null);
   const endButton = useRef<FocusTarget>(null);
   const stage = useRef<ComponentRef<typeof ScrollView>>(null);
   const reduced = useReducedMotion();
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
 
   // The device's connection, as text mode reads it (#32). Offline holds listening as Mute does.
   const offline = useConnectivity().online === false;
 
   const studentsTurn = phase === 'active' || phase === 'retry';
-  const listening = studentsTurn && !away && !muted && !paused && !offline && playing === undefined;
+  const listening = studentsTurn && !away && !muted && !paused && !offline && !interrupted && playing === undefined;
 
   function showAsText(reply: string) {
     shownReplies.current += 1;
@@ -85,6 +102,11 @@ export function VoiceSession(props: VoiceSessionProps) {
         setTurnFailed(false);
         if (outcome.audio) setPlaying({ audio: outcome.audio, reply: outcome.reply });
         else showAsText(outcome.reply);
+      } else if (outcome.kind === 'interrupted') {
+        setTurnFailed(false);
+        setRetryMisses(0);
+        setInterrupted(true);
+        voice.release();
       } else if (outcome.kind === 'retryable' || outcome.kind === 'rejected') setTurnFailed(true);
     });
     return () => stop.abort();
@@ -148,6 +170,42 @@ export function VoiceSession(props: VoiceSessionProps) {
   const talking = studentsTurn || phase === 'sending';
   const showsEnd = holdsConversation(conversation) && !outOfTime(conversation);
 
+  const showInterrupted = interrupted && !outOfTime(conversation);
+  const ending = phase === 'ending';
+
+  useEffect(() => {
+    if (showInterrupted) focusWhenFree(() => moveFocus(interruptedHeading.current));
+  }, [showInterrupted, focusWhenFree]);
+
+  useEffect(() => {
+    if (showInterrupted && retryMisses > 0) focusWhenFree(() => moveFocus(retryButton.current));
+  }, [showInterrupted, retryMisses, focusWhenFree]);
+
+  useEffect(() => {
+    if (resumedAnnouncement === 0) return;
+    focusWhenFree(() => moveFocus(muteButton.current ?? endButton.current));
+  }, [resumedAnnouncement, focusWhenFree]);
+
+  async function retryVoice() {
+    if (retryingVoice) return;
+    setRetryingVoice(true);
+    try {
+      const status = await voice.checkConnection();
+      if (!mounted.current) return;
+      if (status === 'ready') {
+        setRetryMisses(0);
+        setInterrupted(false);
+        setResumedAnnouncement((count) => count + 1);
+      } else {
+        setRetryMisses((count) => count + 1);
+      }
+    } catch {
+      if (mounted.current) setRetryMisses((count) => count + 1);
+    } finally {
+      if (mounted.current) setRetryingVoice(false);
+    }
+  }
+
   function toggleMute() {
     const next = !muted;
     setMuted(next);
@@ -160,59 +218,97 @@ export function VoiceSession(props: VoiceSessionProps) {
     <View style={styles.body}>
       <View style={[styles.columns, mode === 'wide' && styles.columnsWide]}>
         <View style={styles.main}>
-          <ScrollView
-            ref={stage}
-            testID="voice-stage"
-            {...scrollableByKeyboard}
-            style={styles.scroll}
-            contentContainerStyle={styles.stage}
-          >
-            {voice.demo ? <Notice kind="neutral" title={copy.demo.title}>{copy.demo.body(name)}</Notice> : null}
-            {cantHear ? <Banner tone="info" title={copy.cantHear.title(name)}>{copy.cantHear.body(name)}</Banner> : null}
-            {offline ? <Banner tone="warning" title={sessionCopy.offline.title}>{copy.offline.body}</Banner> : null}
-            {turnFailed ? <Banner tone="error" title={copy.turnFailed.title}>{copy.turnFailed.body}</Banner> : null}
-            {endFailed ? <EndFailed button={props.endAgainButton} onTryAgain={controller.finish} /> : null}
-            {cantHear && textReply ? (
-              <View testID="voice-reply" style={styles.reply}>
-                <Text style={styles.replyLabel}>{copy.replyLabel(name)}</Text>
-                <Text style={styles.replyText}>{textReply.text}</Text>
+          {showInterrupted ? (
+            <ScrollView
+              ref={stage}
+              testID="voice-stage"
+              {...scrollableByKeyboard}
+              style={styles.scroll}
+              contentContainerStyle={styles.stage}
+            >
+              {endFailed ? <EndFailed button={props.endAgainButton} onTryAgain={controller.finish} /> : null}
+              <SessionCard
+                eyebrow={copy.interrupted.eyebrow}
+                title={copy.interrupted.title}
+                level={2}
+                body={[copy.interrupted.body]}
+                tone="amber"
+                alert
+                headingRef={interruptedHeading}
+              >
+                {retryMisses > 0 ? (
+                  <StatusText key={retryMisses} announcement={copy.interrupted.stillUnavailable} style={styles.stillDown}>
+                    {copy.interrupted.stillUnavailable}
+                  </StatusText>
+                ) : null}
+                <Button
+                  ref={retryButton}
+                  label={retryingVoice ? copy.interrupted.retrying : copy.interrupted.retry}
+                  busy={retryingVoice}
+                  announceLabel
+                  disabled={ending}
+                  onPress={() => void retryVoice()}
+                />
+                <Button tone="secondary" label={copy.continueInText} disabled={ending} onPress={props.onUseText} />
+              </SessionCard>
+            </ScrollView>
+          ) : (
+            <>
+              <ScrollView
+                ref={stage}
+                testID="voice-stage"
+                {...scrollableByKeyboard}
+                style={styles.scroll}
+                contentContainerStyle={styles.stage}
+              >
+                {voice.demo ? <Notice kind="neutral" title={copy.demo.title}>{copy.demo.body(name)}</Notice> : null}
+                {cantHear ? <Banner tone="info" title={copy.cantHear.title(name)}>{copy.cantHear.body(name)}</Banner> : null}
+                {offline ? <Banner tone="warning" title={sessionCopy.offline.title}>{copy.offline.body}</Banner> : null}
+                {turnFailed ? <Banner tone="error" title={copy.turnFailed.title}>{copy.turnFailed.body}</Banner> : null}
+                {endFailed ? <EndFailed button={props.endAgainButton} onTryAgain={controller.finish} /> : null}
+                {cantHear && textReply ? (
+                  <View testID="voice-reply" style={styles.reply}>
+                    <Text style={styles.replyLabel}>{copy.replyLabel(name)}</Text>
+                    <Text style={styles.replyText}>{textReply.text}</Text>
+                  </View>
+                ) : null}
+                <View style={styles.client}>
+                  <Rings active={pill === 'speaking'} />
+                  <ClientAvatar tone={request.avatarTone ?? 'sage'} size={160} badge={false} />
+                </View>
+                {talking ? (
+                  <View testID="voice-pill" style={[styles.pill, pill === 'speaking' && styles.pillSpeaking]}>
+                    <Text style={styles.pillText}>{pillWords(pill, name)}</Text>
+                  </View>
+                ) : (
+                  <Closed conversation={controller.conversation} />
+                )}
+                {talking && conversation.turns.length === 0 ? <Text style={styles.ready}>{sessionCopy.thread.ready(name)}</Text> : null}
+              </ScrollView>
+              <View testID="voice-controls" style={[styles.controls, mode === 'wide' && styles.controlsWide]}>
+                {talking ? (
+                  // Only while the student can talk: gone once the time is up, at the turn limit and while ending.
+                  <Button ref={muteButton} tone="secondary" icon="mic" label={muted ? copy.unmute : copy.mute} fill={mode !== 'wide'} onPress={toggleMute} />
+                ) : null}
+                <Button tone={Platform.OS === 'web' ? 'quiet' : 'secondary'} label={copy.useText} fill={mode !== 'wide'} onPress={props.onUseText} />
+                {showsEnd ? (
+                  <Button
+                    ref={endButton}
+                    label={phase === 'ending' ? sessionCopy.end.busy : sessionCopy.end.label}
+                    busy={phase === 'ending'}
+                    announceLabel
+                    fill={mode !== 'wide'}
+                    disabled={phase === 'sending'}
+                    onPress={() => props.onEnd(endButton)}
+                  />
+                ) : null}
               </View>
-            ) : null}
-            <View style={styles.client}>
-              <Rings active={pill === 'speaking'} />
-              <ClientAvatar tone={request.avatarTone ?? 'sage'} size={160} badge={false} />
-            </View>
-            {talking ? (
-              <View testID="voice-pill" style={[styles.pill, pill === 'speaking' && styles.pillSpeaking]}>
-                <Text style={styles.pillText}>{pillWords(pill, name)}</Text>
-              </View>
-            ) : (
-              <Closed conversation={controller.conversation} />
-            )}
-            {talking && conversation.turns.length === 0 ? <Text style={styles.ready}>{sessionCopy.thread.ready(name)}</Text> : null}
-          </ScrollView>
-          <View testID="voice-controls" style={[styles.controls, mode === 'wide' && styles.controlsWide]}>
-            {talking ? (
-              // Only while the student can talk: gone once the time is up, at the turn limit and while ending.
-              <Button tone="secondary" icon="mic" label={muted ? copy.unmute : copy.mute} fill={mode !== 'wide'} onPress={toggleMute} />
-            ) : null}
-            <Button tone={Platform.OS === 'web' ? 'quiet' : 'secondary'} label={copy.useText} fill={mode !== 'wide'} onPress={props.onUseText} />
-            {showsEnd ? (
-              <Button
-                ref={endButton}
-                label={phase === 'ending' ? sessionCopy.end.busy : sessionCopy.end.label}
-                busy={phase === 'ending'}
-                announceLabel
-                fill={mode !== 'wide'}
-                disabled={phase === 'sending'}
-                onPress={() => props.onEnd(endButton)}
-              />
-            ) : null}
-          </View>
+            </>
+          )}
         </View>
         {mode === 'wide' ? <SideCard request={request} /> : null}
       </View>
-      <Announcer moment={{ pill, textReply }} name={name} active={talking} />
+      <Announcer moment={{ pill, textReply }} name={name} active={talking && !showInterrupted} />
       {away ? <PrivacyCover /> : null}
     </View>
   );
@@ -238,7 +334,7 @@ function Announcer({ moment, name, active }: { moment: VoiceMoment; name: string
   useEffect(() => {
     const next = { pill, textReply };
     const messages = active ? voiceAnnouncement(last.current, next, name) : [];
-    last.current = next;
+    last.current = active ? next : undefined;
     if (messages.length === 0) return;
     if (Platform.OS === 'web') setSaid((before) => ({ key: (before?.key ?? 0) + 1, messages }));
     else messages.forEach((message) => AccessibilityInfo.announceForAccessibilityWithOptions(message, { queue: true }));
@@ -388,4 +484,5 @@ const styles = StyleSheet.create({
   sideNote: { ...typography.meta, fontWeight: '400', color: palette.muted },
   // Present for screen readers, invisible on screen.
   visuallyHidden: { position: 'absolute', width: 1, height: 1, margin: -1, overflow: 'hidden', opacity: 0 },
+  stillDown: { ...typography.body, color: palette.ink },
 });

@@ -199,4 +199,13 @@ describe('the fake voice adapter', () => {
     await jest.advanceTimersByTimeAsync('Mostly tired.'.length * 10);
     expect(await playing).toBe('spoken');
   });
+
+  it.each(['interrupted', 'lost'] as const)('returns a scripted %s outcome without calling send or onSent', async (outcome) => {
+    const { voice, send } = fake({ turns: [{ heard: 'Dropped line', outcome }] });
+    const spoken = turn(voice);
+    voice.hear();
+    expect(await spoken.result).toEqual({ kind: outcome });
+    expect(spoken.onSent).not.toHaveBeenCalled();
+    expect(send).not.toHaveBeenCalled();
+  });
 });
