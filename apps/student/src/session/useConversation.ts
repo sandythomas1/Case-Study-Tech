@@ -133,14 +133,34 @@ export function useConversation(request: StartRequest, stage: Stage) {
   const takeVoiceTurn = useCallback(
     async (voice: VoicePort, signal: AbortSignal, onOutcome: (outcome: VoiceTurnOutcome) => void) => {
       if (token === undefined) return;
-      const result = await voice.takeTurn(token, {
-        signal,
-        onSent: () => {
-          if (mounted.current) dispatch({ type: 'voice-sent' });
-        },
-      });
-      if (result.kind === 'cancelled' || !mounted.current) return;
+      let sent = false;
+      let result: VoiceTurnResult;
+      try {
+        result = await voice.takeTurn(token, {
+          signal,
+          onSent: () => {
+            sent = true;
+            if (mounted.current) dispatch({ type: 'voice-sent' });
+          },
+        });
+      } catch {
+        if (!mounted.current) return;
+        if (sent || !signal.aborted) {
+          dispatch({ type: 'voice-interrupted' });
+          onOutcome({ kind: 'interrupted' });
+        }
+        return;
+      }
+      if (!mounted.current) return;
+      if (result.kind === 'cancelled') {
+        if (sent) dispatch({ type: 'voice-interrupted' });
+        return;
+      }
       onOutcome(result);
+      if (result.kind === 'interrupted') {
+        dispatch({ type: 'voice-interrupted' });
+        return;
+      }
       if (result.kind === 'reply') {
         const { heard, reply, state, remainingMs: left } = result;
         dispatch({ type: 'turn-result', heard, result: { kind: 'reply', reply, state, remainingMs: left }, at: Date.now() });

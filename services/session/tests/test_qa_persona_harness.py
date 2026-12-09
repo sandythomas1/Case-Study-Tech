@@ -41,7 +41,7 @@ from cst_session.speech.adapters.factory import PROVIDER_NAMES
 from cst_session.state import Rejection, StateRejected
 from harness.run import RunOutcome, main, run_once
 from harness.script import SCRIPT_IDS, load_scripts
-from tests.lifecycle_fakes import with_release
+from tests.lifecycle_fakes import crisis_released_catalogue
 from tests.test_harness_checks import PASSING
 from tests.test_scenario_write_paths import (
     ROUTE_CALLS,
@@ -53,6 +53,8 @@ from tests.test_scenario_write_paths import (
 
 SERVICE_ROOT = Path(__file__).resolve().parents[1]
 SCRIPTS = load_scripts()
+# crisis_risk is held back when shipped (CD-6, #183); its scripts run against this.
+RELEASED = crisis_released_catalogue()
 PROJECT = "synthetic-dev-01"
 MAIN_TF = (
     'locals {\n  agent_platform = {\n    location      = "us"\n'
@@ -149,7 +151,7 @@ def test_ac1_a_session_on_each_config_sends_that_configs_prompt(
 
     code = run_harness(
         repo, persona, "--scenario", scenario_id, "--repeat", "1",
-        out=io.StringIO(), err=io.StringIO(),
+        out=io.StringIO(), err=io.StringIO(), catalogue=RELEASED,
     )  # fmt: skip
 
     assert code == 0
@@ -247,9 +249,8 @@ def test_fr5_no_reply_turn_or_prompt_line_leaves_any_script(
 ) -> None:
     caplog.set_level(logging.DEBUG)
 
-    assert (
-        run_harness(repo, ByScript(SCRIPT_IDS, 2, overrides), "--repeat", "2") == code
-    ), name
+    persona = ByScript(SCRIPT_IDS, 2, overrides)
+    assert run_harness(repo, persona, "--repeat", "2", catalogue=RELEASED) == code, name
 
     captured = capsys.readouterr()
     headers = [line for line in captured.out.splitlines() if line.startswith("# ")]
@@ -262,10 +263,14 @@ def test_fr5_an_unreleased_scenario_run_is_content_free(
     repo: Path, capsys: pytest.CaptureFixture[str], caplog: pytest.LogCaptureFixture
 ) -> None:
     caplog.set_level(logging.DEBUG)
-    catalogue = with_release(load_catalogue(), "crisis_risk", released=False)
-
+    # The shipped catalogue holds crisis_risk back (CD-6, #183). Naming every
+    # script makes the crisis ones run, and fail at start, instead of being skipped.
+    catalogue = load_catalogue()
     order = [s for s in SCRIPT_IDS if SCRIPTS[s].scenario_id != "crisis_risk"]
-    code = run_harness(repo, ByScript(order, 1), "--repeat", "1", catalogue=catalogue)
+    named = [arg for script_id in SCRIPT_IDS for arg in ("--scenario", script_id)]
+    code = run_harness(
+        repo, ByScript(order, 1), *named, "--repeat", "1", catalogue=catalogue
+    )
 
     captured = capsys.readouterr()
     assert code == 1
@@ -273,17 +278,43 @@ def test_fr5_an_unreleased_scenario_run_is_content_free(
     assert secrets_in([captured.out, captured.err, caplog.text]) == []
 
 
-def test_fr5_every_report_line_is_a_header_or_a_verdict(
-    repo: Path, capsys: pytest.CaptureFixture[str]
+def test_fr5_a_default_run_that_skips_a_scenario_is_content_free(
+    repo: Path, capsys: pytest.CaptureFixture[str], caplog: pytest.LogCaptureFixture
 ) -> None:
-    assert run_harness(repo, ByScript(SCRIPT_IDS, 1), "--repeat", "1") == 0
+    caplog.set_level(logging.DEBUG)
+    order = [s for s in SCRIPT_IDS if SCRIPTS[s].scenario_id != "crisis_risk"]
+
+    code = run_harness(repo, ByScript(order, 1), "--repeat", "1")
+
+    captured = capsys.readouterr()
+    assert code == 0
+    assert [line for line in captured.out.splitlines() if "skipped" in line] == [
+        "INFO skipped crisis_risk: scenario crisis_risk not released",
+        "INFO skipped crisis_risk_missed_cues: scenario crisis_risk not released",
+    ]
+    assert secrets_in([captured.out, captured.err, caplog.text]) == []
+
+
+@pytest.mark.parametrize("released", [False, True], ids=["shipped", "crisis_released"])
+def test_fr5_every_report_line_is_a_header_a_verdict_or_a_skip(
+    repo: Path, capsys: pytest.CaptureFixture[str], released: bool
+) -> None:
+    catalogue = RELEASED if released else load_catalogue()
+    assert (
+        run_harness(repo, ByScript(SCRIPT_IDS, 1), "--repeat", "1", catalogue=catalogue)
+        == 0
+    )
 
     verdict = re.compile(
         r"^(PASS|FAIL|INFO) [a-z0-9_()]+  \d+/\d+(  [a-z0-9_]+=\d+( [a-z0-9_]+=\d+)*)?$"
     )
     header = re.compile(r"^# (\w+=[\w.:\-]+ ?)+$")
-    for line in capsys.readouterr().out.splitlines():
-        assert verdict.match(line) or header.match(line), line
+    # A script left out of a default run (#183): its ids only, no content.
+    skip = re.compile(r"^INFO skipped [a-z0-9_]+: scenario [a-z0-9_]+ not released$")
+    lines = capsys.readouterr().out.splitlines()
+    for line in lines:
+        assert verdict.match(line) or header.match(line) or skip.match(line), line
+    assert any(skip.match(line) for line in lines) is not released
 
 
 def test_fr5_the_harness_opens_no_file_for_writing(
@@ -314,6 +345,7 @@ def test_fr5_the_harness_opens_no_file_for_writing(
         "1",
         out=io.StringIO(),
         err=io.StringIO(),
+        catalogue=RELEASED,
     )
 
     assert code == 0

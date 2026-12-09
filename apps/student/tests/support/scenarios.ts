@@ -1,5 +1,6 @@
-// The session service's GET /v1/scenarios body as it stands today: the three released scenarios in
-// library order, with the same synthetic wording as services/session/cst_session/scenarios/configs.
+// A GET /v1/scenarios body with all three scenarios released, in library order, with the same
+// synthetic wording as services/session/cst_session/scenarios/configs. The shipped service releases
+// two (CD-6, #183); the screens render whatever list is served.
 export const libraryItems = [
   {
     id: 'routine_intake',

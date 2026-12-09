@@ -108,8 +108,25 @@ def test_only_the_crisis_scenario_is_crisis_and_it_requires_opt_in() -> None:
         assert by_id[scenario_id].opt_in_statement is None
 
 
-def test_all_three_start_released() -> None:
-    assert [s.id for s in load_catalogue().library()] == list(SCENARIO_IDS)
+def test_the_shipped_library_lists_only_the_two_mvp_scenarios() -> None:
+    # Owner decision CD-6 (#183): crisis_risk is built but not released for the MVP.
+    catalogue = load_catalogue()
+
+    assert [s.id for s in catalogue.library()] == ["routine_intake", "resistant_client"]
+    assert {s.id: s.released for s in catalogue.scenarios} == {
+        "routine_intake": True,
+        "resistant_client": True,
+        "crisis_risk": False,
+    }
+
+
+def test_the_shipped_crisis_scenario_is_built_but_not_released() -> None:
+    # CD-6 holds it back by its flag alone: the config and persona stay vetted.
+    crisis = {s.id: s for s in load_catalogue().scenarios}["crisis_risk"]
+
+    assert crisis.crisis and crisis.requires_opt_in and crisis.opt_in_statement
+    assert not crisis.released
+    assert "You are Riley," in load_prompts().for_scenario("crisis_risk")
 
 
 def test_every_scenario_id_and_version_is_kept_by_the_logging_helper(
@@ -336,6 +353,8 @@ def test_a_release_flag_off_hides_the_scenario_and_blocks_its_start(
     tmp_path: Path, held_back: str
 ) -> None:
     directory = config_copy(tmp_path)
+    # Start from all three released, so each is proved held back by its own flag.
+    edit(directory, "crisis_risk", "released = false", "released = true")
     edit(directory, held_back, "released = true", "released = false")
     catalogue = load_catalogue(directory)
 
@@ -350,7 +369,7 @@ def test_a_release_flag_off_hides_the_scenario_and_blocks_its_start(
 def test_every_released_scenario_can_start() -> None:
     catalogue = load_catalogue()
 
-    for scenario_id in SCENARIO_IDS:
+    for scenario_id in ("routine_intake", "resistant_client"):
         assert catalogue.startable(scenario_id).id == scenario_id
 
 
@@ -362,10 +381,9 @@ def test_an_unknown_scenario_cannot_start(scenario_id: str) -> None:
         load_catalogue().startable(scenario_id)
 
 
-def test_held_back_and_unknown_scenarios_fail_the_same_way(tmp_path: Path) -> None:
-    directory = config_copy(tmp_path)
-    edit(directory, "crisis_risk", "released = true", "released = false")
-    catalogue = load_catalogue(directory)
+def test_held_back_and_unknown_scenarios_fail_the_same_way() -> None:
+    # The shipped config holds crisis_risk back (CD-6, #183).
+    catalogue = load_catalogue()
 
     with pytest.raises(ScenarioUnavailable) as held_back:
         catalogue.startable("crisis_risk")

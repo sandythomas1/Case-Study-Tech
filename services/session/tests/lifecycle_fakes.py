@@ -128,6 +128,15 @@ def with_release(catalogue: Catalogue, scenario_id: str, released: bool) -> Cata
     )
 
 
+def crisis_released_catalogue() -> Catalogue:
+    """The committed catalogue with ``crisis_risk`` released, for crisis-path tests.
+
+    The shipped config holds crisis_risk back (owner decision CD-6, #183), but its
+    opt-in, persona, safeguards and refusals stay built and tested against this.
+    """
+    return with_release(load_catalogue(), "crisis_risk", released=True)
+
+
 def with_version(catalogue: Catalogue, scenario_id: str, version: str) -> Catalogue:
     return Catalogue(
         tuple(

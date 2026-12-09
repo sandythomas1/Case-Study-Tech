@@ -63,6 +63,8 @@ export type ConversationAction =
   | { type: 'send' }
   // The voice adapter has sent what the student said (#43).
   | { type: 'voice-sent' }
+  // Voice or transcription dropped while the conversation is still intact (#44).
+  | { type: 'voice-interrupted' }
   // `heard`: what the student was heard to say, for a spoken turn.
   | { type: 'turn-result'; result: TurnResult; at: number; heard?: string }
   | { type: 'time-up' }
@@ -165,6 +167,12 @@ function voiceSent(conversation: Conversation): Conversation {
   return { ...conversation, phase: { name: 'sending' }, pending: undefined, voiceTurn: true, notice: undefined };
 }
 
+// A spoken turn was interrupted before completing; return to active with the held conversation intact.
+function voiceInterrupted(conversation: Conversation): Conversation {
+  if (!is(conversation, 'sending') || !conversation.voiceTurn) return conversation;
+  return { ...conversation, phase: { name: 'active' }, voiceTurn: false };
+}
+
 // The student's side of a turn that reached the client: what was heard, or what was typed.
 const studentTurn = (conversation: Conversation, heard: string | undefined): Turn => ({
   role: 'student',
@@ -183,6 +191,8 @@ const withReply = (conversation: Conversation, heard: string | undefined, reply:
 
 function turned(conversation: Conversation, result: TurnResult, at: number, heard: string | undefined): Conversation {
   if (result.kind === 'left') return cleared(conversation, { name: 'left' });
+  if (result.kind === 'lost' && is(conversation, 'active', 'sending', 'retry', 'time-up'))
+    return cleared(conversation, { name: 'lost' });
   if (is(conversation, 'time-up') && inFlight(conversation)) return lateTurn(conversation, result, heard);
   if (!is(conversation, 'sending')) return conversation;
   const settled = { ...conversation, voiceTurn: false };
@@ -271,6 +281,8 @@ export function conversationReducer(conversation: Conversation, action: Conversa
       return send(conversation);
     case 'voice-sent':
       return voiceSent(conversation);
+    case 'voice-interrupted':
+      return voiceInterrupted(conversation);
     case 'turn-result':
       return turned(conversation, action.result, action.at, action.heard);
     case 'time-up':

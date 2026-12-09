@@ -27,6 +27,7 @@ from tests.lifecycle_fakes import (
     T0,
     FakePersona,
     Harness,
+    crisis_released_catalogue,
     harness,
     run,
     started,
@@ -105,7 +106,7 @@ def test_t5_the_persona_gets_the_verified_scenario_prompt_and_ordered_history() 
 
 
 def test_t6_the_system_prompt_is_identical_on_every_turn() -> None:
-    h = harness()
+    h = harness(catalogue=crisis_released_catalogue())
     take_turns(h, started(h, "crisis_risk"), 5)
 
     prompts = {call.system_prompt for call in h.persona.calls}
@@ -302,7 +303,7 @@ def test_t5_a_scenario_unreleased_mid_session_is_state_invalid() -> None:
 def test_t10_a_state_whose_opt_in_does_not_fit_its_scenario_is_state_invalid(
     scenario_id: str, crisis_opt_in: bool
 ) -> None:
-    h = harness()
+    h = harness(catalogue=crisis_released_catalogue())
     token = resign(h, started(h, scenario_id), crisis_opt_in=crisis_opt_in)
 
     assert refused(h, token).reason is Rejection.SCENARIO
