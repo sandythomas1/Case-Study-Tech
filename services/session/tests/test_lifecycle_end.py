@@ -20,6 +20,7 @@ from tests.lifecycle_fakes import (
     OTHER_OWNER,
     OWNER,
     Harness,
+    crisis_released_catalogue,
     harness,
     run,
     started,
@@ -119,7 +120,7 @@ def test_t7_crisis_is_set_only_for_the_crisis_scenario() -> None:
         ("routine_intake", False),
         ("resistant_client", False),
     ]:
-        h = harness()
+        h = harness(catalogue=crisis_released_catalogue())
         end(h, take_turns(h, started(h, scenario_id), 1))
 
         crisis = h.grader.received[0].crisis

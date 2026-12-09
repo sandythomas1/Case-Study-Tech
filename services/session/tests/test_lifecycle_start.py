@@ -16,13 +16,24 @@ from tests.lifecycle_fakes import (
     OWNER,
     T0,
     Harness,
+    crisis_released_catalogue,
     harness,
     with_release,
 )
 
 
-def start(scenario_id: str, crisis_opt_in: bool, save_transcript: bool = True) -> str:
-    h = harness()
+def crisis_harness() -> Harness:
+    """A harness whose catalogue releases crisis_risk (held back by CD-6, #183)."""
+    return harness(catalogue=crisis_released_catalogue())
+
+
+def start(
+    scenario_id: str,
+    crisis_opt_in: bool,
+    save_transcript: bool = True,
+    h: Harness | None = None,
+) -> str:
+    h = h if h is not None else harness()
     return h.sessions.start(
         owner_uid=OWNER,
         scenario_id=scenario_id,
@@ -52,7 +63,7 @@ def refusal(
 def test_t10_start_returns_a_signed_state_with_server_fields_and_no_turns(
     scenario_id: str,
 ) -> None:
-    h = harness()
+    h = crisis_harness()
 
     result = h.sessions.start(
         owner_uid=OWNER,
@@ -118,24 +129,35 @@ def test_t10_unknown_and_unreleased_scenarios_raise_the_same_error() -> None:
     assert str(unknown) == str(unreleased) == "scenario_unavailable"
 
 
+@pytest.mark.parametrize("opt_in", [True, False])
+def test_t10_the_shipped_crisis_scenario_is_refused_as_unavailable(
+    opt_in: bool,
+) -> None:
+    # Owner decision CD-6 (#183): held back by its flag, even with a valid opt-in.
+    unknown = refusal(scenario_id="free_chat", crisis_opt_in=opt_in)
+    crisis = refusal(scenario_id="crisis_risk", crisis_opt_in=opt_in)
+
+    assert crisis.code == unknown.code == "scenario_unavailable"
+    assert str(crisis) == str(unknown)
+
+
 def test_t10_the_crisis_scenario_requires_the_opt_in() -> None:
-    error = refusal(scenario_id="crisis_risk", crisis_opt_in=False)
+    error = refusal(scenario_id="crisis_risk", crisis_opt_in=False, h=crisis_harness())
 
     assert error.code == "opt_in_required" == str(error)
 
 
 @pytest.mark.parametrize("value", ["true", 1, None])
 def test_t10_only_a_real_true_counts_as_the_opt_in(value: object) -> None:
-    assert (
-        refusal(scenario_id="crisis_risk", crisis_opt_in=value).code
-        == "opt_in_required"
-    )
+    error = refusal(scenario_id="crisis_risk", crisis_opt_in=value, h=crisis_harness())
+
+    assert error.code == "opt_in_required"
 
 
 def test_t10_the_crisis_scenario_starts_with_the_opt_in() -> None:
-    h = harness()
+    h = crisis_harness()
 
-    state = h.codec.verify(start("crisis_risk", crisis_opt_in=True))
+    state = h.codec.verify(start("crisis_risk", crisis_opt_in=True, h=h))
 
     assert state.crisis_opt_in is True
 
@@ -144,9 +166,9 @@ def test_t10_the_crisis_scenario_starts_with_the_opt_in() -> None:
 def test_t10_crisis_opt_in_is_false_outside_the_crisis_scenario(
     scenario_id: str,
 ) -> None:
-    h = harness()
+    h = crisis_harness()
 
-    state = h.codec.verify(start(scenario_id, crisis_opt_in=True))
+    state = h.codec.verify(start(scenario_id, crisis_opt_in=True, h=h))
 
     assert state.crisis_opt_in is False
 
@@ -154,8 +176,10 @@ def test_t10_crisis_opt_in_is_false_outside_the_crisis_scenario(
 def test_t10_a_refused_start_signs_nothing_and_logs_nothing(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    refusal(scenario_id="crisis_risk", crisis_opt_in=False)
+    opt_in = refusal(scenario_id="crisis_risk", crisis_opt_in=False, h=crisis_harness())
     refusal(scenario_id="free_chat", crisis_opt_in=False)
+
+    assert opt_in.code == "opt_in_required"
 
     assert capsys.readouterr().out == ""
 

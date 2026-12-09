@@ -42,11 +42,11 @@ from cst_session.identity.firebase import FirebaseIdentity
 from cst_session.identity.store import FirestoreAccess
 from cst_session.lifecycle import END_GRACE_MS, Sessions
 from cst_session.persona.agent_platform import AgentPlatformPersona, model_copy_text
-from cst_session.scenarios import SCENARIO_IDS, load_catalogue
+from cst_session.scenarios import SCENARIO_IDS, Catalogue, load_catalogue
 from cst_session.scenarios.prompts import load_prompts
 from cst_session.state import StateCodec
 from tests.api_fakes import TOKEN, FakeAuth, FakeStore
-from tests.lifecycle_fakes import LIMIT_MS, OWNER, FakeClock
+from tests.lifecycle_fakes import LIMIT_MS, OWNER, FakeClock, crisis_released_catalogue
 from tests.state_fixtures import KEY
 
 SERVICE_ROOT = Path(__file__).resolve().parents[1]
@@ -130,6 +130,7 @@ def wired(
     deadline_s: float = 20,
     store: Any = None,
     auth: Any = None,
+    catalogue: Catalogue | None = None,
 ) -> Wired:
     requests: list[httpx.Request] = []
 
@@ -155,7 +156,7 @@ def wired(
     grader = SpyGrader()
     codec = StateCodec(KEY)
     sessions = Sessions(
-        catalogue=load_catalogue(),
+        catalogue=catalogue if catalogue is not None else load_catalogue(),
         prompts=load_prompts(),
         codec=codec,
         persona=persona,
@@ -176,7 +177,8 @@ def wired(
 
 @pytest.mark.parametrize("scenario_id", SCENARIO_IDS)
 def test_ac1_the_client_replies_within_each_selected_scenario(scenario_id: str) -> None:
-    target = wired()
+    # crisis_risk is released here only: CD-6 (#183) holds it back when shipped.
+    target = wired(catalogue=crisis_released_catalogue())
     started = target.start(scenario_id)
     assert started.status_code == 200
 
@@ -204,7 +206,7 @@ def test_ac1_each_scenario_sends_its_own_prompt_and_no_other() -> None:
     prompts = load_prompts()
     sent: dict[str, str] = {}
     for scenario_id in SCENARIO_IDS:
-        target = wired()
+        target = wired(catalogue=crisis_released_catalogue())
         target.turn(target.start(scenario_id).json()["state"])
         sent[scenario_id] = target.sent()["systemInstruction"]["parts"][0]["text"]
     assert len(set(sent.values())) == len(SCENARIO_IDS)
