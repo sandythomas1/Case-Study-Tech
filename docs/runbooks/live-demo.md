@@ -1,0 +1,124 @@
+# Live demo on the dev web app
+
+Use this before you record an update video. It brings the dev web app to the same demo-ready state
+every time: a signed-in, approved synthetic student, warm services and live persona replies. It uses
+synthetic data only (#186).
+
+**Rules.** Never use a real student account or real student data. Never bypass the approval gate, and
+never seed or script an `access/*` record. Only the owner approves an account (POLICY AGT-6). If any
+step here asks for something else, stop and fix this runbook instead.
+
+## 1. Where the demo runs
+
+| What | Where |
+|---|---|
+| Web app | <https://casestudy-tech-dev-2e03d0.web.app> (Firebase Hosting, dev project `casestudy-tech-dev-2e03d0`) |
+| Accounts and session services | Cloud Run in `us-central1`, reached only through the gateway `https://accounts-7tnmor5w.uc.gateway.dev` |
+| Persona model | Gemini on Agent Platform, `us` multi-region (`persona_model` in `infra/session-grading/main.tf`) |
+
+Merging into `dev` deploys nothing. The dev web app and services run what was last merged into
+`staging` (the owner's promotion, [ci-deploy.md](ci-deploy.md)). Before a recording day, check that
+the last `staging` deploy run in GitHub Actions is green and came after every Issue you plan to show.
+
+Open the web app in one browser window with nothing else in it: no bookmarks bar and no other tabs.
+Set the zoom to 100% and the window to 1280 × 800 or larger.
+
+## 2. The demo student (once, owner-only)
+
+The demo student is a **new throwaway Google account** with a made-up name, such as "Demo Student".
+It's used only for demos (AD-5). Don't use your own account, a real student's or the #159 probe account.
+
+1. Create the Google account in a private window, with made-up profile details. Give it a unique
+   password kept in your password manager, and turn on 2-Step Verification with a passkey or an
+   authenticator app (no phone number needed). An approved account can run paid Gemini sessions,
+   so protect it like any other dev credential.
+2. On the web app, sign in with it and choose **Request access**. The app shows **Waiting for
+   approval**.
+3. **Owner-only step: approve it through the normal approval gate, off camera.** Until the admin
+   queue (#73) exists, that gate is the Firestore console, which lists other accounts' names and
+   emails, so never record it. Open the `(default)` database in the dev project, find
+   the `access/{uid}` record the request created, set `state` to `approved`, and **Save**. Nothing in
+   this repository automates this step, and nothing should.
+4. Choose **Check again**. The library should open. If the app shows **We couldn't check your
+   access** instead, the `state` probably didn't save (that happened on 2026-12-06). Open the record
+   again and check it.
+
+The account stays approved until you deny it or delete it. Deleting the account erases its record,
+and you'd approve it again. When the course's demo series ends, deny it.
+
+## 3. Pre-flight (every recording day, about 1 minute)
+
+Sign in with `gcloud auth login` as the project owner, then run this from the repository root:
+
+```powershell
+python scripts/demo_preflight.py
+```
+
+It checks the web app, accounts and session health through the gateway (it retries while a service
+starts from zero), that the scenario library refuses an anonymous caller, and that your login can
+read the Gemini model's catalogue entry in the `us` region. It generates nothing, costs nothing and
+prints status codes only, never a token or a response body. Every line must say `PASS`.
+
+| If this fails | Do this |
+|---|---|
+| `session service` or `accounts service` | Wait a minute and rerun. If it fails again, open the service's logs in Cloud Run, or roll back per [ci-deploy.md](ci-deploy.md#rollback). |
+| `scenario library route` says 404 | The deployed gateway is older than the library. Promote `dev` to `staging` first. |
+| `scenario library route` says `STOP` | The library answered without sign-in. Don't record. Treat it as a security incident. |
+| `Gemini` says 401 or 403 | Run `gcloud auth login` as the project owner and rerun. |
+| `Gemini` says no answer or 5xx | Check <https://status.cloud.google.com>. If Agent Platform is down, record with the backup slides. |
+
+Then **check by eye, signed in as the demo student:** the library shows exactly **two** scenario
+cards, the routine intake and the resistant client. The crisis scenario is off for the MVP (CD-6). Three
+cards mean the deployed version is older than #183: promote first.
+
+## 4. Warm up (untimed, before you press record)
+
+The services scale to zero, and a cold start takes about 13 seconds. Warm them up off camera:
+
+1. Open a scenario, go through preparation and start a **text** session.
+2. Send one short student turn, for example "Hi, I'm glad you came in today." Wait for the client's
+   reply. That reply proves the whole path works: gateway, session service and Gemini.
+3. End the session and go back to the library. Then reset (section 5).
+
+## 5. Reset between takes
+
+Each take starts from the library, with no session in progress.
+
+1. If a session is open, choose **End session** and confirm. Don't just close the tab in the middle
+   of a take.
+2. Go to the library and reload the page. That clears any start state the app keeps in memory.
+   You stay signed in.
+3. Check that the library shows two scenarios and no banner.
+
+The app asks the server not to keep transcripts (`save_transcript` is `false` in
+`apps/student/src/session/sessionApi.ts`), so a take leaves no transcript behind.
+
+## 6. Demo steps and backup slides (Update #3)
+
+Show the steps in this order. It's the roadmap order on the deck. Each step has a hidden backup slide
+named **"Backup: <step>"** in the deck's appendix. If a step fails live, say so in one sentence,
+switch to its backup slide, then come back to the browser for the next step.
+
+| # | Step | Issue | On the dev web app today |
+|---|---|---|---|
+| 1 | The library shows two scenarios | #183 | Live after the next promotion |
+| 2 | Preparation, then start a text session | #29, #32 | Live |
+| 3 | Conduct warning, then termination without a score | #33 | Not merged yet: use its backup slide |
+| 4 | A new session, ended normally | #32 | Live |
+| 5 | Grading of the completed session | #35, #36, #68 | Not merged yet: use its backup slide |
+| 6 | The feedback report | #38 | The screen is merged. Until grading (#35) hands it a report, a deployed build shows "No feedback report is open." Use its backup slide |
+| 7 | Voice failure recovery | #44 | Merged, but the deployed web build has no live voice yet. Use its backup slide |
+| 8 | In a terminal: the calibration runner and the safeguard test set | #47, #48 | Run them locally |
+
+For step 8, open a fresh terminal before you record: clear its history, sign in to gcloud and run
+the pre-flight beforehand, and never print environment variables, `.env` files or credentials on
+screen.
+
+Update this table whenever one of these Issues merges and is promoted. Before recording, do one dry
+run of the whole table that follows only this runbook.
+
+## Dry runs
+
+| Date | Deployed `staging` commit | Steps reached live | Evidence |
+|---|---|---|---|
+| (pending) | | | `specs/186-live-demo-runbook/` |
