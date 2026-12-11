@@ -4,7 +4,7 @@ import type { VoiceTurnResult } from '../src/voice/port';
 
 // The scripted voice adapter (#43, R8): what tests and the demo build stand on until a live adapter.
 
-const reply = (text: string, n: number): TurnResult => ({ kind: 'reply', reply: text, state: `state-${n}`, remainingMs: 500000 });
+const reply = (text: string, n: number): TurnResult => ({ kind: 'reply', reply: text, state: `state-${n}`, remainingMs: 500000, warning: false });
 
 function fake(overrides: Partial<FakeVoiceScript> = {}) {
   const send = jest.fn<Promise<TurnResult>, [string, string]>(async () => reply('Mostly tired.', 1));
@@ -198,5 +198,14 @@ describe('the fake voice adapter', () => {
     const playing = voice.speak(result.audio, { signal: new AbortController().signal });
     await jest.advanceTimersByTimeAsync('Mostly tired.'.length * 10);
     expect(await playing).toBe('spoken');
+  });
+
+  it.each(['interrupted', 'lost'] as const)('returns a scripted %s outcome without calling send or onSent', async (outcome) => {
+    const { voice, send } = fake({ turns: [{ heard: 'Dropped line', outcome }] });
+    const spoken = turn(voice);
+    voice.hear();
+    expect(await spoken.result).toEqual({ kind: outcome });
+    expect(spoken.onSent).not.toHaveBeenCalled();
+    expect(send).not.toHaveBeenCalled();
   });
 });

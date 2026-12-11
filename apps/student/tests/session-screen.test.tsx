@@ -19,7 +19,7 @@ const [routine, , crisis] = libraryItems;
 const name = routine.client_name;
 
 const started = (remaining = 600000) => ({ session_id: 'test-session-id', state: 'state-0', time_limit_ms: 600000, remaining_ms: remaining });
-const reply = (text: string, n: number, remaining = 500000) => ({ reply: text, state: `state-${n}`, remaining_ms: remaining });
+const reply = (text: string, n: number, remaining = 500000) => ({ reply: text, state: `state-${n}`, remaining_ms: remaining, conduct: 'none' });
 const ended = (by: 'student' | 'time_limit' = 'student') => ({ outcome: 'unscored', reason: 'grading_unavailable', ended_by: by });
 
 type Answer = unknown | Error | (() => Promise<unknown>);

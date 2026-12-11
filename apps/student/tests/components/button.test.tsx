@@ -55,6 +55,13 @@ describe('Button', () => {
     expect(screen.getByRole('button', { name: 'Save notes' })).toHaveStyle({ minHeight: 48 });
   });
 
+  it('shows a white focus ring instead on a dark surface (the report\'s ink card, #38)', async () => {
+    await render(<Button label="Leave report" tone="quiet" onDark onPress={jest.fn()} />);
+    const button = screen.getByRole('button', { name: 'Leave report' });
+    await fireEvent(button, 'focus');
+    expect(button).toHaveStyle({ ...ring, outlineColor: palette.white });
+  });
+
   it('shows the teal focus ring on an ivory gap while focused', async () => {
     await render(<Button label="Save notes" onPress={jest.fn()} />);
     const button = screen.getByRole('button', { name: 'Save notes' });

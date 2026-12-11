@@ -1,8 +1,9 @@
 import { useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native';
+import { AccessibilityInfo, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { documentTitle } from '../access/copy';
+import { Banner } from '../components/Banner';
 import { Button } from '../components/Button';
 import { Dialog } from '../components/Dialog';
 import { BodyText, moveFocus, StatusText, styles as pageStyles, type FocusTarget } from '../components/Page';
@@ -11,6 +12,9 @@ import { SessionTimer } from '../components/SessionTimer';
 import type { TextFieldInput } from '../components/TextField';
 import { useDocumentTitle } from '../components/useDocumentTitle';
 import type { ScenarioId } from '../library/scenarios';
+import { RecoveryCard } from '../report/StateCards';
+import { useLayoutMode } from '../theme/layout';
+import { spacing } from '../theme/spacing';
 import type { VoicePort } from '../voice/port';
 import type { Conversation } from './conversation';
 import { sessionCopy as copy } from './copy';
@@ -22,6 +26,8 @@ import { VoiceCheck } from './VoiceCheck';
 import { VoiceSession } from './VoiceSession';
 
 export const preparationFor = (scenario: ScenarioId) => ({ pathname: '/library/preparation', params: { scenario } }) as const;
+
+const conductWarningAnnouncement = `${copy.conductWarning.title} ${copy.conductWarning.body}`;
 
 type PracticeSessionProps = {
   request: StartRequest;
@@ -117,7 +123,8 @@ function ConversationScreen(props: ConversationScreenProps) {
   // Where focus goes back to when the end dialog is cancelled: the End session that opened it.
   const endOpener = useRef<FocusTarget>(null);
 
-  useDocumentTitle(documentTitle(phase.name === 'ended' ? copy.documentTitle.ended : copy.documentTitle.active(name)));
+  const over = phase.name === 'ended' || phase.name === 'conduct-ended';
+  useDocumentTitle(documentTitle(over ? copy.documentTitle.ended : copy.documentTitle.active(name)));
 
   useEffect(() => moveFocus(heading.current), []);
 
@@ -131,9 +138,27 @@ function ConversationScreen(props: ConversationScreenProps) {
     if (shownPhase === 'active' && from === 'starting') input.current?.focus();
     else if (shownPhase === 'turn-limit') focusWhenFree(() => moveFocus(endButton.current));
     else if (shownPhase === 'start-failed') moveFocus(Platform.OS === 'web' ? startAgainButton.current : cardHeading.current);
-    else if (shownPhase === 'start-refused' || shownPhase === 'lost' || shownPhase === 'ended')
+    else if (shownPhase === 'start-refused' || shownPhase === 'lost' || shownPhase === 'ended' || shownPhase === 'conduct-ended')
       focusWhenFree(() => moveFocus(cardHeading.current));
   }, [shownPhase, focusWhenFree]);
+
+  // The safeguards ended the session: capture and playback stop at once (#33).
+  const endedForConduct = shownPhase === 'conduct-ended';
+  useEffect(() => {
+    if (endedForConduct) voice?.release();
+  }, [endedForConduct, voice]);
+
+  // The conduct warning strip is an alert, which the web reads out as it appears. A native live
+  // region is not read when it mounts, so iOS and Android are told once, when the warning first
+  // shows, after the client's reply. A switch to text or a re-render doesn't say it again (#33).
+  const warned = holdsConversation(conversation) && conversation.warned;
+  const toldWarning = useRef(warned);
+  useEffect(() => {
+    const told = toldWarning.current;
+    toldWarning.current = warned;
+    if (!warned || told || Platform.OS === 'web') return;
+    AccessibilityInfo.announceForAccessibilityWithOptions(conductWarningAnnouncement, { queue: true });
+  }, [warned]);
 
   // A failed end puts its Try again under the keyboard on the web; screen readers hear the alert.
   const endFailed = conversation.notice === 'end-failed';
@@ -146,6 +171,7 @@ function ConversationScreen(props: ConversationScreenProps) {
     controller.endDialog.ask();
   };
 
+  const mode = useLayoutMode();
   const ending = phase.name === 'ending';
   const showsEnd = holdsConversation(conversation) && !outOfTime(conversation);
   const header = (
@@ -179,6 +205,12 @@ function ConversationScreen(props: ConversationScreenProps) {
     <SafeAreaView style={pageStyles.safeArea} edges={['top', 'left', 'right', 'bottom']}>
       <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         {header}
+        {warned ? (
+          // Above the voice or text body, so a switch to text keeps it without saying it again.
+          <View testID="conduct-warning" style={[styles.warning, mode === 'wide' && styles.warningWide]}>
+            <Banner tone="warning" title={copy.conductWarning.title}>{copy.conductWarning.body}</Banner>
+          </View>
+        ) : null}
         {holdsConversation(conversation) ? (
           inVoice ? (
             <VoiceSession
@@ -211,7 +243,7 @@ function ConversationScreen(props: ConversationScreenProps) {
               cardHeading={cardHeading}
               startAgainButton={startAgainButton}
               onStartAgain={(fromFailure) => {
-                if (!fromFailure && stage === 'voice') props.onNewTextSession();
+                if (!fromFailure) props.onNewTextSession();
                 controller.startAgain(fromFailure);
               }}
               onBackToLibrary={() => router.dismissTo('/library')}
@@ -321,6 +353,20 @@ function Outside(props: OutsideProps) {
           <Button tone="quiet" label={copy.backToLibrary} onPress={props.onBackToLibrary} />
         </SessionCard>
       );
+    case 'conduct-ended':
+      // No End session, no timer and nothing to grade: the only way on is back to the library (D-5).
+      return (
+        <RecoveryCard
+          testID="conduct-ended"
+          eyebrow={copy.conductEnded.eyebrow}
+          title={copy.conductEnded.title}
+          body={[copy.conductEnded.body]}
+          tone="rose"
+          level={2}
+          actions={[{ key: 'library', label: copy.conductEnded.action, onPress: props.onBackToLibrary }]}
+          headingRef={cardHeading}
+        />
+      );
     case 'ended': {
       const byTime = phase.endedBy === 'time_limit';
       const ended = byTime ? copy.ended.timeLimit : copy.ended.student;
@@ -345,4 +391,7 @@ function Outside(props: OutsideProps) {
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   starting: { width: '100%', maxWidth: 680, alignSelf: 'center' },
+  warning: { width: '100%', maxWidth: 820, alignSelf: 'center', paddingHorizontal: spacing[4], paddingTop: spacing[3] },
+  // Flush with the 820 px conversation card on wide screens (web-17).
+  warningWide: { paddingHorizontal: 0 },
 });

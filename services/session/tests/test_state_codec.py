@@ -354,3 +354,107 @@ def test_t9_the_largest_signable_state_verifies_and_one_more_character_is_refuse
     assert CODEC.verify(largest) == sized_state(low)
     with pytest.raises(StateTooLarge):
         CODEC.sign(sized_state(low + 1))
+
+
+# The conduct warning: which student turn drew it, and the count (#33 T3, SAF-2)
+
+
+def warned_turns(flags: tuple[bool, bool] = (True, False)) -> list[dict[str, Any]]:
+    return [
+        {
+            "speaker": "student",
+            "text": "Synthetic.",
+            "at_ms": 0,
+            "conduct_warning": flags[0],
+        },
+        {
+            "speaker": "client",
+            "text": "Synthetic.",
+            "at_ms": 1,
+            "conduct_warning": flags[1],
+        },
+    ]
+
+
+def test_t3_a_warned_student_turn_and_its_count_sign_and_verify() -> None:
+    warned = state(
+        conduct_warnings=1,
+        turns=[
+            StateTurn(
+                speaker="student", text="Synthetic.", at_ms=0, conduct_warning=True
+            ),
+            StateTurn(speaker="client", text="Synthetic.", at_ms=1),
+        ],
+    )
+
+    verified = CODEC.verify(CODEC.sign(warned))
+
+    assert verified == warned
+    assert [t.conduct_warning for t in verified.turns] == [True, False]
+    assert verified.conduct_warnings == 1
+
+
+def test_t3_a_turn_has_no_warning_unless_it_drew_one() -> None:
+    assert [t.conduct_warning for t in state().turns] == [False, False]
+
+
+def test_t3_a_turn_signed_without_the_flag_reads_as_not_warned() -> None:
+    data = payload_json(turns=[{"speaker": "student", "text": "Hi.", "at_ms": 0}])
+
+    verified = CODEC.verify(forge(encode_json(data)))
+
+    assert verified.turns[0].conduct_warning is False
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        pytest.param(
+            payload_json(conduct_warnings=1), id="count-without-a-flagged-turn"
+        ),
+        pytest.param(
+            payload_json(conduct_warnings=0, turns=warned_turns()),
+            id="flagged-turn-without-the-count",
+        ),
+        pytest.param(
+            payload_json(conduct_warnings=1, turns=warned_turns((False, True))),
+            id="flagged-client-turn",
+        ),
+        pytest.param(
+            payload_json(conduct_warnings=1, turns=warned_turns((True, True))),
+            id="client-and-student-flagged",
+        ),
+        pytest.param(
+            payload_json(
+                conduct_warnings=1,
+                turns=[{**warned_turns()[0], "conduct_warning": "true"}],
+            ),
+            id="string-flag",
+        ),
+        pytest.param(
+            payload_json(
+                conduct_warnings=1,
+                turns=[{**warned_turns()[0], "conduct_warning": 1}],
+            ),
+            id="int-flag",
+        ),
+        pytest.param(
+            payload_json(
+                conduct_warnings=1,
+                turns=[warned_turns()[0], warned_turns()[1], warned_turns()[0]],
+            ),
+            id="two-flagged-student-turns",
+        ),
+    ],
+)
+def test_t3_a_warning_count_that_does_not_match_the_flags_is_state_invalid(
+    data: dict[str, Any],
+) -> None:
+    rejected(forge(encode_json(data)))
+
+
+def test_t3_a_mismatched_count_cannot_be_built_either() -> None:
+    with pytest.raises(ValueError):
+        state(conduct_warnings=1)
+    with pytest.raises(ValueError):
+        StateTurn(speaker="client", text="Synthetic.", at_ms=0, conduct_warning=True)

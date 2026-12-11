@@ -30,6 +30,13 @@ export const focusStyles = StyleSheet.create({
     outlineStyle: 'solid',
     outlineOffset: 3,
   },
+  // A white ring for controls on the ink keep-your-report card, where teal wouldn't show (#38).
+  ringOnDark: {
+    outlineColor: palette.white,
+    outlineWidth: 3,
+    outlineStyle: 'solid',
+    outlineOffset: 3,
+  },
   // The same ring drawn inside the control, for controls that sit flush with a screen edge (the tab
   // bar), where an outside ring would be clipped.
   insetRing: {

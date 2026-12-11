@@ -101,7 +101,7 @@ async function send(text: string) {
 }
 
 it('never hands what was said, or the session state, to storage, logs or navigation', async () => {
-  const replies: unknown[] = [{ reply: REPLY, state: `${STATE}-1`, remaining_ms: 500000 }, new ApiError(503, 'persona_unavailable')];
+  const replies: unknown[] = [{ reply: REPLY, state: `${STATE}-1`, remaining_ms: 500000, conduct: 'none' }, new ApiError(503, 'persona_unavailable')];
   testApi.mockImplementation(async (path) => {
     if (path === '/v1/sessions') return started();
     if (path === '/v1/sessions/end') return { outcome: 'unscored', reason: 'grading_unavailable', ended_by: 'student' };
@@ -142,6 +142,36 @@ it('never hands what was said, or the session state, to storage, logs or navigat
   await fireEvent.press(within(await screen.findByLabelText(sessionCopy.leave.title)).getByRole('button', { name: sessionCopy.leave.confirm }));
   await waitFor(() => expect(screen).toHavePathname('/library/preparation'));
   // The recorder did see the screens navigate, so a clean record means something.
+  expect(mockRouterCalls.length).toBeGreaterThan(0);
+  expectNoLeak();
+});
+
+it('never hands what was said to logs, storage or navigation when the safeguards warn and then end the session (#33, AC4)', async () => {
+  const replies: unknown[] = [
+    { reply: REPLY, state: `${STATE}-1`, remaining_ms: 500000, conduct: 'warning' },
+    { reply: null, state: null, remaining_ms: null, conduct: 'ended' },
+  ];
+  testApi.mockImplementation(async (path) => {
+    if (path === '/v1/sessions') return started();
+    if (path === '/v1/sessions/turns') return replies.shift();
+    return respond(path);
+  });
+  await signInForTest('approved');
+  const expectNoLeak = watchEveryExit(
+    await renderRouter('./src/app', { initialUrl: `/library/preparation?scenario=${routine.id}` }),
+  );
+
+  await startFromPreparation();
+  await send(`${TURN}-warned`);
+  expect(await screen.findByText(REPLY)).toBeVisible();
+  expect(screen.getByText(sessionCopy.conductWarning.title)).toBeVisible();
+  expectNoLeak();
+
+  await send(`${TURN}-ended`);
+  expect(await screen.findByRole('heading', { name: sessionCopy.conductEnded.title })).toBeVisible();
+  expect(screen.queryByText(new RegExp(`${TURN}|${REPLY}`))).toBeNull();
+  await fireEvent.press(screen.getByRole('button', { name: sessionCopy.conductEnded.action }));
+  await waitFor(() => expect(screen).toHavePathname('/library'));
   expect(mockRouterCalls.length).toBeGreaterThan(0);
   expectNoLeak();
 });

@@ -12,6 +12,7 @@ from fastapi.testclient import TestClient
 from cst_session.api import create_app
 from cst_session.identity.domain import AccessState, Rejected, Student, Unavailable
 from cst_session.scenarios import Catalogue
+from tests.conduct_fakes import FakeConduct
 from tests.lifecycle_fakes import OTHER_OWNER, OWNER, FakePersona, Harness, harness
 
 TOKEN = "synthetic-id-token-1"
@@ -121,8 +122,9 @@ def api(
     persona: FakePersona | None = None,
     origins: tuple[str, ...] = (ORIGIN,),
     catalogue: Catalogue | None = None,
+    conduct: FakeConduct | None = None,
 ) -> Api:
-    h = harness(persona=persona, catalogue=catalogue)
+    h = harness(persona=persona, catalogue=catalogue, conduct=conduct)
     auth = FakeAuth()
     store = FakeStore()
     app = create_app(auth, store, h.sessions, origins)
