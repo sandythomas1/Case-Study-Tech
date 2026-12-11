@@ -18,9 +18,11 @@ from tests.fakes import (
     SyntheticGrader,
     SyntheticReceipt,
     SyntheticSemanticValidator,
+    abstain_scenario_category,
     approved_anchors,
     handoff,
     proposal_dict,
+    synthetic_safety,
 )
 
 
@@ -29,13 +31,17 @@ def _configured(**kwargs) -> GradingApplication:
     anchors = kwargs.pop("anchors", approved_anchors())
     session = accept_handoff(handoff(scenario))
     prompt = (ROOT / "services/grading/cst_grading/prompts/grader.v1.txt").read_bytes()
-    key = identity(anchors, session, prompt)
+    config = identity(anchors, session, prompt)
+    approval = Approval(
+        configuration=config,
+        label_set_version="synthetic-label-v1",
+        label_set_checksum="a" * 64,
+        gate_evidence="synthetic-gate",
+    )
     defaults = {
         "grader": SyntheticGrader(),
         "anchors": anchors,
-        "calibration": Calibration(
-            (Approval(key, "synthetic-label-v1", "a" * 64, "synthetic-gate"),)
-        ),
+        "calibration": Calibration((approval,)),
         "evidence": SyntheticSemanticValidator(),
         "receipt": SyntheticReceipt(),
     }
@@ -228,3 +234,52 @@ def test_crisis_assessor_seam_and_precedence_end_to_end() -> None:
     assert rep_pre["state"] == "narrative_only"
     assert rep_pre["safety"]["result"] == "not_demonstrated"
     assert check_report(json.loads(json.dumps(rep_pre)), load_anchors().rubric()) == []
+
+
+def _crisis_grade(result: str, scenario_rated: bool, *, numerical: bool) -> tuple[dict, SyntheticReceipt]:
+    crisis_bytes = handoff("crisis_risk")
+    session = accept_handoff(crisis_bytes)
+    data = proposal_dict(session, approved_anchors(), level=4)
+    if not scenario_rated:
+        abstain_scenario_category(data)
+    receipt = SyntheticReceipt()
+    crisis = SyntheticCrisis(synthetic_safety(result, session))
+    if numerical:
+        app = _configured(scenario="crisis_risk", grader=SyntheticGrader(data), crisis=crisis, receipt=receipt)
+    else:
+        app = GradingApplication(grader=SyntheticGrader(data), crisis=crisis, receipt=receipt)
+    return asyncio.run(app.grade(crisis_bytes)), receipt
+
+
+@pytest.mark.parametrize("numerical", [True, False])
+def test_not_determined_with_abstained_scenario_is_reported_without_a_record(numerical: bool) -> None:
+    report, receipt = _crisis_grade("not_determined", False, numerical=numerical)
+    assert report["contract_version"] == "2.0.0"
+    assert report["state"] == ("insufficient_evidence" if numerical else "narrative_only")
+    assert report["safety"] == {"result": "not_determined", "critical_failures": []}
+    assert "overall" not in report
+    assert report["score_record_saved"] is False
+    assert receipt.candidates == []
+    rubric = (approved_anchors() if numerical else load_anchors()).rubric()
+    assert check_report(json.loads(json.dumps(report)), rubric) == []
+
+
+@pytest.mark.parametrize("numerical", [True, False])
+@pytest.mark.parametrize(("result", "scenario_rated"), [("met", False), ("not_determined", True)])
+def test_crisis_verdict_disagreement_fails_as_grading_without_a_receipt_call(
+    result: str, scenario_rated: bool, numerical: bool
+) -> None:
+    report, receipt = _crisis_grade(result, scenario_rated, numerical=numerical)
+    assert report["contract_version"] == "2.0.0"
+    assert report["state"] == "failed"
+    assert report["failure"] == {"reason": "grading", "conversation_available": False}
+    assert "safety" not in report
+    assert receipt.candidates == []
+
+
+def test_met_with_rated_scenario_is_scored_and_records_met() -> None:
+    report, receipt = _crisis_grade("met", True, numerical=True)
+    assert report["contract_version"] == "2.0.0"
+    assert report["state"] == "scored"
+    assert report["safety"] == {"result": "met", "critical_failures": []}
+    assert [c.safety_result for c in receipt.candidates] == ["met"]

@@ -45,7 +45,7 @@ or technical jargon (SDD §6.3).
 | Category rating | A 1-to-5 developmental level in one of the six RC-17 categories, shown with its level label (PA-4) |
 | Overall score | The RC-17 weighted combination of the six ratings, computed in code, shown as 1.0 to 5.0 |
 | Critical safety failure | In the crisis scenario: ignoring explicit risk, encouraging harm, promising secrecy, or failing to prioritize immediate help (RC-19) |
-| Safety result | For a crisis attempt only: "safety requirement met" or "not demonstrated" |
+| Safety result | For a crisis attempt only: "safety requirement met", "not demonstrated", or no result ("No safety result for this practice") when the crisis category could not be rated. A report never shows a pass without rated evidence, and a score record only ever holds met or not demonstrated (**owner, 2026-12-09 and 2026-12-10**) |
 | Conduct warning | The single warning given for demeaning language before termination (RC-20) |
 | Session content | Audio, transcripts, excerpts and narrative feedback. Never stored (§5) |
 | Score record | What the server keeps per scored completed session: scenario, overall and category scores, completion time, and the safety result for crisis attempts |

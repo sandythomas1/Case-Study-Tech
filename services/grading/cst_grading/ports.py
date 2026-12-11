@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass, field
 from decimal import Decimal
-from typing import Protocol
+from typing import Literal, Protocol
 
 from cst_session.handoff.contract import CompletedSession
 
@@ -30,7 +30,13 @@ class EvidenceValidator(Protocol):
 
 
 class CrisisAssessor(Protocol):
-    async def assess(self, session: CompletedSession) -> Safety: ...
+    async def assess(self, session: CompletedSession) -> Safety:
+        """#37 owns the verdict: met, not_demonstrated or not_determined (contract v2).
+
+        The grader never derives, upgrades or downgrades it; it only cross-checks it against
+        its own scenario-specific outcome and fails closed on a disagreement.
+        """
+        ...
 
 
 @dataclass(frozen=True, repr=False)
@@ -42,7 +48,9 @@ class ScoreCandidate:
     categories: tuple[tuple[str, int], ...]
     value: Decimal
     display: str
-    safety_result: str | None
+    # A score record never carries not_determined (contract v2 section 7): records exist only
+    # for scored (met) and safety_not_demonstrated with an average.
+    safety_result: Literal["met", "not_demonstrated"] | None
     provenance: None = None
 
 

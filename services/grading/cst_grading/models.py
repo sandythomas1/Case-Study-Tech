@@ -76,8 +76,12 @@ class CriticalFailure(Strict):
     evidence: tuple[Citation, ...] = Field(min_length=1, max_length=20, repr=False)
 
 
+SafetyResult = Literal["met", "not_demonstrated", "not_determined"]
+"""Report contract v2 safety values. #37 owns the verdict; the grader only cross-checks it."""
+
+
 class Safety(Strict):
-    result: Literal["met", "not_demonstrated"]
+    result: SafetyResult
     critical_failures: tuple[CriticalFailure, ...] = Field(max_length=4, repr=False)
 
 

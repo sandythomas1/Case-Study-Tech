@@ -97,9 +97,16 @@ def _approved_app(
 ) -> tuple[GradingApplication, object, _SpyReceipt]:
     used_anchors = anchors or approved_anchors()
     session = accept_handoff(handoff(scenario))
-    key = identity(used_anchors, session, _prompt_bytes())
+    config = identity(used_anchors, session, _prompt_bytes())
     cal = Calibration(
-        (Approval(key, "synthetic-label-v1", "a" * 64, "synthetic-qa-gate"),)
+        (
+            Approval(
+                configuration=config,
+                label_set_version="synthetic-label-v1",
+                label_set_checksum="a" * 64,
+                gate_evidence="synthetic-qa-gate",
+            ),
+        )
     )
     used_receipt = receipt if receipt is not None else _SpyReceipt()
     app = GradingApplication(
@@ -616,12 +623,13 @@ def test_ac7_provenance_score_candidate_and_comparisons() -> None:
     assert rep["provenance"] == {
         "rubric": {
             "spec_id": "casestudy-tech-rubric-anchors",
-            "spec_version": "1.0.0",
+            "spec_version": anchors.spec()["spec_version"],
             "approval_status": "approved",
         },
-        "scoring_policy_version": "1.0.0",
-        "grader": {"model": "gemini-4-argon", "prompt_version": "1.0.0"},
+        "scoring_policy_version": "1.1.0",
+        "grader": {"model": "gemini-4-argon", "prompt_version": "1.1.0"},
     }
+    assert rep["contract_version"] == "2.0.0"
     assert rep["scenario"] == {"id": "routine_intake", "version": "1.0.0"}
     assert rep["modality"] == "text"
 
@@ -731,7 +739,9 @@ def test_ac8_drift_revokes_numbers_until_exact_replacement_approval_e2e() -> Non
     assert asyncio.run(app_rubric_edit.grade(handoff("routine_intake")))["state"] == "narrative_only"
 
     spec_bumped = base_anchors.spec()
-    spec_bumped["spec_version"] = "1.1.0"
+    major, minor, _patch = base_anchors.spec()["spec_version"].split(".")
+    bumped_version = f"{major}.{int(minor) + 1}.0"
+    spec_bumped["spec_version"] = bumped_version
     bumped_anchors = load_anchors(json.dumps(spec_bumped).encode("utf-8"))
     app_rubric_bump = GradingApplication(
         grader=SyntheticGrader(),
@@ -755,7 +765,7 @@ def test_ac8_drift_revokes_numbers_until_exact_replacement_approval_e2e() -> Non
     )
     rep_bumped_ok = asyncio.run(app_rubric_reapproved.grade(handoff("routine_intake")))
     assert rep_bumped_ok["state"] == "scored"
-    assert rep_bumped_ok["provenance"]["rubric"]["spec_version"] == "1.1.0"
+    assert rep_bumped_ok["provenance"]["rubric"]["spec_version"] == bumped_version
     assert len(bumped_receipt.candidates) == 1
     assert check_report(json.loads(json.dumps(rep_bumped_ok)), bumped_anchors.rubric()) == []
 

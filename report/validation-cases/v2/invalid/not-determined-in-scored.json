@@ -1,0 +1,12 @@
+{
+  "case": "not_determined in a scored crisis report, where every category is rated.",
+  "base": "scored-crisis-met.json",
+  "patch": [
+    {
+      "op": "replace",
+      "path": "/safety/result",
+      "value": "not_determined"
+    }
+  ],
+  "rejects_because": "a crisis report needs safety met"
+}

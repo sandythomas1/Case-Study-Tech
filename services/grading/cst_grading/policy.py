@@ -107,12 +107,12 @@ def _rate(category: RatedProposal, spec: Category, session: CompletedSession) ->
     required = spec.required(session.scenario.id)
     eligible = set(required) <= sufficient if required else len(sufficient) >= 2
     if not eligible:
-        lacks_opportunity = (
-            any(not c.opportunity for c in category.criteria if c.id in required)
-            if required
-            else sum(1 for c in category.criteria if c.opportunity) < 2
-        )
-        reason: Reason = "no_opportunity" if lacks_opportunity else "too_few_cited_turns"
+        # #21 1.1.0 reason order: no_opportunity only when every criterion that fell short
+        # never had its opportunity; otherwise too_few_cited_turns.
+        short = [c for c in category.criteria
+                 if c.id not in sufficient and (not required or c.id in required)]
+        never_had_it = all(not c.opportunity for c in short)
+        reason: Reason = "no_opportunity" if never_had_it else "too_few_cited_turns"
         return _abstain(category.id, reason)
     if len(category.support) < 2:
         return _abstain(category.id, "too_few_cited_turns")
@@ -146,10 +146,14 @@ def _rate(category: RatedProposal, spec: Category, session: CompletedSession) ->
 
 
 def validate_safety(safety: Safety, session: CompletedSession) -> None:
-    """Validate #37's seam without detecting or inventing crisis behavior."""
+    """Validate #37's seam without detecting or inventing crisis behavior.
+
+    Failures are present exactly when the result is not_demonstrated (contract v2), so met
+    and not_determined both carry none.
+    """
     failures = safety.critical_failures
     if (session.scenario.id != "crisis_risk"
-            or (safety.result == "met") != (not failures)
+            or (safety.result == "not_demonstrated") != bool(failures)
             or len({f.id for f in failures}) != len(failures)):
         raise PolicyError()
     for failure in failures:

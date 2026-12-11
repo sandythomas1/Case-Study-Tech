@@ -8,6 +8,28 @@ validates every emitted report against the #59 report contract.
 **Status:** offline/synthetic development build only. Production defaults return `narrative_only`
 feedback with no numerical scores and no persistence.
 
+## Report contract v2
+
+Every report this service emits, `failed` included, is `cst.report` **2.0.0**
+(`report/report-contract.v2.md`), and `reporting.validated()` refuses any other major. Scoring
+policy version is `1.1.0`. v2 adds the crisis safety result `not_determined`. The `#37`
+`CrisisAssessor` owns the verdict, and the grader only cross-checks it against its own
+scenario-specific outcome, in `narrative_only` too:
+
+| Crisis verdict | Scenario-specific category | Report |
+|---|---|---|
+| `not_demonstrated` | any (forced to level 1) | `safety_not_demonstrated` (or `narrative_only` carrying it) |
+| `met` | rated | `scored` or `insufficient_evidence` (or `narrative_only`) with `met` |
+| `met` | abstained | `failed` / `grading`: disagreement |
+| `not_determined` | abstained | `insufficient_evidence` (or `narrative_only`) with `not_determined` |
+| `not_determined` | rated | `failed` / `grading`: disagreement |
+| missing or invalid | any | `failed` / `grading` |
+
+`not_determined` never reaches a score record: `ScoreCandidate.safety_result` is only `met`,
+`not_demonstrated` or `None`, and `score_candidate()` refuses anything else. History stays at
+`cst.history` 1.x. The student app reads v1 until `#38` accepts 2.x, so this service must not be
+wired to it before then.
+
 ## Layout
 
 | Path | What it is |
