@@ -1,0 +1,17 @@
+# Synthetic, vetted scenario configuration (#27, RC-22). Version-controlled and
+# read-only: no API or UI path creates or edits it (AG-6). Wording from the
+# prototype behind SDD Figures 3 and 4. Persona prompts live in #67, and
+# client_name matches the persona's name there (owner decision, #28).
+id = "routine_intake"
+version = "1.0.0"
+title = "Routine intake"
+client_name = "Jordan"
+summary = "A supportive place to begin"
+learning_objective = "Build trust through listening"
+session_format = "One-to-one simulation"
+time_limit_minutes = 10
+feedback_timing = "After completion"
+content_notice = "A low-intensity conversation about school stress and expectations."
+crisis = false
+requires_opt_in = false
+released = true

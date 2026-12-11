@@ -1,0 +1,14 @@
+# Reviewed false positives only, one gitleaks fingerprint per line (docs/CI.md "Secret scan hardening").
+# Never add a real secret here: rotate it, then remove it from history.
+
+# SECRET_SENTINEL in the #31 session tests: base64 of the literal text "secret-sentinel-value",
+# a synthetic value the tests use to prove the signing key is never logged. Not a credential.
+# History scan (git mode): commit-relative path.
+9e9d7a59fabe2b499d536a8e79a3058ba237bafc:services/session/tests/test_session_main.py:generic-api-key:19
+# The tree now computes the value instead of holding the literal (#20), so the tree scan
+# needs no entry. The line-pinned tree entry broke as soon as lines above it moved.
+
+# KEY in the #20 speech-selection tests (commit 16c8000 only): the made-up string
+# "synthetic-deepgram-key-7c2a" used to prove the Deepgram key never appears in reprs or errors.
+# Not a credential. The tree now uses repeated filler, so only the history entry is needed.
+16c8000d938261d620917b1f129498979d1aa03a:services/session/tests/test_speech_provider_selection.py:generic-api-key:26

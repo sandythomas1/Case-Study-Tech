@@ -1,0 +1,253 @@
+import { useNavigation, usePreventRemove, type NavigationAction } from 'expo-router';
+import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
+import { session } from '../auth/runtime';
+import type { VoicePort, VoiceTurnResult } from '../voice/port';
+import {
+  canSend,
+  conversationReducer,
+  initialConversation,
+  mustEndNow,
+  prepareMessage,
+  remainingMsAt,
+  type Conversation,
+  type Phase,
+} from './conversation';
+import { endSession, sendTurn, startSession } from './sessionApi';
+import type { StartRequest } from './startRequest';
+import { useAppAway } from './useAppAway';
+import { useNow } from './useNow';
+import { usePageHide } from './usePageHide';
+
+// Where the practice screen is: the voice check (#43), or the conversation by voice or in text.
+export type Stage = 'check' | 'voice' | 'text';
+
+const named = (conversation: Conversation, ...names: Phase['name'][]) => names.includes(conversation.phase.name);
+
+// The conversation is held, so leaving would drop it: the leave dialog guards it.
+export const holdsConversation = (conversation: Conversation) =>
+  named(conversation, 'active', 'sending', 'retry', 'turn-limit', 'time-up', 'ending');
+
+// The time ran out, so the clock shows 00:00 until the ended card replaces it.
+export const outOfTime = (conversation: Conversation) =>
+  named(conversation, 'time-up') || (conversation.phase.name === 'ending' && conversation.phase.resume === 'time-up');
+
+// The clock counts down in these. Starting has no clock yet, and the end replaces it.
+const counting = (conversation: Conversation) => holdsConversation(conversation) && !outOfTime(conversation);
+
+// What happened to a spoken turn, for the voice view: the result, unless it was stopped before
+// anything was sent.
+export type VoiceTurnOutcome = Exclude<VoiceTurnResult, { kind: 'cancelled' }>;
+
+// One practice conversation (#32, #43): the started session, its turns, its signed state, its timer,
+// its end and the guards around it. The voice and text views are two renderings of it, so switching
+// from voice to text keeps every turn (R4). Everything stays in this hook's memory: nothing said
+// reaches storage, the URL, logs or analytics (R5, DAT-1).
+export function useConversation(request: StartRequest, stage: Stage) {
+  const { scenarioId, optedIn } = request;
+  const navigation = useNavigation();
+  const [conversation, dispatch] = useReducer(conversationReducer, initialConversation);
+  // A start retried from the failure card keeps that card up, with its button busy, until it settles.
+  const [retryingStart, setRetryingStart] = useState(false);
+  // Changes with each failed start, so the failure is read out again.
+  const [failedStarts, setFailedStarts] = useState(0);
+  const [confirmingEnd, setConfirmingEnd] = useState(false);
+  const [blockedLeave, setBlockedLeave] = useState<NavigationAction>();
+  const [leaving, setLeaving] = useState(false);
+  const mounted = useRef(false);
+  const startedOnce = useRef(false);
+  // While a dialog is open or still closing, focus moves wait for it to close (on web, React Native
+  // Web's focus trap would pull them back and its close would undo them).
+  const dialogOpen = useRef(false);
+  const pendingFocus = useRef<() => void>(undefined);
+  const focusWhenFree = useCallback((move: () => void) => {
+    if (dialogOpen.current) pendingFocus.current = move;
+    else move();
+  }, []);
+  const dialogClosed = useCallback(() => {
+    dialogOpen.current = false;
+    const move = pendingFocus.current;
+    pendingFocus.current = undefined;
+    move?.();
+  }, []);
+
+  // While the app is out of sight, the conversation is covered (see PrivacyCover).
+  const away = useAppAway();
+
+  const now = useNow(counting(conversation));
+  const remainingMs = remainingMsAt(conversation, now);
+  const remainingSeconds = outOfTime(conversation) ? 0 : Math.ceil((remainingMs ?? 0) / 1000);
+
+  // Results that arrive after the student has left are dropped with the screen.
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+
+  const begin = useCallback(async () => {
+    const result = await startSession(session, { scenarioId, optedIn });
+    if (!mounted.current) return;
+    if (result.kind === 'failed') setFailedStarts((count) => count + 1);
+    setRetryingStart(false);
+    dispatch({ type: 'start-result', result, at: Date.now() });
+  }, [scenarioId, optedIn]);
+
+  // One start per visit, even when development mode runs effects twice. The voice check starts
+  // nothing: the session starts when the student leaves it.
+  const checking = stage === 'check';
+  useEffect(() => {
+    if (checking || startedOnce.current) return;
+    startedOnce.current = true;
+    void begin();
+  }, [begin, checking]);
+
+  const startAgain = useCallback(
+    (fromFailure: boolean) => {
+      setRetryingStart(fromFailure);
+      dispatch({ type: 'start' });
+      void begin();
+    },
+    [begin],
+  );
+
+  const setDraft = useCallback((text: string) => dispatch({ type: 'draft', text }), []);
+
+  // Sends the typed message. False when there is nothing to send.
+  function sendText(): boolean {
+    const text = prepareMessage(conversation.draft);
+    const token = conversation.token;
+    if (!canSend(conversation) || text === undefined || token === undefined) return false;
+    dispatch({ type: 'send' });
+    void sendTurn(session, token, text).then((result) => {
+      if (mounted.current) dispatch({ type: 'turn-result', result, at: Date.now() });
+    });
+    return true;
+  }
+
+  // Listens for one spoken turn through `voice` and sends it. The result is kept here, not in the
+  // voice view, so a reply that lands after a switch to text still joins the conversation (R4).
+  // `onOutcome` hears the result first, in the same update, so the view never shows a moment
+  // between the reply arriving and the reply playing.
+  const token = conversation.token;
+  const takeVoiceTurn = useCallback(
+    async (voice: VoicePort, signal: AbortSignal, onOutcome: (outcome: VoiceTurnOutcome) => void) => {
+      if (token === undefined) return;
+      let sent = false;
+      let result: VoiceTurnResult;
+      try {
+        result = await voice.takeTurn(token, {
+          signal,
+          onSent: () => {
+            sent = true;
+            if (mounted.current) dispatch({ type: 'voice-sent' });
+          },
+        });
+      } catch {
+        if (!mounted.current) return;
+        if (sent || !signal.aborted) {
+          dispatch({ type: 'voice-interrupted' });
+          onOutcome({ kind: 'interrupted' });
+        }
+        return;
+      }
+      if (!mounted.current) return;
+      if (result.kind === 'cancelled') {
+        if (sent) dispatch({ type: 'voice-interrupted' });
+        return;
+      }
+      onOutcome(result);
+      if (result.kind === 'interrupted') {
+        dispatch({ type: 'voice-interrupted' });
+        return;
+      }
+      if (result.kind === 'reply') {
+        const { heard, reply, state, remainingMs: left, warning } = result;
+        dispatch({ type: 'turn-result', heard, result: { kind: 'reply', reply, state, remainingMs: left, warning }, at: Date.now() });
+      } else dispatch({ type: 'turn-result', result, at: Date.now() });
+    },
+    [token],
+  );
+
+  const finish = useCallback(() => {
+    const held = conversation.token;
+    if (held === undefined) return;
+    dispatch({ type: 'end' });
+    void endSession(session, held).then((result) => {
+      if (mounted.current) dispatch({ type: 'end-result', result });
+    });
+  }, [conversation.token]);
+
+  // The time ran out on this device: close the box and any end dialog. The server agrees, since it
+  // set the time.
+  const timeIsUp = remainingMs === 0 && named(conversation, 'active', 'sending', 'retry', 'turn-limit');
+  useEffect(() => {
+    if (!timeIsUp) return;
+    setConfirmingEnd(false);
+    dispatch({ type: 'time-up' });
+  }, [timeIsUp]);
+
+  // At the time limit the app ends the session itself, once no turn is in flight.
+  const endNow = mustEndNow(conversation);
+  useEffect(() => {
+    if (endNow) finish();
+  }, [endNow, finish]);
+
+  // Back, a swipe or the Android back button while a conversation is held asks first (R5). Signing
+  // out or losing access still leaves at once.
+  usePreventRemove(holdsConversation(conversation) && !leaving, ({ data }) => {
+    dialogOpen.current = true;
+    setBlockedLeave(data.action);
+  });
+  useEffect(() => {
+    if (leaving && blockedLeave) navigation.dispatch(blockedLeave);
+  }, [leaving, blockedLeave, navigation]);
+
+  // On the web, leaving the page for another site drops the conversation and its state first, so a
+  // page the browser keeps for Back holds none of it (DAT-1). Coming back shows the lost card.
+  const onAbandon = useRef<() => void>(undefined);
+  usePageHide(() => {
+    setConfirmingEnd(false);
+    setBlockedLeave(undefined);
+    dispatch({ type: 'abandon' });
+    onAbandon.current?.();
+  });
+
+  const askToEnd = useCallback(() => {
+    dialogOpen.current = true;
+    setConfirmingEnd(true);
+  }, []);
+
+  return {
+    conversation,
+    away,
+    remainingSeconds,
+    retryingStart,
+    failedStarts,
+    startAgain,
+    setDraft,
+    sendText,
+    takeVoiceTurn,
+    finish,
+    focusWhenFree,
+    dialogClosed,
+    // Runs when the page is put away, after everything held is dropped.
+    onAbandon,
+    endDialog: {
+      open: confirmingEnd,
+      ask: askToEnd,
+      cancel: () => setConfirmingEnd(false),
+      confirm: () => {
+        setConfirmingEnd(false);
+        finish();
+      },
+    },
+    leaveDialog: {
+      open: blockedLeave !== undefined && !leaving,
+      stay: () => setBlockedLeave(undefined),
+      leave: () => setLeaving(true),
+    },
+  };
+}
+
+export type ConversationController = ReturnType<typeof useConversation>;
