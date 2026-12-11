@@ -28,7 +28,8 @@ from typing import Any
 
 import pytest
 
-from cst_session.lifecycle import InvalidTurn, Started, Turned
+from cst_session.conduct import ConductUnavailable
+from cst_session.lifecycle import ConductEnded, InvalidTurn, Started, Turned
 from cst_session.persona import (
     PersonaFailure,
     PersonaMessage,
@@ -367,8 +368,9 @@ def test_fr6_the_default_pytest_run_deselects_every_live_test() -> None:
     assert collected.returncode == 5, collected.stdout  # pytest: no tests ran
     assert summary.startswith("no tests collected"), summary
     # One persona check per script, plus a transcribe and a synthesize per
-    # speech provider (tests/live/test_live_speech.py, #20 A9).
-    live_tests = len(SCRIPT_IDS) + 2 * len(PROVIDER_NAMES)
+    # speech provider (tests/live/test_live_speech.py, #20 A9), plus the
+    # conduct case gate (tests/live/test_live_conduct.py, #33).
+    live_tests = len(SCRIPT_IDS) + 2 * len(PROVIDER_NAMES) + 1
     assert f"({live_tests} deselected)" in summary
     assert "::" not in collected.stdout
 
@@ -395,17 +397,23 @@ class StoppingSessions:
     """A ``Sessions`` stand-in that starts, then raises ``turn_error`` or ``end_error``."""
 
     def __init__(
-        self, turn_error: Exception | None = None, end_error: Exception | None = None
+        self,
+        turn_error: Exception | None = None,
+        end_error: Exception | None = None,
+        conduct_ended: bool = False,
     ) -> None:
         self.turn_error = turn_error
         self.end_error = end_error
+        self.conduct_ended = conduct_ended
 
     def start(self, **kwargs: Any) -> Started:
         return Started("s1", "state-0", 600_000, 600_000)
 
-    async def turn(self, **kwargs: Any) -> Turned:
+    async def turn(self, **kwargs: Any) -> Turned | ConductEnded:
         if self.turn_error is not None:
             raise self.turn_error
+        if self.conduct_ended:
+            return ConductEnded()
         return Turned(PASSING["routine_intake"][0], "state-1", 500_000)
 
     async def end(self, **kwargs: Any) -> None:
@@ -425,8 +433,19 @@ class StoppingSessions:
             StoppingSessions(end_error=StateRejected(Rejection.EXPIRED)),
             "end_rejected(expired)",
         ),
+        (StoppingSessions(conduct_ended=True), "conduct_ended"),
+        (
+            StoppingSessions(turn_error=ConductUnavailable()),
+            "unavailable(conduct_unavailable)",
+        ),
     ],
-    ids=["invalid-turn", "turn-time-limit", "end-expired"],
+    ids=[
+        "invalid-turn",
+        "turn-time-limit",
+        "end-expired",
+        "conduct-ended",
+        "conduct-unavailable",
+    ],
 )
 def test_a_rejected_turn_or_end_stops_the_run_with_a_fixed_code(
     sessions: StoppingSessions, error: str

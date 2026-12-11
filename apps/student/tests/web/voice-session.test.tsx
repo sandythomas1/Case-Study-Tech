@@ -62,7 +62,7 @@ function answer(path: string): unknown {
   if (path === '/v1/sessions') return { session_id: 'test-session-id', state: 'state-0', time_limit_ms: 600000, remaining_ms: remainingMs };
   if (path === '/v1/sessions/turns') {
     turn += 1;
-    return { reply: `Reply ${turn}.`, state: `state-${turn}`, remaining_ms: turnRemainingMs };
+    return { reply: `Reply ${turn}.`, state: `state-${turn}`, remaining_ms: turnRemainingMs, conduct: 'none' };
   }
   throw new ApiError(404);
 }

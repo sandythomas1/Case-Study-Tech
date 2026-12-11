@@ -4,6 +4,8 @@ import asyncio
 
 import pytest
 
+from cst_session.conduct import Assessment, ConductUnavailable
+from cst_session.conduct.port import ConductFailure
 from cst_session.grading import GradingUnavailable, UnavailableGrader
 from cst_session.handoff import CompletedSession
 from cst_session.persona import (
@@ -49,3 +51,47 @@ def test_the_interim_grader_always_reports_grading_unavailable() -> None:
     with pytest.raises(GradingUnavailable) as caught:
         asyncio.run(UnavailableGrader().submit(session))
     assert str(caught.value) == "grading_unavailable"
+
+
+def test_a_conduct_failure_message_is_its_fixed_code() -> None:
+    error = ConductUnavailable()
+
+    assert error.code == "conduct_unavailable"
+    assert str(error) == "conduct_unavailable"
+    assert error.args == ("conduct_unavailable",)
+    assert error.reason is None and error.status_code is None
+
+
+def test_a_conduct_failure_reason_is_for_logs_and_never_changes_the_message() -> None:
+    error = ConductUnavailable(ConductFailure.BLOCKED, status_code=200)
+
+    assert error.reason is ConductFailure.BLOCKED
+    assert error.status_code == 200
+    assert str(error) == "conduct_unavailable"
+    assert error.args == ("conduct_unavailable",)
+    assert {reason.value for reason in ConductFailure} == {
+        "conduct_timeout",
+        "conduct_unreachable",
+        "conduct_http_error",
+        "conduct_auth",
+        "conduct_bad_response",
+        "conduct_blocked",
+        "conduct_bad_verdict",
+    }
+
+
+def test_an_assessment_carries_no_turn_text() -> None:
+    assessment = Assessment(
+        category="demeaning_language",
+        confidence="high",
+        directed_at_client=True,
+        quoted=False,
+    )
+
+    assert {name for name in Assessment.__slots__} == {
+        "category",
+        "confidence",
+        "directed_at_client",
+        "quoted",
+    }
+    assert "demeaning_language" in repr(assessment)

@@ -4,7 +4,7 @@ import type { VoiceTurnResult } from '../src/voice/port';
 
 // The scripted voice adapter (#43, R8): what tests and the demo build stand on until a live adapter.
 
-const reply = (text: string, n: number): TurnResult => ({ kind: 'reply', reply: text, state: `state-${n}`, remainingMs: 500000 });
+const reply = (text: string, n: number): TurnResult => ({ kind: 'reply', reply: text, state: `state-${n}`, remainingMs: 500000, warning: false });
 
 function fake(overrides: Partial<FakeVoiceScript> = {}) {
   const send = jest.fn<Promise<TurnResult>, [string, string]>(async () => reply('Mostly tired.', 1));

@@ -76,7 +76,7 @@ function answer(path: string): unknown {
 }
 
 const started = (remaining = 600000) => ({ session_id: 'test-session-id', state: `${MARKERS.state}-0`, time_limit_ms: 600000, remaining_ms: remaining });
-const replied = (remaining = 500000) => ({ reply: MARKERS.reply, state: `${MARKERS.state}-1`, remaining_ms: remaining });
+const replied = (remaining = 500000) => ({ reply: MARKERS.reply, state: `${MARKERS.state}-1`, remaining_ms: remaining, conduct: 'none' });
 const ended = (by: 'student' | 'time_limit') => ({ outcome: 'unscored', reason: 'grading_unavailable', ended_by: by });
 
 // Recording stand-ins for the browser stores jsdom lacks, and spies on the ones it has.
