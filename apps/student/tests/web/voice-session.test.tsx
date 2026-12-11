@@ -259,8 +259,33 @@ function recordLiveRegions() {
 }
 
 describe('a timer warning held while the client speaks (D2, S5)', () => {
+  // The countdown reads `Date.now()` on a one-second `setInterval` (useNow). Faking only those two keeps
+  // the clock still however slow the host is (#193), while `settle()` keeps its real `setTimeout`.
+  beforeEach(() => {
+    jest.useFakeTimers({
+      doNotFake: [
+        'hrtime',
+        'nextTick',
+        'performance',
+        'queueMicrotask',
+        'requestAnimationFrame',
+        'cancelAnimationFrame',
+        'requestIdleCallback',
+        'cancelIdleCallback',
+        'setImmediate',
+        'clearImmediate',
+        'setTimeout',
+        'clearTimeout',
+      ],
+    });
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
   it('is written after "Listening to you." on the web, never with it', async () => {
-    // 5:01 left, so the 5-minute mark passes about a second into the client's turn.
+    // 5:00.9 left, so the 5-minute mark passes 0.9 s into the client's turn.
     remainingMs = 300900;
     turnRemainingMs = 300900;
     const voice = await openVoiceSession();
@@ -268,11 +293,12 @@ describe('a timer warning held while the client speaks (D2, S5)', () => {
     await settle();
     expect(voice.speaking).toBe(true);
     const live = recordLiveRegions();
+    // Exactly 1.3 s: one tick, which crosses the mark while the client is still speaking.
     await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 1300));
+      jest.advanceTimersByTime(1300);
     });
     await settle();
-    expect(document.querySelector('[role="timer"]')?.textContent).toMatch(/^0(5:00|4:5\d)/);
+    expect(document.querySelector('[role="timer"]')?.textContent).toMatch(/^05:00/);
     expect(live.written.filter(({ region }) => region === 'timer')).toEqual([]);
 
     await act(async () => voice.finishSpeaking());
