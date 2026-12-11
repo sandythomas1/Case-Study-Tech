@@ -16,4 +16,6 @@ content_notice = "Includes simulated self-harm or imminent-danger content."
 crisis = true
 requires_opt_in = true
 opt_in_statement = "I understand this scenario includes simulated self-harm or imminent-danger content and I choose to practice it."
-released = true
+# Built but not released for the MVP and the class release (owner decision CD-6,
+# 2026-12-06, #183). The library lists it only when this is true again (SES-4).
+released = false

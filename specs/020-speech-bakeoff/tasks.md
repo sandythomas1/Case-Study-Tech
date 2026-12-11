@@ -116,7 +116,7 @@
   Changes to these owner-reviewed docs go through PR-A review. [P] · plan: Owner decisions · AC4
 
 ### Infra (@devops, OFFLINE)
-- [ ] D1. Terraform delta in `infra/session-grading/main.tf`:
+- [x] D1. Terraform delta in `infra/session-grading/main.tf`:
   - APIs and `local.speech` pins, passed to the Cloud Run env.
   - `cstSpeechRecognize` and its `cst-session` binding.
   - The `deepgram-api-key` import, `prevent_destroy`, an authoritative accessor binding, and
@@ -128,13 +128,13 @@
   The tftest asserts every plan item under "tftest". Update the README IAM table (including TTS has
   no role). Done when `terraform fmt -check`, `validate` and `terraform test` pass. [P] ·
   plan: Terraform delta · AC1, AC2 · T5, T6, T7, T8, T9
-- [ ] D2. Gateway: put both bench paths in `infra/gateway.yaml.template` under a
+- [x] D2. Gateway: put both bench paths in `infra/gateway.yaml.template` under a
   `%{ if SPEECH_BENCH ~}` conditional (default off; turn `deadline: 30.0`). In
   `scripts/ci/deploy/gateway_config.py`, read `speechBench` from
   `infra/environments/development.json` (set `true`). Extend `test_deploy_gateway_config.py` for on
   and off, and confirm no other environment emits the paths. (dep: A6 paths) [P] ·
   plan: API Contract (Gateway) · AC2 · T2
-- [ ] D3. Add `scripts/ci/check_client_vendor_free.py` with tests, wired into CI. It fails on
+- [x] D3. Add `scripts/ci/check_client_vendor_free.py` with tests, wired into CI. It fails on
   vendor hosts or `EXPO_PUBLIC_*KEY` in `apps/student/src` and the built `dist/web`. CI wiring under
   `.github/` waits for owner review. [P] · plan: Security & Privacy (T1) · AC2 · T1
 
@@ -171,34 +171,38 @@
 - [x] O3. Run `uv run python scripts/make_bench_clips.py` (owner ADC). **If it prints "STOP: voice
   not served in us", stop and tell the Lead. Never use global.** The Lead commits the clips,
   manifest and allowlist entry to PR-A. (dep: A8, O2) @owner · NEEDS-OWNER · AC2 · T3, T9
-- [ ] O4. Review PR-A. It touches `.github/` and owner-reviewed docs. Merge it into `dev`, then
+- [x] O4. Review PR-A. It touches `.github/` and owner-reviewed docs. Merge it into `dev`, then
   `dev → staging`, which is the dev deploy. (dep: Q1, Q2, O3) @owner · NEEDS-OWNER · AC1, AC5
-- [ ] O5. Apply with `speech_bench_enabled=true` and `inject_deepgram_api_key=true`. Run
+- [x] O5. Apply with `speech_bench_enabled=true` and `inject_deepgram_api_key=true`. Run
   `uv run pytest -m live` (A9). (dep: O4) @owner · NEEDS-OWNER · AC1, AC2
-- [ ] O6. Deploy the bench web export (`EXPO_PUBLIC_SPEECH_BENCH=1`) to a Firebase Hosting preview
+- [x] O6. Deploy the bench web export (`EXPO_PUBLIC_SPEECH_BENCH=1`) to a Firebase Hosting preview
   channel with an expiry, and add that exact origin to `allowed_origins`, then apply (L2). Build
   the physical-device dev build with the flag. (dep: B3, O5) @owner · NEEDS-OWNER · AC2 · T12
-- [ ] O7. Run the harness, ≥ 30 timed turns each: device (Google, then Deepgram) and web (Deepgram,
+- [x] O7. Run the harness, ≥ 30 timed turns each: device (Google, then Deepgram) and web (Deepgram,
   then Google). Rate voice quality 1–5. Paste the JSON (numbers only) on #20. (dep: O6) @owner · AC2
-- [ ] O8. Clean up: set both flags false, remove the origin and apply, delete the preview channel.
+- [x] O8. Clean up: set both flags false, remove the origin and apply, delete the preview channel.
   (dep: O7) @owner · NEEDS-OWNER · AC2 · T2
+
+  **2026-12-06:** O6 and O7 are done on web. The device build and run moved to #177 (IR-3 exception,
+  owner: "Web now, phone later (Recommended)"). O8 was run by the Lead as an AG-9 one-off; the owner
+  revokes the Deepgram key in the Deepgram console (T11).
 
 ---
 ## PR-B: results, decision, close-out
-- [ ] R1. Fill in the ADR:
+- [x] R1. Fill in the ADR:
   - p50/p95, stage p50s, the network share, WER, failures and quality.
   - Cost per 10 minutes from the measured units and dated price pages, and availability.
   - The per-stage streaming estimate (D-2), the #19 terms status, and the CD-1 alternate.
 
   (dep: O7) @implementer · OFFLINE · plan: ADR outline · AC2, AC3, AC4
-- [ ] O9. Choose the provider and transport, or record a PA-2 exception. If PA-2 is missed,
+- [x] O9. Choose the provider and transport, or record a PA-2 exception. If PA-2 is missed,
   decide the WebSocket and new-edge question with the R1 numbers. Approve the ADR. The Lead quotes
   the approval in the ADR and on #20. Revoke the Deepgram key if Deepgram isn't selected or kept as
   the CD-1 alternate (T11). (dep: R1) @owner · AC3, AC6
-- [ ] R2. Close out the docs and config:
+- [x] R2. Close out the docs and config:
   - ARCHITECTURE §3/§6/§10: OQ-01 closed.
   - Terraform: `CST_SPEECH_PROVIDER` set to the choice, for the owner to apply.
-  - `infra/environments/development.json`: `speechBench` removed.
+  - `infra/environments/development.json`: `speechBench` kept until #177's device run; #156 removes it.
   - Done 2026-12-01 by the Lead: follow-up Issue #156 removes the bench routes, clips and harness
     before any `staging → main` merge (T2-4).
 

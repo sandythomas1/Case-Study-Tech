@@ -1,0 +1,12 @@
+{
+  "case": "not_determined while the scenario-specific category is rated.",
+  "base": "insufficient-evidence-crisis-met.json",
+  "patch": [
+    {
+      "op": "replace",
+      "path": "/safety/result",
+      "value": "not_determined"
+    }
+  ],
+  "rejects_because": "not_determined needs an abstained scenario_specific_competence"
+}

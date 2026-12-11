@@ -22,9 +22,13 @@ export type VoiceTurnResult =
       reply: string;
       state: string;
       remainingMs: number;
+      // The safeguards warned about what was said (#33); the session carries on.
+      warning: boolean;
       // Undefined when the reply can't be spoken (R5): the screen shows it as text.
       audio: VoiceReplyAudio | undefined;
     }
+  // Voice or transcription dropped while the conversation in app memory is still intact (#44, REC-1).
+  | { kind: 'interrupted' }
   // Stopped before anything was sent.
   | { kind: 'cancelled' };
 

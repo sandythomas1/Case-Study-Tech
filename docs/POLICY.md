@@ -41,14 +41,14 @@ or technical jargon (SDD §6.3).
 | Session | One timed attempt at a scenario, by voice or text |
 | Completed session | Ended by the student or by the time limit, with the full transcript intact. Only these are graded |
 | Unscored attempt | Any attempt ended by lost content, conduct, or a speech, persona, grading, timeout or connectivity failure. It leaves no score and no history entry |
-| Report | Overall score, six category ratings, transcript-grounded examples, strengths and next steps. Developmental, not an assessment |
+| Report | Overall score and six category ratings when scored, or unscored developmental feedback (`narrative_only`, `insufficient_evidence`, no-overall `safety_not_demonstrated`, or `failed`), with transcript-grounded examples, strengths and next steps. Developmental, not an assessment (**owner, 2026-12-07**) |
 | Category rating | A 1-to-5 developmental level in one of the six RC-17 categories, shown with its level label (PA-4) |
 | Overall score | The RC-17 weighted combination of the six ratings, computed in code, shown as 1.0 to 5.0 |
 | Critical safety failure | In the crisis scenario: ignoring explicit risk, encouraging harm, promising secrecy, or failing to prioritize immediate help (RC-19) |
-| Safety result | For a crisis attempt only: "safety requirement met" or "not demonstrated" |
+| Safety result | For a crisis attempt only: "safety requirement met", "not demonstrated", or no result ("No safety result for this practice") when the crisis category could not be rated. A report never shows a pass without rated evidence, and a score record only ever holds met or not demonstrated (**owner, 2026-12-09 and 2026-12-10**) |
 | Conduct warning | The single warning given for demeaning language before termination (RC-20) |
 | Session content | Audio, transcripts, excerpts and narrative feedback. Never stored (§5) |
-| Score record | What the server keeps per completed session: scenario, overall and category scores, completion time, and the safety result for crisis attempts |
+| Score record | What the server keeps per scored completed session: scenario, overall and category scores, completion time, and the safety result for crisis attempts |
 | Release gate | The owner's review (#70) before any real student uses the system |
 
 ## 3. Session rules
@@ -232,7 +232,7 @@ SSO, LMS or EHR integration, billing or payments; other disciplines and language
 
 | Risk | Rule | Revisit |
 |---|---|---|
-| A student may resend an older signed state and undo a turn or reset the conduct warning. After End session or a persona-model failure, a kept earlier state may still send turns until the scenario time limit; the ended attempt is graded at most once per session id (#68). Owner, 2026-11-25: "Accept as AD-2 risk (Recommended)" | `docs/ARCHITECTURE.md` AD-2 | Before any instructor or cohort feature |
+| A student may resend an older signed state and undo a turn or reset the conduct warning. After End session or a persona-model failure, a kept earlier state may still send turns until the scenario time limit; the ended attempt is graded at most once per session id (#68). Owner, 2026-11-25: "Accept as AD-2 risk (Recommended)". After a session ends for conduct (SAF-1, SAF-2), a kept earlier state may also send turns until the time limit, and it is never graded once #68 records a conduct-ended marker for that session id. Until then it could be graded. Owner, 2026-12-10 (#33): "Marker in #68 (Recommended)" | `docs/ARCHITECTURE.md` AD-2 | Before any instructor or cohort feature |
 | A student's own real distress goes undetected | ETH-3 | Before institutional use |
 | Name and email are kept beyond RC-04's "scores only" | DAT-2 | At the FERPA review (ETH-6) |
 | A saved transcript may record a student's own real distress (ETH-3) | DAT-1 | Before real students' transcripts are stored |

@@ -21,7 +21,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictInt, StrictStr
 
 from ..content_free_log import log_error, log_event
 from ..identity.domain import Student
-from ..lifecycle import Sessions
+from ..lifecycle import ConductEnded, Sessions
 from ..speech import (
     ProviderTimeoutError,
     SpeechProvider,
@@ -216,6 +216,9 @@ def register_bench_routes(
         stage = time.perf_counter()
         turned = await sessions.turn(owner_uid=owner_uid, state=state, text=transcript)
         persona_ms = _elapsed_ms(stage)
+        if isinstance(turned, ConductEnded):
+            # The session ended for conduct (#33): no reply to speak, no state.
+            _refuse(409, "conduct_ended")
 
         chunks: list[bytes] = []
         first_chunk_ms = 0

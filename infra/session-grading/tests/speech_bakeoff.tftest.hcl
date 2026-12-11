@@ -66,9 +66,16 @@ run "bench_and_key_injection_are_off_by_default" {
   assert {
     condition = length(setintersection(
       toset([for e in google_cloud_run_v2_service.session.template[0].containers[0].env : e.name]),
-      toset(["CST_SPEECH_BENCH", "CST_SPEECH_BENCH_PROVIDERS", "CST_DEEPGRAM_API_KEY", "CST_SPEECH_PROVIDER"])
+      toset(["CST_SPEECH_BENCH", "CST_SPEECH_BENCH_PROVIDERS", "CST_DEEPGRAM_API_KEY"])
     )) == 0
-    error_message = "By default the session must get no bench flag, no Deepgram key and no selected provider."
+    error_message = "By default the session must get no bench flag and no Deepgram key."
+  }
+  assert {
+    condition = [
+      for e in google_cloud_run_v2_service.session.template[0].containers[0].env :
+      e.value if e.name == "CST_SPEECH_PROVIDER"
+    ] == ["google"]
+    error_message = "The session uses the provider the #20 ADR selected: google."
   }
   assert {
     condition = alltrue([
@@ -100,10 +107,11 @@ run "speech_hosts_and_location_are_pinned_to_us" {
       if startswith(e.name, "CST_SPEECH_")
       } == {
       CST_SPEECH_LOCATION = "us"
+      CST_SPEECH_PROVIDER = "google"
       CST_SPEECH_STT_HOST = "us-speech.googleapis.com"
       CST_SPEECH_TTS_HOST = "us-texttospeech.googleapis.com"
     }
-    error_message = "The session must receive exactly the pinned speech location and hosts."
+    error_message = "The session must receive exactly the selected provider and the pinned speech location and hosts."
   }
   assert {
     condition     = contains(local.services, "speech.googleapis.com") && contains(local.services, "texttospeech.googleapis.com")

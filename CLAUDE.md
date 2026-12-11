@@ -56,7 +56,9 @@ the `services/accounts` layout and tooling.
 
 - Flow: `feature/<issue#>-<slug>` from `dev` → `dev` → `staging` → `main`. All three are protected,
   so every change lands through a PR.
-- Feature PRs target `dev` and say `Refs #<n>`. Commit only that Issue's files.
+- Feature PRs target `dev` and say `Refs #<n>`. Commit only that Issue's files. A PR that delivers
+  only part of an Issue says `Part of #<n>` instead, because merging a `Refs` PR moves the Issue to
+  Done in Dev (`docs/PROJECT_BOARD.md` §6).
 - AiDev may merge its own Standard review PR into `dev` once QA passes and no blocking finding
   remains. Deep review and Owner decision PRs wait for the owner's review before merging.
 - Changes to `CLAUDE.md`, `.claude/` or `.github/` always wait for the owner's review. AiDev never

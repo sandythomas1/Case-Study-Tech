@@ -12,7 +12,7 @@ import pytest
 from cst_session.identity.domain import AccessState
 from cst_session.scenarios import SCENARIO_IDS
 from tests.api_fakes import ORIGIN, TOKEN, api
-from tests.lifecycle_fakes import OWNER, with_release
+from tests.lifecycle_fakes import OWNER, crisis_released_catalogue, with_release
 
 AUTH = {"Authorization": f"Bearer {TOKEN}"}
 ITEM_FIELDS = {
@@ -40,7 +40,15 @@ def items(response: Any) -> list[dict[str, Any]]:
 
 
 def test_an_approved_student_gets_every_released_scenario_in_library_order() -> None:
+    # The shipped config: crisis_risk is built but not released (CD-6, #183).
     listed = items(api().library())
+
+    assert [item["id"] for item in listed] == ["routine_intake", "resistant_client"]
+    assert [item["client_name"] for item in listed] == ["Jordan", "Alex"]
+
+
+def test_with_every_scenario_released_the_library_lists_all_three_in_order() -> None:
+    listed = items(api(catalogue=crisis_released_catalogue()).library())
 
     assert [item["id"] for item in listed] == list(SCENARIO_IDS)
     assert [item["client_name"] for item in listed] == ["Jordan", "Alex", "Riley"]
@@ -65,7 +73,8 @@ def test_the_released_flag_and_the_version_are_never_returned() -> None:
 
 
 def test_only_the_crisis_item_requires_opt_in_and_carries_a_statement() -> None:
-    by_id = {item["id"]: item for item in items(api().library())}
+    target = api(catalogue=crisis_released_catalogue())
+    by_id = {item["id"]: item for item in items(target.library())}
 
     crisis = by_id["crisis_risk"]
     assert crisis["crisis"] is True and crisis["requires_opt_in"] is True
@@ -78,7 +87,8 @@ def test_only_the_crisis_item_requires_opt_in_and_carries_a_statement() -> None:
 
 @pytest.mark.parametrize("held_back", SCENARIO_IDS)
 def test_an_unreleased_scenario_is_left_out(held_back: str) -> None:
-    catalogue = with_release(api().h.catalogue, held_back, released=False)
+    # Start from all three released, so each is proved left out by its own flag.
+    catalogue = with_release(crisis_released_catalogue(), held_back, released=False)
 
     listed = [item["id"] for item in items(api(catalogue=catalogue).library())]
 
@@ -95,14 +105,27 @@ def test_with_nothing_released_the_list_is_empty() -> None:
 
 def test_the_library_matches_what_session_start_accepts() -> None:
     # The route reads the same catalogue session start checks, so a listed
-    # scenario can start and a held-back one cannot.
-    catalogue = with_release(api().h.catalogue, "resistant_client", released=False)
+    # scenario can start and a held-back one cannot. Shipped config: CD-6, #183.
+    target = api()
+
+    listed = [item["id"] for item in items(target.library())]
+
+    assert listed == ["routine_intake", "resistant_client"]
+    assert target.start("routine_intake").status_code == 200
+    assert target.start("resistant_client").status_code == 200
+    assert target.start("crisis_risk", crisis_opt_in=True).status_code == 404
+
+
+def test_a_held_back_scenario_is_neither_listed_nor_startable() -> None:
+    catalogue = with_release(
+        crisis_released_catalogue(), "resistant_client", released=False
+    )
     target = api(catalogue=catalogue)
 
     listed = [item["id"] for item in items(target.library())]
 
     assert listed == ["routine_intake", "crisis_risk"]
-    assert target.start("routine_intake").status_code == 200
+    assert target.start("crisis_risk", crisis_opt_in=True).status_code == 200
     assert target.start("resistant_client").status_code == 404
 
 

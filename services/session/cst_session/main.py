@@ -8,6 +8,16 @@ debug-logging variable stops startup with a fixed message.
 Client library loggers are silenced (T6, DAT-7): their debug output can carry
 request bodies, headers and tokens. The speech bench routes exist only when
 ``CST_SPEECH_BENCH=enabled`` in the development project (T2).
+
+Each student turn is assessed for conduct before the persona replies (#33,
+POLICY SAF-1 to SAF-3): ``conduct_classifier`` builds the Agent Platform
+classifier on the pinned persona model with its own versioned prompt (owner
+decision 1A, 2026-12-10). A bad conduct prompt stops startup before any cloud
+client is created. The classifier and the persona share the persona's former
+20 s turn deadline, so the client and gateway timeouts sized for it still hold:
+8 s for the classifier's token fetch and both of its hedged calls, and 12 s
+for the persona (owner, 2026-12-10). A failed assessment is a retryable 503
+``conduct_unavailable``.
 """
 
 import logging
@@ -23,12 +33,14 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from .api import checked_origins, create_app
 from .bench import BENCH_PROJECT
-from .gcp_auth import AdcTokenSource
+from .conduct import ConductClassifier
+from .conduct.agent_platform import CONDUCT_DEADLINE_S, AgentPlatformConduct
+from .gcp_auth import AdcTokenSource, TokenSource
 from .grading import UnavailableGrader
 from .identity.firebase import FirebaseIdentity
 from .identity.store import FirestoreAccess
 from .lifecycle import Sessions, SystemClock
-from .persona.agent_platform import AgentPlatformPersona
+from .persona.agent_platform import PERSONA_DEADLINE_S, AgentPlatformPersona
 from .scenarios import load_catalogue
 from .scenarios.prompts import load_prompts
 from .state import StateCodec, decode_signing_key
@@ -52,6 +64,10 @@ REFUSED_DEBUG_ENV: Final = (
     "GRPC_VERBOSITY",
 )
 _SILENT_LEVEL: Final = logging.CRITICAL + 1
+# The conduct assessment runs first in the same turn, so the persona gets what is
+# left of the 20 s the persona alone used to have. The client's 25 s turn timeout
+# and the gateway's 30 s deadline were sized for that 20 s. 20 - 8 = 12 s.
+PERSONA_TURN_DEADLINE_S: Final = PERSONA_DEADLINE_S - CONDUCT_DEADLINE_S
 
 
 class Settings(BaseSettings):
@@ -65,6 +81,20 @@ class Settings(BaseSettings):
     agent_platform_location: str
     state_signing_key: SecretStr
     allowed_origins: tuple[str, ...] = ()
+
+
+def conduct_classifier(settings: Settings, tokens: TokenSource) -> ConductClassifier:
+    """The production conduct classifier: the pinned persona model on Agent Platform.
+
+    Loads and checks the conduct prompt, so a bad prompt stops startup. Opens
+    no connection.
+    """
+    return AgentPlatformConduct(
+        project=settings.project_id,
+        location=settings.agent_platform_location,
+        model=settings.persona_model,
+        tokens=tokens,
+    )
 
 
 def quiet_client_loggers() -> None:
@@ -146,11 +176,13 @@ def sessions(settings: Settings) -> Sessions:
     codec = StateCodec(
         decode_signing_key(settings.state_signing_key.get_secret_value())
     )
+    tokens = AdcTokenSource()
     persona = AgentPlatformPersona(
         project=settings.project_id,
         location=settings.agent_platform_location,
         model=settings.persona_model,
-        tokens=AdcTokenSource(),
+        tokens=tokens,
+        deadline_s=PERSONA_TURN_DEADLINE_S,
     )
     return Sessions(
         catalogue=load_catalogue(),
@@ -158,6 +190,7 @@ def sessions(settings: Settings) -> Sessions:
         codec=codec,
         persona=persona,
         grader=UnavailableGrader(),
+        conduct=conduct_classifier(settings, tokens),
         clock=SystemClock(),
     )
 

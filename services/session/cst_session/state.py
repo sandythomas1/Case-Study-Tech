@@ -39,9 +39,9 @@ import hmac
 import json
 import re
 from enum import StrEnum
-from typing import Annotated, Final, Literal
+from typing import Annotated, Final, Literal, Self
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
 from cst_session.handoff.contract import (
     MAX_DURATION_MS,
@@ -116,11 +116,22 @@ class _Strict(BaseModel):
 
 
 class StateTurn(_Strict):
-    """One turn as the state carries it. The server computes ``at_ms``."""
+    """One turn as the state carries it. The server computes ``at_ms``.
+
+    ``conduct_warning`` marks the student turn that drew the session's one
+    conduct warning (POLICY SAF-2), so the handoff can report it (#33).
+    """
 
     speaker: Literal["student", "client"]
     text: TurnText
     at_ms: Annotated[int, Field(ge=0, le=MAX_DURATION_MS)]
+    conduct_warning: bool = False
+
+    @model_validator(mode="after")
+    def _only_a_student_turn_is_warned(self) -> Self:
+        if self.conduct_warning and self.speaker != "student":
+            raise ValueError("only a student turn can draw a conduct warning")
+        return self
 
 
 class SessionState(_Strict):
@@ -136,6 +147,12 @@ class SessionState(_Strict):
     save_transcript: bool
     conduct_warnings: Annotated[int, Field(ge=0, le=1)]
     turns: Annotated[list[StateTurn], Field(max_length=MAX_STATE_TURNS)]
+
+    @model_validator(mode="after")
+    def _warnings_match_the_flagged_turns(self) -> Self:
+        if sum(turn.conduct_warning for turn in self.turns) != self.conduct_warnings:
+            raise ValueError("conduct warnings must match the flagged turns")
+        return self
 
 
 def decode_signing_key(text: str) -> bytes:

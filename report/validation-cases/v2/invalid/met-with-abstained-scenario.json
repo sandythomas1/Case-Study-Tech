@@ -1,0 +1,12 @@
+{
+  "case": "met while the scenario-specific category abstained: a safety pass with no rated scenario evidence.",
+  "base": "insufficient-evidence-crisis-not-determined.json",
+  "patch": [
+    {
+      "op": "replace",
+      "path": "/safety/result",
+      "value": "met"
+    }
+  ],
+  "rejects_because": "met needs a rated scenario_specific_competence"
+}

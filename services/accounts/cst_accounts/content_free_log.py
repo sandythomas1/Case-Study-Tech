@@ -25,6 +25,11 @@ a sentence squashed into one word cannot pass as an id:
 - ``provider``: a configured provider key, one lowercase word of up to 32
   letters, digits, ``_`` or ``-``. Callers pass the key from configuration,
   never free text.
+- ``conduct_category``: exactly one of the conduct safeguard categories,
+  ``targeted_threat``, ``targeted_slur``, ``sexual_harassment``,
+  ``demeaning_language`` or ``none``; ``conduct_confidence``: ``high`` or
+  ``low`` (#33, POLICY SAF-1 to SAF-3). They describe a decision, never what
+  was said.
 
 Counts (``completed``, ``failed``, ``overdue``, ``chars``) and the durations
 (``duration_ms`` and the speech stage timings ``stt_ms``, ``persona_ms``,
@@ -84,6 +89,11 @@ _IDENTIFIER_FIELDS: dict[str, re.Pattern[str]] = {
     "scenario_id": re.compile(r"routine_intake|resistant_client|crisis_risk", re.ASCII),
     "scenario_version": re.compile(r"[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}", re.ASCII),
     "provider": re.compile(r"[a-z][a-z0-9_-]{0,31}", re.ASCII),
+    "conduct_category": re.compile(
+        r"targeted_threat|targeted_slur|sexual_harassment|demeaning_language|none",
+        re.ASCII,
+    ),
+    "conduct_confidence": re.compile(r"high|low", re.ASCII),
 }
 # Named counts. infra/accounts/main.tf log metrics filter on jsonPayload.failed
 # and jsonPayload.overdue, so these stay top-level integers.

@@ -16,6 +16,10 @@ fictional and synthetic: no real client, name or case appears (PA-3).
 - A prompt goes to the model only as the system instruction for its own scenario, the same text on
   every turn. It is never shown to the student and never stored in the session state.
 - Nothing writes these files, and no API or screen can create or edit a prompt (AG-6).
+- `crisis_risk.txt` stays vetted and loaded, but its scenario is not released for the MVP (owner
+  decision CD-6, #183): `released = false` in `../configs/crisis_risk.toml`. Flipping that flag
+  brings the scenario back. Until then the live persona checks skip the crisis scripts. See
+  "Scenarios" in `services/session/README.md`.
 
 ## Changing a prompt
 
