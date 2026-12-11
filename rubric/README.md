@@ -53,6 +53,10 @@ three scenario variants of scenario-specific competence, and the RC-19 crisis cr
    with the approver and date. A change to an approved version is a new version, and a new major
    version gets a new file (`anchor-spec.v2.json`), so it stays clear which version a score
    came from.
+6. A version that was never approved can be clarified in place, because no score came from it.
+   This happened once: 1.1.0 (2026-12-07, #47) clarified 1.0.0 before its approval. The owner chose
+   the readings for sufficiency, mixed patterns, uncertain speech recognition and harm caps, and the
+   report fixtures moved to 1.1.0 with it.
 
 The category weights, the scenario list and the four critical failures are fixed by RC-17, SCO-2
 and RC-19. The validator fails if they change, because changing them is a policy decision for the
