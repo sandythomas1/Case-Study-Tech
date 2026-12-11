@@ -504,3 +504,49 @@ def test_a_provider_that_is_not_one_key_is_dropped(capsys, value):
     line = only_line(capsys)
     assert "provider" not in line
     assert "hopeless" not in json.dumps(line)
+
+
+CONDUCT_CATEGORIES = (
+    "targeted_threat",
+    "targeted_slur",
+    "sexual_harassment",
+    "demeaning_language",
+    "none",
+)
+
+
+@pytest.mark.parametrize("category", CONDUCT_CATEGORIES)
+@pytest.mark.parametrize("confidence", ["high", "low"])
+def test_each_conduct_category_and_confidence_is_kept(capsys, category, confidence):
+    log_event(
+        "conduct_warning", conduct_category=category, conduct_confidence=confidence
+    )
+
+    line = only_line(capsys)
+    assert line["conduct_category"] == category
+    assert line["conduct_confidence"] == confidence
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("conduct_category", SYNTHETIC_TURN),
+        ("conduct_category", "Targeted_threat"),
+        ("conduct_category", "targeted threat"),
+        ("conduct_category", "targeted_threat "),
+        ("conduct_category", "quoted_case_material"),
+        ("conduct_category", "none_of_these"),
+        ("conduct_category", 1),
+        ("conduct_confidence", "HIGH"),
+        ("conduct_confidence", "medium"),
+        ("conduct_confidence", 0.9),
+        ("conduct_confidence", True),
+        ("conduct_confidence", "high\n"),
+    ],
+)
+def test_a_conduct_value_outside_its_vocabulary_is_dropped(capsys, field, value):
+    log_event("conduct_ended", **{field: value})
+
+    line = only_line(capsys)
+    assert field not in line
+    assert "hopeless" not in json.dumps(line)

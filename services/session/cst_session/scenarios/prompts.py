@@ -22,7 +22,7 @@ import hashlib
 import re
 import tomllib
 import unicodedata
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from importlib.resources import files
 from importlib.resources.abc import Traversable
@@ -33,7 +33,7 @@ from cst_session.scenarios.catalogue import SCENARIO_IDS
 
 MAX_PROMPT_CHARS: Final = 3000
 _ALLOWED_CONTROLS: Final = frozenset({"\n", "\t"})
-_MANIFEST: Final = "manifest.toml"
+MANIFEST: Final = "manifest.toml"
 _MANIFEST_KEYS: Final = frozenset({"version", "sha256"})
 # Strict semver core: no leading zeros, no pre-release or build suffix.
 _VERSION: Final = re.compile(
@@ -91,58 +91,59 @@ def load_prompts(directory: Traversable | None = None) -> Prompts:
     expected = sorted(f"{scenario_id}.txt" for scenario_id in SCENARIO_IDS)
     if found != expected:
         raise PromptError(f"expected exactly {expected}, found {found}")
-    manifest = _manifest(root / _MANIFEST)
+    manifest = read_manifest(root / MANIFEST, SCENARIO_IDS)
     texts = {
-        scenario_id: _parse(
+        scenario_id: read_prompt_text(
             f"{scenario_id}.txt", (root / f"{scenario_id}.txt").read_bytes()
         )
         for scenario_id in SCENARIO_IDS
     }
     for scenario_id, text in texts.items():
-        if _digest(text) != manifest[scenario_id].sha256:
+        if prompt_digest(text) != manifest[scenario_id].sha256:
             raise PromptError(
-                f"{_MANIFEST}: {scenario_id}: sha256 does not match {scenario_id}.txt"
+                f"{MANIFEST}: {scenario_id}: sha256 does not match {scenario_id}.txt"
             )
     return Prompts(
         texts, {scenario_id: entry.version for scenario_id, entry in manifest.items()}
     )
 
 
-def _digest(text: str) -> str:
+def prompt_digest(text: str) -> str:
     """Lowercase hex SHA-256 of the loaded text's UTF-8 bytes."""
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
 @dataclass(frozen=True, slots=True)
-class _Recorded:
+class Recorded:
     """One manifest entry: the prompt's version and the digest of its text."""
 
     version: str
     sha256: str
 
 
-def _manifest(entry: Traversable) -> dict[str, _Recorded]:
-    """Parse the manifest: exactly the three ids, each a ``version`` and a ``sha256``."""
+def read_manifest(entry: Traversable, ids: Sequence[str]) -> dict[str, Recorded]:
+    """Parse a manifest: exactly ``ids``, each a ``version`` and a ``sha256``.
+
+    Shared with the conduct prompt loader (#33), so both prompt sets follow one
+    rule.
+    """
     if not entry.is_file():
-        raise PromptError(f"{_MANIFEST}: missing")
+        raise PromptError(f"{MANIFEST}: missing")
     try:
         data = tomllib.loads(entry.read_bytes().decode("utf-8"))
     except (UnicodeDecodeError, tomllib.TOMLDecodeError) as exc:
-        raise PromptError(f"{_MANIFEST}: not valid UTF-8 TOML") from exc
+        raise PromptError(f"{MANIFEST}: not valid UTF-8 TOML") from exc
 
-    ids = set(data)
-    if missing := sorted(set(SCENARIO_IDS) - ids):
-        raise PromptError(f"{_MANIFEST}: missing ids {missing}")
-    if unknown := sorted(ids - set(SCENARIO_IDS)):
-        raise PromptError(f"{_MANIFEST}: unknown ids {unknown}")
-    return {
-        scenario_id: _recorded(scenario_id, data[scenario_id])
-        for scenario_id in SCENARIO_IDS
-    }
+    found = set(data)
+    if missing := sorted(set(ids) - found):
+        raise PromptError(f"{MANIFEST}: missing ids {missing}")
+    if unknown := sorted(found - set(ids)):
+        raise PromptError(f"{MANIFEST}: unknown ids {unknown}")
+    return {prompt_id: _recorded(prompt_id, data[prompt_id]) for prompt_id in ids}
 
 
-def _recorded(scenario_id: str, table: object) -> _Recorded:
-    where = f"{_MANIFEST}: {scenario_id}"
+def _recorded(prompt_id: str, table: object) -> Recorded:
+    where = f"{MANIFEST}: {prompt_id}"
     if not isinstance(table, dict):
         raise PromptError(f"{where}: must be a table")
     keys = set(table)
@@ -155,10 +156,11 @@ def _recorded(scenario_id: str, table: object) -> _Recorded:
         raise PromptError(f"{where}: version must be MAJOR.MINOR.PATCH")
     if not isinstance(digest, str) or not _DIGEST.fullmatch(digest):
         raise PromptError(f"{where}: sha256 must be 64 lowercase hex characters")
-    return _Recorded(version=version, sha256=digest)
+    return Recorded(version=version, sha256=digest)
 
 
-def _parse(name: str, raw: bytes) -> str:
+def read_prompt_text(name: str, raw: bytes) -> str:
+    """The checked text of prompt file ``name``, or raise ``PromptError`` naming it."""
     try:
         decoded = raw.decode("utf-8")
     except UnicodeDecodeError:

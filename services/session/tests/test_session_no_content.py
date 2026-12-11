@@ -13,6 +13,7 @@ import pytest
 from cst_session.api import MAX_BODY_BYTES
 from cst_session.persona import PersonaFailure
 from tests.api_fakes import TOKEN, Api, api
+from tests.conduct_fakes import DEMEANING, THREAT, FakeConduct
 from tests.lifecycle_fakes import LIMIT_MS, OWNER, FakePersona
 
 CANARY = "CANARY-5eb1-conversation-text"
@@ -125,3 +126,45 @@ def test_t3_the_access_store_sees_only_point_reads_by_the_verified_uid() -> None
     assert target.store.reads
     assert {method for method, _ in target.store.reads} == {"pending", "access_state"}
     assert {uid for _, uid in target.store.reads} == {OWNER}
+
+
+# Conduct safeguards (#33 T6, R6, AC4): decisions are logged as metadata only
+
+
+WARNED = f"You are useless, {CANARY}."
+ABUSED = f"I will hurt you, {CANARY}."
+
+
+def test_t6_a_warning_and_a_conduct_ending_log_no_turn_text(captured: Any) -> None:
+    target = api(conduct=FakeConduct(by_turn={WARNED: DEMEANING, ABUSED: THREAT}))
+    state = target.start().json()["state"]
+    warned = target.turn(state, WARNED)
+    calm = target.turn(warned.json()["state"], f"Tell me more, {CANARY}.")
+    repeated = target.turn(calm.json()["state"], WARNED)
+    abused = target.turn(calm.json()["state"], ABUSED)
+
+    assert [warned.json()["conduct"], calm.json()["conduct"]] == ["warning", "none"]
+    assert repeated.json()["conduct"] == abused.json()["conduct"] == "ended"
+    for ended in (repeated, abused):
+        assert CANARY not in ended.text
+    logs = captured()
+    assert "conduct_warning" in logs and "conduct_ended" in logs
+    assert_clean([warned, calm, repeated, abused], logs)
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [RuntimeError(CANARY), ValueError(f"turn was {CANARY}"), LookupError(CANARY)],
+)
+def test_t6_a_failed_assessment_carries_no_content(
+    captured: Any, failure: Exception
+) -> None:
+    target = api(conduct=FakeConduct(failure=failure))
+    state = target.start().json()["state"]
+
+    response = target.turn(state, f"I think {CANARY} is upset.")
+
+    assert response.status_code == 503
+    logs = captured()
+    assert "conduct_unavailable" in logs
+    assert_clean([response], logs)

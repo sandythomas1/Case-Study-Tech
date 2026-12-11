@@ -6,7 +6,7 @@ import type { ScenarioId } from '../library/scenarios';
 // server returns is the whole conversation: it is passed back on every call and held only in the
 // screen's memory (R5, DAT-1). Nothing here logs, stores or tracks it.
 
-// The server's persona deadline is 20 seconds, so a turn waits longer than the default 15.
+// The server spends up to 20 seconds on a turn (conduct check plus persona reply), so a turn waits longer than the default 15.
 export const TURN_TIMEOUT_MS = 25_000;
 
 // Transcript storage D4 requires a per-session "don't save" notice before a transcript may be
@@ -30,8 +30,12 @@ export type SessionStart =
 
 // `lost`: the held state can't be used again, so the caller drops it and the attempt is unscored.
 // `retryable`: nothing changed on the server; the same text can be sent again with the same state.
+// `warning`: the safeguards warned about this turn's language, and the session carries on (#33,
+// SAF-2). `conduct-ended`: the safeguards ended the session on this turn. It comes with no reply and
+// no state, so the attempt can neither continue nor be ended and graded (SAF-1, SAF-2).
 export type TurnResult =
-  | { kind: 'reply'; reply: string; state: string; remainingMs: number }
+  | { kind: 'reply'; reply: string; state: string; remainingMs: number; warning: boolean }
+  | { kind: 'conduct-ended' }
   | { kind: 'time-up' }
   | { kind: 'lost' }
   | { kind: 'turn-limit' }
@@ -73,12 +77,17 @@ function parseStarted(body: unknown): SessionStart | undefined {
   return { kind: 'started', state, timeLimitMs: limit, remainingMs: remaining };
 }
 
-function parseReply(body: unknown): TurnResult | undefined {
-  const fields = exactly(body, ['reply', 'state', 'remaining_ms']);
+// A turn's outcome. An unknown `conduct`, or a reply and state that don't match it, is a malformed
+// answer like any other.
+function parseTurn(body: unknown): TurnResult | undefined {
+  const fields = exactly(body, ['reply', 'state', 'remaining_ms', 'conduct']);
   if (!fields) return undefined;
   const { reply, state, remaining_ms: remaining } = fields;
-  if (!isText(reply) || !isText(state) || !isMilliseconds(remaining)) return undefined;
-  return { kind: 'reply', reply, state, remainingMs: remaining };
+  const conduct = oneOf(['none', 'warning', 'ended'] as const, fields.conduct);
+  if (conduct === 'ended')
+    return reply === null && state === null && remaining === null ? { kind: 'conduct-ended' } : undefined;
+  if (!conduct || !isText(reply) || !isText(state) || !isMilliseconds(remaining)) return undefined;
+  return { kind: 'reply', reply, state, remainingMs: remaining, warning: conduct === 'warning' };
 }
 
 function parseEnded(body: unknown): EndResult | undefined {
@@ -109,6 +118,9 @@ function turnFailure(error: unknown): TurnResult {
   if (failedWith(error, 409, 'turn_limit_reached')) return { kind: 'turn-limit' };
   // The persona failed, and the server signs no state for a failed turn (#31 owner decision).
   if (stateUnusable(error) || failedWith(error, 503, 'persona_unavailable')) return { kind: 'lost' };
+  // The safeguard check failed before the turn reached the client, and the server kept nothing, so
+  // the same text can go again with the same state (#33, owner decision 2026-12-10).
+  if (failedWith(error, 503, 'conduct_unavailable')) return { kind: 'retryable' };
   // The server refused this text; sending it again would be refused again.
   if (failedWith(error, 400) || failedWith(error, 413)) return { kind: 'rejected' };
   return { kind: 'retryable' };
@@ -159,7 +171,7 @@ export function sendTurn(session: ProtectedSession, state: string, text: string)
   return call(
     session,
     { path: '/v1/sessions/turns', body: { state, text }, timeoutMs: TURN_TIMEOUT_MS },
-    parseReply,
+    parseTurn,
     turnFailure,
     { kind: 'retryable' },
   );
