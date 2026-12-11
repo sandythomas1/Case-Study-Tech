@@ -54,5 +54,7 @@ evidence: the field value or the blocker's number and state. Never fix a failed 
    table names for this diff. Who may merge is set in `CLAUDE.md` "Git and PRs", and any change
    to `CLAUDE.md`, `.claude/` or `.github/` always waits for the owner.
 6. Post a progress comment with the evidence. Tick only the criteria you verified.
-7. After the merge into `dev`, set Done in Dev. If the merge clears the last blocker on another
-   Issue, move that Issue from Backlog to Ready and comment which merge did it.
+7. After the merge into `dev`, the board-sync workflow sets Done in Dev for each `Refs #<n>` and
+   comments (`docs/PROJECT_BOARD.md` §6). Check that it did; if its run failed, fix the cause and
+   re-run it. If the merge clears the last blocker on another Issue, move that Issue from Backlog to
+   Ready and comment which merge did it.

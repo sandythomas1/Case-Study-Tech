@@ -35,7 +35,7 @@ real state of the work. The board is the shared source of truth between humans a
 | Ready | Requirements and acceptance criteria are clear; every blocked-by Issue is merged or in an open PR; no open decision applies. |
 | In Progress | **Before the first code change** on the issue. |
 | Agent Review | A PR into `dev` is open and awaiting review/verification. |
-| Done in Dev | The PR is merged into `dev`. |
+| Done in Dev | The PR is merged into `dev`. Automatic for each `Refs #<n>` in the PR body (§6). |
 | Staging Candidate | The change is merged into `staging` via a promotion PR. |
 | Released | The change is merged into `main`. |
 
@@ -69,6 +69,8 @@ post a comment on the issue:
 
 - Feature PRs target `dev` and reference the issue with `Refs #<n>` (closing keywords only fire
   on the default branch, so they do nothing in `dev`).
+- A PR that delivers only part of an Issue says `Part of #<n>` instead, so the merge does not
+  move the Issue to Done in Dev (§6). The PR that finishes the Issue says `Refs #<n>`.
 - Promotion PRs (`dev → staging`, `staging → main`) list every issue they carry. Use
   `Closes #<n>` only on the `staging → main` PR.
 - Merge method: squash feature PRs into `dev`. Merge promotion PRs with **Create a merge commit**,
@@ -84,6 +86,45 @@ post a comment on the issue:
 
 If `gh` lacks the `project` scope or a board update fails, **stop and tell the user** — do not
 continue coding with a stale board. Fix with `gh auth refresh -s project`.
+
+### 6. Board sync: Done in Dev is automatic
+
+`.github/workflows/board-sync.yml` runs on every pull request merged into `dev`, whoever merged it
+(#184). For each `Refs #<n>` in the PR body it sets that Issue's Status to **Done in Dev** and posts
+the §3 progress comment naming the PR and the merge commit.
+
+- It only moves an Issue forward from Backlog, Ready, In Progress or Agent Review. An Issue already at
+  Done in Dev, Staging Candidate or Released is left alone. Staging and main moves stay manual (AG-9).
+- It reads `Refs #12`, `Refs: #12` and `Refs #12, #13`, on any number of lines. It ignores
+  `Part of #12`, `Closes #12`, a bare `#12`, and anything inside code or an HTML comment.
+- A PR closed without merging, or with no `Refs` line, changes nothing.
+- The job fails, with the reason in its log and run summary, when an Issue is not on the Project,
+  cannot be read, or has a Status it does not know, or when the token is missing or lacks access.
+  The other Issues are still moved. Fix the cause, then re-run the job: Issues already moved are
+  skipped, so a re-run never comments twice. If an Issue moved but its comment failed, the log says
+  so; post that §3 comment by hand, because a re-run skips the Issue.
+- It never changes Human Review (POLICY AGT-4).
+
+**Token (owner step).** GitHub's own `GITHUB_TOKEN` cannot write to a Project owned by a user
+account, and fine-grained tokens cannot reach user-owned Projects either. The workflow therefore
+reads the repository secret `PROJECT_BOARD_TOKEN`: a classic token with only the `project` scope,
+created by the AiDev account `sandytdev`. A classic `project` scope reaches every Project the account
+can access, so first confirm `sandytdev` is a collaborator on Project #1 and on no other Project.
+Then the token can change only this board, and without `repo` scope it cannot push code.
+The progress comment is posted with the workflow's own `GITHUB_TOKEN` (`issues: write`).
+
+1. Signed in as `sandytdev`: **Settings → Developer settings → Personal access tokens → Tokens
+   (classic) → Generate new token**. Note `Case-Study-Tech board sync`, an expiry of 90 days or
+   less, and only the `project` scope.
+2. Signed in as the owner: **Case-Study-Tech → Settings → Secrets and variables → Actions → New
+   repository secret**, name `PROJECT_BOARD_TOKEN`, value the token.
+3. Check it without changing anything. Save a merged PR, for example
+   `gh api repos/sandythomas1/Case-Study-Tech/pulls/194 > pr.json`. Read the token without echo, so
+   it stays out of shell history (bash: `read -rs PROJECT_TOKEN && export PROJECT_TOKEN`), run
+   `python scripts/ci/board_sync.py --event pr.json --repo sandythomas1/Case-Study-Tech --dry-run`,
+   then `unset PROJECT_TOKEN`. It prints what it would move and changes nothing.
+4. Before the token expires, repeat steps 1 and 2. An expired token fails the job with
+   `HTTP 401 ... Bad credentials`.
 
 ---
 

@@ -30,9 +30,18 @@ Python services have no package "build" step here. The deploy workflow builds th
 on a push to `staging`, after this workflow passed on the pull request. No container image scan
 runs yet.
 
-The workflow uses no secrets. The token is read-only (`contents: read`), checkout does not keep
+The CI workflow uses no secrets. The token is read-only (`contents: read`), checkout does not keep
 credentials, and every action is pinned to a full commit SHA. Every `run` step uses bash with
 `-eo pipefail`.
+
+## Board sync
+
+`.github/workflows/board-sync.yml` is not a check. It runs when a pull request into `dev` merges
+and moves each Issue the PR names with `Refs #<n>` to Done in Dev on Project #1 (#184). The script
+is `scripts/ci/board_sync.py` (standard library only), and its unit tests run in the
+Synthetic-fixture job with the other `scripts/ci/tests`. It is the only workflow that reads a
+secret, `PROJECT_BOARD_TOKEN`, and its job token gets `contents: read` and `issues: write`. Rules,
+failure messages and the token setup: [PROJECT_BOARD.md §6](PROJECT_BOARD.md#6-board-sync-done-in-dev-is-automatic).
 
 ## Tools and their records
 
