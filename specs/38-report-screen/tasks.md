@@ -1,5 +1,7 @@
 # Tasks: 38-report-screen (#38)
 
+Status: done (deliverable 1 merged in PR #194; deliverable 2 on feature/38-report-live, 2026-12-11)
+
 Rules: test-first; TypeScript strict, no `any`; every student-visible string in `src/report/copy.ts`
 keyed by ui.md's W-numbers with its source; recommended owner options in `src/report/decisions.ts`;
 the display keeps nothing (FR-7). Scope is deliverable 1 (fixture-based presentation). Live #35
@@ -66,6 +68,26 @@ integration and the production numerical gate (AC5, the rest of AC6) are deliver
   for conduct) with a shield and full-width buttons; pending with no card, centred under a three-bar mark.
 - [x] T19 @implementer (QA fidelity 9, 10): the back arrow is named "Back" with the hint "Asks before you
   leave this report." (W13, PROPOSED); the crisis preview states use the crisis fixture's own conversation.
+### Deliverable 2 (2026-12-11, branch feature/38-report-live)
+
+- [x] T20 @implementer (FR-10): reader accepts 1.x and 2.x, each by its own rules; `not_determined` only in
+  a 2.x crisis `insufficient_evidence` (with the scenario category abstained) or `narrative_only`; refused
+  everywhere else and in any 1.x report. Types in `contract.ts`. Tests first in `read-report.test.ts`.
+- [x] T21 @implementer (FR-12): `tests/report/contract-conformance.test.ts` reads every file under
+  `report/fixtures/v1|v2` (reports accepted; the history fixture skipped) and every report-level case under
+  `report/validation-cases/v1|v2/invalid` (refused). Cases the reader rightly can't judge (history, rubric
+  text it doesn't own) are listed in the test with a one-line reason each, never silently skipped. Fix the
+  reader where a case it should refuse passes.
+- [x] T22 @implementer (FR-11): render `not_determined` in crisis `insufficient_evidence` and `narrative_only`
+  with ux-language-advocate's PROPOSED strings in `copy.ts`; 988 resources and ETH-1 kept; previews for the
+  three v2-only fixtures (metro watchFolders for `report/fixtures/v2`). Screen tests.
+- [x] T23 @implementer (FR-13): `specs/38-report-screen/integration/` harness: a Python script that drives
+  the real `cst_grading` producer with the test fakes (no network) to emit one report per reachable state,
+  under production defaults and with an injected test approval, then a Node check that runs the client
+  reader over each and prints state → accepted/refused, numbers shown yes/no. Output recorded in
+  verification.md. No generated report is committed.
+- [x] T24 @qa: AC5/AC6 evidence, captures of the three `not_determined`/v2 states, axe, the demo GIF.
+
 - [ ] T9 @qa: Web/iOS/Android captures of every state from the preview (AC1), axe pass on the web report,
   focus and screen-reader order checks (safety heading before the average, AC3), leave dialog variants,
   and the demo GIF.

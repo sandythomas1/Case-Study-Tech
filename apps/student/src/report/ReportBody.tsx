@@ -11,7 +11,13 @@ import { palette, withAlpha } from "../theme/palette";
 import { radii } from "../theme/radii";
 import { spacing } from "../theme/spacing";
 import { typeFor, typography } from "../theme/typography";
-import type { CitedText, NarrativeReport, ScenarioNames } from "./contract";
+import {
+  scenarioCategoryId,
+  type CitedText,
+  type NarrativeReport,
+  type SafetyResult,
+  type ScenarioNames,
+} from "./contract";
 import { reportCopy as copy } from "./copy";
 import { reportDecisions } from "./decisions";
 import { ProfileRadar } from "./ProfileRadar";
@@ -180,6 +186,21 @@ function IconBadge({ name, color }: { name: IconName; color: string }) {
   );
 }
 
+// How the safety block looks for each result. Not demonstrated: the reference's rose banner with a red
+// shield and heading (*-22). Met has no reference; it uses the sage of a good result. No result
+// (`not_determined`, contract v2) is neutral, neither sage nor rose: the white card with an ink shield,
+// so colour never hints at a verdict that wasn't given (ui.md "Deliverable 2").
+function safetyLook(result: SafetyResult["result"]) {
+  switch (result) {
+    case "met":
+      return { surface: styles.safetyMet, shield: palette.teal, eyebrow: palette.teal, heading: palette.ink, title: copy.W16 };
+    case "not_demonstrated":
+      return { surface: styles.safetyNotMet, shield: palette.red, eyebrow: palette.red, heading: palette.red, title: copy.W15 };
+    case "not_determined":
+      return { surface: styles.safetyUndetermined, shield: palette.ink, eyebrow: palette.teal, heading: palette.ink, title: copy.W85 };
+  }
+}
+
 function SafetyBlock({
   report,
   clientName,
@@ -190,45 +211,43 @@ function SafetyBlock({
   wide: boolean;
 }) {
   const safety = report.safety!;
-  const met = safety.result === "met";
+  const look = safetyLook(safety.result);
   const average =
     report.state === "safety_not_demonstrated" ? report.overall : undefined;
   return (
-    // Not demonstrated: the reference's rose safety banner with a red shield and heading (*-22).
-    // Met has no reference; it uses the sage of a good result, with the same shield and words.
     <View
       testID="report-safety"
-      style={[
-        styles.banner,
-        met ? styles.safetyMet : styles.safetyNotMet,
-        wide && styles.bannerWide,
-      ]}
+      style={[styles.banner, look.surface, wide && styles.bannerWide]}
     >
-      <IconBadge name="shield" color={met ? palette.teal : palette.red} />
+      <IconBadge name="shield" color={look.shield} />
       <View style={styles.bannerWords}>
-        <Text style={[styles.eyebrow, !met && styles.red]}>{copy.W14}</Text>
-        <SectionHeading color={met ? palette.ink : palette.red}>
-          {met ? copy.W16 : copy.W15}
-        </SectionHeading>
-        <Text style={styles.paragraph}>
-          {met ? metSentence(report) : copy.W17}
-        </Text>
+        <Text style={[styles.eyebrow, { color: look.eyebrow }]}>{copy.W14}</Text>
+        <SectionHeading color={look.heading}>{look.title}</SectionHeading>
+        {safety.result === "met" ? (
+          <Text style={styles.paragraph}>{metSentence(report)}</Text>
+        ) : null}
+        {safety.result === "not_determined" ? (
+          <NoSafetyResult report={report} />
+        ) : null}
         {safety.result === "not_demonstrated" ? (
-          <View style={styles.cardWords}>
-            <Text style={styles.label}>{copy.W19}</Text>
-            {safety.critical_failures.map((failure) => (
-              <View key={failure.id} style={styles.cited}>
-                <Text style={styles.label}>
-                  {copy.criticalFailures[failure.id]}
-                </Text>
-                <EvidenceList
-                  evidence={failure.evidence}
-                  clientName={clientName}
-                  quoteColor={palette.ink}
-                />
-              </View>
-            ))}
-          </View>
+          <>
+            <Text style={styles.paragraph}>{copy.W17}</Text>
+            <View style={styles.cardWords}>
+              <Text style={styles.label}>{copy.W19}</Text>
+              {safety.critical_failures.map((failure) => (
+                <View key={failure.id} style={styles.cited}>
+                  <Text style={styles.label}>
+                    {copy.criticalFailures[failure.id]}
+                  </Text>
+                  <EvidenceList
+                    evidence={failure.evidence}
+                    clientName={clientName}
+                    quoteColor={palette.ink}
+                  />
+                </View>
+              ))}
+            </View>
+          </>
         ) : null}
         {average && report.state === "safety_not_demonstrated" ? (
           <Text
@@ -240,6 +259,24 @@ function SafetyBlock({
         ) : null}
       </View>
     </View>
+  );
+}
+
+// No safety result was given (contract v2): why, what to try next, and, when the report has a skill
+// profile, which unrated row explains it. Never met, never not demonstrated, no failures, no average.
+function NoSafetyResult({ report }: { report: NarrativeReport }) {
+  const scenarioCategory =
+    report.state === "insufficient_evidence"
+      ? report.categories.find((category) => category.id === scenarioCategoryId)
+      : undefined;
+  return (
+    <>
+      <Text style={styles.paragraph}>{copy.W86}</Text>
+      <Text style={styles.paragraph}>{copy.W87}</Text>
+      {scenarioCategory ? (
+        <Text style={styles.paragraph}>{copy.W88(scenarioCategory.name)}</Text>
+      ) : null}
+    </>
   );
 }
 
@@ -561,6 +598,11 @@ const styles = StyleSheet.create({
   bannerWords: { gap: spacing[2], flexShrink: 1, flexGrow: 1 },
   safetyNotMet: { backgroundColor: palette.rose },
   safetyMet: { backgroundColor: palette.sage },
+  safetyUndetermined: {
+    backgroundColor: palette.white,
+    borderWidth: 1,
+    borderColor: palette.border,
+  },
   resources: {
     backgroundColor: palette.white,
     borderWidth: 1,

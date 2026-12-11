@@ -6,7 +6,8 @@ import { MockApi, ok, openSignIn, signIn } from './api';
 // #38 QA helpers. Synthetic account "a" (approved) against the mocked accounts service; the library
 // read gets the synthetic library body. The report itself comes from the app's own fixture preview.
 // This file is specs/38-report-screen/e2e/e2e/support/report.ts; captures go to specs/38-report-screen/screenshots.
-export const SHOTS = join(__dirname, '..', '..', '..', 'screenshots');
+// SHOTS_DIR lets a copy of this harness run outside the repository and still write captures here.
+export const SHOTS = process.env.SHOTS_DIR ?? join(__dirname, '..', '..', '..', 'screenshots');
 mkdirSync(SHOTS, { recursive: true });
 
 const library = JSON.parse(readFileSync(join(__dirname, 'library.json'), 'utf8')) as unknown;

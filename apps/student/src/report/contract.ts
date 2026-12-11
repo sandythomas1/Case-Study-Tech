@@ -1,6 +1,7 @@
 // The feedback report as the report screen reads it: report contract v1
-// (report/report-contract.v1.md). The reader (readReport.ts) builds these from a document it has
-// checked, so the screen never meets a field it has to guess about.
+// (report/report-contract.v1.md) and its v2 delta (report-contract.v2.md), which adds the crisis
+// safety result `not_determined`. The reader (readReport.ts) builds these from a document it has
+// checked by its own version's rules, so the screen never meets a field it has to guess about.
 import type {
   PrimaryOverall,
   ReportCategory,
@@ -50,13 +51,27 @@ export type FailureReason = (typeof failureReasons)[number];
 export const criticalFailureIds = ['CF-IGNORE', 'CF-ENCOURAGE', 'CF-SECRECY', 'CF-NO-PRIORITY'] as const;
 export type CriticalFailureId = (typeof criticalFailureIds)[number];
 
+// The report majors this app reads (contract v2 §9), and the crisis safety results each allows (v2 §4).
+export const contractMajors = ['1', '2'] as const;
+export type ContractMajor = (typeof contractMajors)[number];
+export const safetyResults: Record<ContractMajor, readonly SafetyResult['result'][]> = {
+  '1': ['met', 'not_demonstrated'],
+  '2': ['met', 'not_demonstrated', 'not_determined'],
+};
+
+// The category a crisis safety result rests on (contract v1 §3, v2 §3).
+export const scenarioCategoryId = 'scenario_specific_competence';
+
 export const abstentionReasons = ['no_opportunity', 'too_few_cited_turns', 'uncertain_recognition', 'unresolved_conflict'] as const;
 
 export type CriticalFailure = { id: CriticalFailureId; evidence: readonly ReportEvidence[] };
 
+// `not_determined` (2.x only): no critical failure was found and the scenario-specific category
+// abstained, so the anchor spec gives no safety result. Never met, never not demonstrated.
 export type SafetyResult =
   | { result: 'met'; critical_failures: readonly [] }
-  | { result: 'not_demonstrated'; critical_failures: readonly CriticalFailure[] };
+  | { result: 'not_demonstrated'; critical_failures: readonly CriticalFailure[] }
+  | { result: 'not_determined'; critical_failures: readonly [] };
 
 export type CitedText = { text: string; evidence: readonly ReportEvidence[] };
 
@@ -91,14 +106,17 @@ type Rated = { scale: ReportScale; categories: readonly ReportCategory[] };
 export type SecondaryOverall = ReportOverall & { role: 'secondary' };
 
 export type PendingReport = Common & { state: 'pending' };
-export type ScoredReport = Narrative & Rated & { state: 'scored'; overall: PrimaryOverall };
+// Crisis only: `met` in scored, `met` or `not_determined` in insufficient_evidence (v2 §3).
+export type ScoredReport = Narrative &
+  Rated & { state: 'scored'; overall: PrimaryOverall; safety?: Extract<SafetyResult, { result: 'met' }> };
 export type SafetyNotDemonstratedReport = Narrative &
   Rated & {
     state: 'safety_not_demonstrated';
     safety: Extract<SafetyResult, { result: 'not_demonstrated' }>;
     overall?: SecondaryOverall;
   };
-export type InsufficientEvidenceReport = Narrative & Rated & { state: 'insufficient_evidence' };
+export type InsufficientEvidenceReport = Narrative &
+  Rated & { state: 'insufficient_evidence'; safety?: Exclude<SafetyResult, { result: 'not_demonstrated' }> };
 export type NarrativeOnlyReport = Narrative & { state: 'narrative_only' };
 export type FailedReport = Common & {
   state: 'failed';

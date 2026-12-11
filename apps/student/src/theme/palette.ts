@@ -113,6 +113,7 @@ export const contrastPairs: readonly ContrastPair[] = [
   { foreground: 'muted', background: 'lavender', kind: 'text', use: 'evidence quotes on the next-steps card (#38)' },
   { foreground: 'red', background: 'white', kind: 'ui', use: 'shield on the support resources card (#38)' },
   { foreground: 'teal', background: 'rose', kind: 'ui', use: 'focus ring near the safety banner (#38)' },
+  { foreground: 'ink', background: 'white', kind: 'ui', use: 'shield on the no-safety-result card (#38)' },
   { foreground: 'googleInk', background: 'white', kind: 'text', use: 'Sign in with Google label' },
   { foreground: 'googleInk', background: 'ivory', kind: 'text', use: 'pressed Sign in with Google label' },
   { foreground: 'googleEdge', background: 'white', kind: 'ui', use: 'Sign in with Google edge' },

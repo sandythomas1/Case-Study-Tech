@@ -11,8 +11,14 @@ import { join, resolve } from 'node:path';
 jest.mock('../../src/auth/runtime', () => ({ session: {} }));
 
 const appRoot = resolve(__dirname, '../..');
-// The fixture grader's name, a synthetic quote from scored-standard.json, and a preview name.
-const fixtureSignatures = ['synthetic-fixture', 'It sounds like the new job has been weighing on you.', 'safety-not-demonstrated-no-average'];
+// A synthetic quote from v1 scored-standard.json, one from the v2-only not_determined fixtures, and a
+// preview name. Not the fixture grader's name: the reader itself knows it, to refuse a fixture
+// grader's report marked as real (contract §2, §10).
+const fixtureSignatures = [
+  'It sounds like the new job has been weighing on you.',
+  'Some nights I think it would be easier not to wake up.',
+  'safety-not-demonstrated-no-average',
+];
 const outputs: string[] = [];
 
 function files(dir: string): string[] {
