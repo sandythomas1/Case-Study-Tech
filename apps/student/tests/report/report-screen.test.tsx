@@ -153,7 +153,7 @@ describe("a scored routine report", () => {
     expect(screen.getByText(copy.W53.routine)).toBeVisible();
     expect(
       screen.getByText(
-        "Rubric version 1.0.0 (draft) · Scoring rules version 1.0.0",
+        "Rubric version 1.1.0 (draft) · Scoring rules version 1.0.0",
       ),
     ).toBeVisible();
     expect(
