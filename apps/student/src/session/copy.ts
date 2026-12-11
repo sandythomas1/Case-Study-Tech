@@ -194,6 +194,17 @@ export const sessionCopy = {
       temporary: 'Audio and conversation are temporary. Only scores are retained.',
     },
   },
+  // The strip under the session header once a turn drew the conduct warning, for the rest of the
+  // session (#33, SAF-2, capture *-15).
+  conductWarning: { title: 'Please keep language respectful.', body: 'Repeating this will end the session.' },
+  // The safeguards ended the session (#33, SAF-1, SAF-2, capture *-16). The report's conduct card
+  // reads the same eyebrow, heading and body (W65, W76, W79).
+  conductEnded: {
+    eyebrow: 'Session ended',
+    title: 'This session has ended. No score was generated or saved.',
+    body: "Your conversation has been cleared and wasn't saved.",
+    action: 'Return to scenarios',
+  },
   lost: {
     eyebrow: 'Attempt interrupted',
     title: "This attempt can't continue and won't be scored.",

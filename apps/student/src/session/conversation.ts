@@ -33,6 +33,9 @@ export type Phase =
   | { name: 'ended'; endedBy: EndedBy; reason: EndReason }
   // The attempt can't continue and is unscored.
   | { name: 'lost' }
+  // The safeguards ended the session for conduct (#33, SAF-1, SAF-2). Nothing is held, so it can't
+  // be ended or graded, and no score was generated.
+  | { name: 'conduct-ended' }
   // The sign-in or access screens took over.
   | { name: 'left' };
 
@@ -54,6 +57,8 @@ export type Conversation = Readonly<{
   notice: Notice | undefined;
   // This session replaced an attempt that was lost, so the screen says the new one is separate.
   afterLostAttempt: boolean;
+  // A turn drew the conduct warning, so the screen shows it for the rest of the session (#33, SAF-2).
+  warned: boolean;
 }>;
 
 export type ConversationAction =
@@ -81,6 +86,7 @@ const empty = {
   voiceTurn: false,
   draft: '',
   notice: undefined,
+  warned: false,
 } as const;
 
 export const initialConversation: Conversation = { phase: { name: 'starting' }, ...empty, afterLostAttempt: false };
@@ -179,7 +185,9 @@ const studentTurn = (conversation: Conversation, heard: string | undefined): Tur
   text: heard ?? conversation.pending ?? '',
 });
 
-const withReply = (conversation: Conversation, heard: string | undefined, reply: string, state: string, remainingMs: number, at: number) => ({
+type Reply = Extract<TurnResult, { kind: 'reply' }>;
+
+const withReply = (conversation: Conversation, heard: string | undefined, { reply, state, remainingMs, warning }: Reply, at: number) => ({
   turns: [...conversation.turns, studentTurn(conversation, heard), { role: 'client', text: reply }] as const,
   token: state,
   clock: { remainingMs, receivedAt: at },
@@ -187,25 +195,32 @@ const withReply = (conversation: Conversation, heard: string | undefined, reply:
   voiceTurn: false,
   draft: '',
   notice: undefined,
+  warned: conversation.warned || warning,
 });
 
 function turned(conversation: Conversation, result: TurnResult, at: number, heard: string | undefined): Conversation {
   if (result.kind === 'left') return cleared(conversation, { name: 'left' });
   if (result.kind === 'lost' && is(conversation, 'active', 'sending', 'retry', 'time-up'))
     return cleared(conversation, { name: 'lost' });
+  // The server ended the session, so nothing held can be used again: everything is dropped, even
+  // while an end is on its way, and a later end result finds nothing to update.
+  if (result.kind === 'conduct-ended' && is(conversation, 'active', 'sending', 'retry', 'time-up', 'ending'))
+    return cleared(conversation, { name: 'conduct-ended' });
   if (is(conversation, 'time-up') && inFlight(conversation)) return lateTurn(conversation, result, heard);
   if (!is(conversation, 'sending')) return conversation;
   const settled = { ...conversation, voiceTurn: false };
   const closed = { ...settled, pending: undefined, draft: '', notice: undefined };
   switch (result.kind) {
     case 'reply':
-      return { ...conversation, ...withReply(conversation, heard, result.reply, result.state, result.remainingMs, at), phase: { name: 'active' } };
+      return { ...conversation, ...withReply(conversation, heard, result, at), phase: { name: 'active' } };
     case 'time-up':
       return { ...closed, phase: { name: 'time-up' } };
     case 'turn-limit':
       return { ...closed, phase: { name: 'turn-limit' } };
     case 'lost':
       return cleared(conversation, { name: 'lost' });
+    case 'conduct-ended':
+      return cleared(conversation, { name: 'conduct-ended' });
     case 'rejected':
     case 'retryable':
       // Spoken words can't be sent again: the student just speaks again.
@@ -227,6 +242,7 @@ function lateTurn(conversation: Conversation, result: TurnResult, heard: string 
       token: result.state,
       pending: undefined,
       voiceTurn: false,
+      warned: conversation.warned || result.warning,
     };
   return { ...conversation, pending: undefined, voiceTurn: false };
 }

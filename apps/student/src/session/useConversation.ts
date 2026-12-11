@@ -162,8 +162,8 @@ export function useConversation(request: StartRequest, stage: Stage) {
         return;
       }
       if (result.kind === 'reply') {
-        const { heard, reply, state, remainingMs: left } = result;
-        dispatch({ type: 'turn-result', heard, result: { kind: 'reply', reply, state, remainingMs: left }, at: Date.now() });
+        const { heard, reply, state, remainingMs: left, warning } = result;
+        dispatch({ type: 'turn-result', heard, result: { kind: 'reply', reply, state, remainingMs: left, warning }, at: Date.now() });
       } else dispatch({ type: 'turn-result', result, at: Date.now() });
     },
     [token],
