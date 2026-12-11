@@ -106,3 +106,4 @@ Reply with A/B, or tell me a different direction.
 - UX review: two blockers, both settled by existing copy, routed to an app implementer. (1) REC-4: the ended card gets W79 "Your conversation has been cleared and wasn't saved." (2) The native screen-reader announcement for the warning strip.
 - Policy N1–N4 doc notes applied.
 - Security LOWs go to the PR body: an adversarial live fixture as a follow-up, the thinking/timeout rate (now addressed), and the bench's `uncertain_recognition`.
+- PR #196 opened 2026-12-11 (commit 1cfbc94). Demo: pr-media e7761ff 33-conduct-safeguards/33-conduct-safeguards.gif. Board: Agent Review. Deep review: owner merges.
