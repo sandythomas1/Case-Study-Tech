@@ -1,5 +1,9 @@
 """Startup refuses a missing or bad key and any persona location but ``us`` (T4, T8).
 
+It also builds the Agent Platform conduct classifier (#33, owner decision 1A)
+on the persona's model, location and token source, and a bad conduct prompt
+stops startup.
+
 Every refusal happens before a Firebase app or Firestore client is created,
 so these tests never reach a cloud API.
 """
@@ -16,7 +20,14 @@ import pytest
 from pydantic import ValidationError
 
 from cst_session import main
-from cst_session.persona.agent_platform import PersonaConfigError
+from cst_session.conduct import agent_platform as conduct_adapter
+from cst_session.conduct.agent_platform import CONDUCT_DEADLINE_S, AgentPlatformConduct
+from cst_session.persona.agent_platform import (
+    PERSONA_DEADLINE_S,
+    AgentPlatformPersona,
+    PersonaConfigError,
+)
+from cst_session.scenarios.prompts import PromptError
 from cst_session.state import SigningKeyError
 
 KEY_TEXT = base64.urlsafe_b64encode(bytes(range(32))).rstrip(b"=").decode()
@@ -171,6 +182,49 @@ def test_valid_settings_build_the_app_with_the_guard(
     assert app.state.speech_providers == {}
     for name in main.QUIET_LOGGERS:
         assert logging.getLogger(name).level == logging.WARNING
+
+
+def test_the_lifecycle_gets_the_agent_platform_conduct_classifier(
+    monkeypatch: pytest.MonkeyPatch, env: dict[str, str]
+) -> None:
+    for name, value in env.items():
+        monkeypatch.setenv(name, value)
+
+    lifecycle = main.sessions(main.Settings())
+
+    conduct = lifecycle._conduct
+    persona = lifecycle._persona
+    assert isinstance(conduct, AgentPlatformConduct)
+    assert isinstance(persona, AgentPlatformPersona)
+    # The same pinned model and location as the persona, and one token source.
+    assert conduct._url == persona._url
+    assert conduct._tokens is persona._tokens
+    assert conduct._deadline_s == CONDUCT_DEADLINE_S
+    assert persona._deadline_s == main.PERSONA_TURN_DEADLINE_S
+    assert conduct.prompt_version == "1.0.0"
+
+
+def test_conduct_and_persona_share_the_persona_turn_budget() -> None:
+    # Classifier then persona, in series, within the 20 s the persona alone had:
+    # plus up to 8 s for the guard reads and signing, inside the client's 25 s
+    # and the gateway's 30 s turn deadline. Owner, 2026-12-10: 8 s and 12 s.
+    assert (CONDUCT_DEADLINE_S, main.PERSONA_TURN_DEADLINE_S) == (8, 12)
+    assert CONDUCT_DEADLINE_S + main.PERSONA_TURN_DEADLINE_S == PERSONA_DEADLINE_S
+    assert CONDUCT_DEADLINE_S + main.PERSONA_TURN_DEADLINE_S + 8 <= 30
+    assert 0 < CONDUCT_DEADLINE_S < main.PERSONA_TURN_DEADLINE_S
+
+
+def test_a_bad_conduct_prompt_stops_startup_before_any_cloud_client(
+    monkeypatch: pytest.MonkeyPatch, env: dict[str, str], no_cloud: list[str]
+) -> None:
+    def refuse() -> None:
+        raise PromptError("manifest.toml: conduct: sha256 does not match conduct.txt")
+
+    monkeypatch.setattr(conduct_adapter, "load_conduct_prompt", refuse)
+
+    with pytest.raises(PromptError):
+        start(monkeypatch, env)
+    assert no_cloud == []
 
 
 def test_settings_never_show_the_key(

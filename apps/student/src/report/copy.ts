@@ -159,8 +159,8 @@ export const reportCopy = {
   W63: 'Start a new practice',
   // settled: F-19
   W64: 'Feedback unavailable',
-  // settled: F-16
-  W65: 'Session ended',
+  // settled: F-16; APP
+  W65: sessionCopy.conductEnded.eyebrow,
   // settled: F-13; APP
   W66: sessionCopy.lost.eyebrow,
   // settled: F-19
@@ -181,14 +181,14 @@ export const reportCopy = {
   W74: "Voice stopped working, and the practice couldn't continue in text.",
   // settled: F-19
   W75: 'No score was saved.',
-  // settled: F-16
-  W76: 'This session has ended. No score was generated or saved.',
+  // settled: F-16; APP
+  W76: sessionCopy.conductEnded.title,
   // approved — owner decision 7
   W77: "Your conversation is still here for now, so you can try again. It isn't saved and is cleared when you leave.",
   // approved — owner decision 7
   W78: "Your conversation can't be scored. It isn't saved and is cleared when you leave.",
   // settled: APP (the session's unscored endings)
-  W79: "Your conversation has been cleared and wasn't saved.",
+  W79: sessionCopy.conductEnded.body,
   // settled: F-13; APP
   W80: sessionCopy.lost.title,
   // settled: F-13; APP

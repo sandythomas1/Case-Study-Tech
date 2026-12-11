@@ -54,7 +54,7 @@ function answer(path: string): unknown {
     return { id_token: 'id-token', refresh_token: 'refresh-token', expires_in: 3600 };
   if (path === '/v1/access') return { state: 'approved' };
   if (path === '/v1/sessions') return { session_id: 'test-session-id', state: 'state-0', time_limit_ms: 600000, remaining_ms: 600000 };
-  if (path === '/v1/sessions/turns') return { reply: 'School has been a lot.', state: 'state-1', remaining_ms: 590000 };
+  if (path === '/v1/sessions/turns') return { reply: 'School has been a lot.', state: 'state-1', remaining_ms: 590000, conduct: 'none' };
   if (path === '/v1/sessions/end') return endAnswer();
   throw new ApiError(404);
 }

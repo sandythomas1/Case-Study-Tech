@@ -30,7 +30,8 @@ const sessionCodesByStatus = {
     "session_expired",
     "turn_limit_reached",
   ],
-  503: ["persona_unavailable"],
+  // `conduct_unavailable`: the safeguard check failed and nothing changed, so a turn can be resent (#33).
+  503: ["persona_unavailable", "conduct_unavailable"],
 } as const;
 
 type SessionStatus = keyof typeof sessionCodesByStatus;

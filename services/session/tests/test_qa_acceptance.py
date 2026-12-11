@@ -46,6 +46,7 @@ from cst_session.scenarios import SCENARIO_IDS, Catalogue, load_catalogue
 from cst_session.scenarios.prompts import load_prompts
 from cst_session.state import StateCodec
 from tests.api_fakes import TOKEN, FakeAuth, FakeStore
+from tests.conduct_fakes import FakeConduct
 from tests.lifecycle_fakes import LIMIT_MS, OWNER, FakeClock, crisis_released_catalogue
 from tests.state_fixtures import KEY
 
@@ -161,6 +162,7 @@ def wired(
         codec=codec,
         persona=persona,
         grader=grader,
+        conduct=FakeConduct(),
         clock=clock,
     )
     app = create_app(

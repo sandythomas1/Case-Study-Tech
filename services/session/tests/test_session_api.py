@@ -67,7 +67,8 @@ def test_start_turn_turn_end_flow() -> None:
     first = target.turn(body["state"], "What brings you in?")
     assert first.status_code == 200
     assert first.json()["reply"] == "Work has been piling up."
-    assert set(first.json()) == {"reply", "state", "remaining_ms"}
+    assert set(first.json()) == {"reply", "state", "remaining_ms", "conduct"}
+    assert first.json()["conduct"] == "none"
     assert first.json()["remaining_ms"] == LIMIT_MS - 1_000
 
     target.h.clock.now += 1_000

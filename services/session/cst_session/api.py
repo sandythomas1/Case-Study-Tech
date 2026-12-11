@@ -12,16 +12,24 @@ and nothing from the persona call is echoed (T3).
 
 import json
 from collections.abc import Awaitable, Callable, Mapping
-from typing import Annotated, Final, Literal
+from typing import Annotated, Final, Literal, Self
 
 from fastapi import Depends, FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response
 from fastapi.telemetry import TelemetryConfig
-from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictStr
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StrictBool,
+    StrictStr,
+    model_validator,
+)
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+from .conduct import ConductUnavailable
 from .content_free_log import ContentFreeErrors
 from .identity.domain import (
     AccessNotApproved,
@@ -33,7 +41,14 @@ from .identity.domain import (
     TokenVerifier,
     Unavailable,
 )
-from .lifecycle import EndedBy, EndReason, InvalidTurn, Sessions, StartRefused
+from .lifecycle import (
+    ConductEnded,
+    EndedBy,
+    EndReason,
+    InvalidTurn,
+    Sessions,
+    StartRefused,
+)
 from .persona.port import PersonaUnavailable
 from .scenarios import Scenario
 from .state import MAX_STATE_CHARS, StateRejected
@@ -91,9 +106,29 @@ class StartResponse(BaseModel):
 
 
 class TurnResponse(BaseModel):
-    reply: str
-    state: str
-    remaining_ms: int
+    """One turn's outcome (#33, POLICY SAF-1 to SAF-3).
+
+    ``conduct`` is ``none`` or ``warning`` for a turn the session continues
+    from, with the reply, the new state and the time left. ``ended`` means the
+    turn ended the session for conduct: reply, state and time left are all
+    null, so the attempt can neither continue nor be graded from it.
+    """
+
+    reply: str | None
+    state: str | None
+    remaining_ms: int | None
+    conduct: Literal["none", "warning", "ended"]
+
+    @model_validator(mode="after")
+    def _continuing_turns_alone_carry_a_reply_and_state(self) -> Self:
+        values = (self.reply, self.state, self.remaining_ms)
+        if self.conduct == "ended":
+            consistent = all(value is None for value in values)
+        else:
+            consistent = all(value is not None for value in values)
+        if not consistent:
+            raise ValueError("turn_response_mismatch")
+        return self
 
 
 class EndResponse(BaseModel):
@@ -329,6 +364,16 @@ def create_app(
         # returned, so the failed turn cannot be continued.
         return _fixed(503, "persona_unavailable")
 
+    @app.exception_handler(ConductUnavailable)
+    async def conduct_unavailable(
+        request: Request, error: ConductUnavailable
+    ) -> JSONResponse:
+        # Fails closed (#33 R7): the turn never reached the persona, no state
+        # is returned and nothing changed on the server, so the app may send
+        # the same turn with the same state again (owner, 2026-12-10). The
+        # logs record ``conduct_unavailable`` and its reason.
+        return _fixed(503, "conduct_unavailable")
+
     def eligible(student: Student) -> Student:
         if store.pending(student.uid):
             raise DeletionPending()
@@ -407,8 +452,15 @@ def create_app(
         turned = await sessions.turn(
             owner_uid=student.uid, state=body.state, text=body.text
         )
+        if isinstance(turned, ConductEnded):
+            return TurnResponse(
+                reply=None, state=None, remaining_ms=None, conduct="ended"
+            )
         return TurnResponse(
-            reply=turned.reply, state=turned.state, remaining_ms=turned.remaining_ms
+            reply=turned.reply,
+            state=turned.state,
+            remaining_ms=turned.remaining_ms,
+            conduct=turned.conduct,
         )
 
     @app.post("/v1/sessions/end", response_model=EndResponse)
