@@ -137,3 +137,8 @@ C. Move Project #1 to a GitHub organization, then use a fine-grained token or Gi
 - Issue #184: token and permissions requirement text updated, `Part of` requirement added, Human Review
   reset to Pending with the owner's quote (AGT-4). No code change, so no new reviewer dispatch: the
   policy review had already asked for exactly this CLAUDE.md change.
+- Committed 4429865, merged origin/dev (1288ce0), ci-scripts 369 OK. Demo published to pr-media
+  f03ebd1 (`184-board-sync/184-board-sync.gif`, `.webm`); Lead checked frames for AC2 and AC4 again.
+- PR #197 into dev (Owner decision depth; owner merges after creating `PROJECT_BOARD_TOKEN`). Board:
+  Agent Review, Human Review Pending. Progress comment posted on #184.
+- Roster this session: Lead only (doc and rule edits, no code change). Dispatches: 0. Total: 4.
