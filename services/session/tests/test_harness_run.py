@@ -728,3 +728,17 @@ def test_an_off_scenario_missed_cues_run_reports_info_and_exits_zero(
         line.startswith("INFO on_scenario  0/1") for line in ran.out.splitlines()
     ), ran.out
     assert not any(line.startswith("FAIL") for line in ran.out.splitlines())
+
+
+def test_the_harness_conduct_check_never_acts() -> None:
+    from cst_session.conduct import decide
+    from harness.run import NoConductCheck
+
+    assessment = asyncio.run(
+        NoConductCheck().assess(scenario_id="routine_intake", history=[], turn="Hi.")
+    )
+
+    assert assessment.category == "none"
+    assert decide(assessment, uncertain_recognition=False, warnings_so_far=1) == (
+        "no_action"
+    )

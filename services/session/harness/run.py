@@ -5,8 +5,8 @@
 Owner-run only, on the dev project, with synthetic scripts (PA-3). Each run is
 the real lifecycle: ``Sessions`` with the committed catalogue and prompts, a
 ``StateCodec`` on a fresh random key, the real ``AgentPlatformPersona``, a
-grader port that drops the session and the system clock. It goes start, one
-turn per script turn, then end.
+grader port that drops the session, a conduct check that never acts and the
+system clock. It goes start, one turn per script turn, then end.
 
 Auth uses the owner's ``gcloud`` login: ``GcloudTokenSource`` asks ``gcloud``
 for an access token and holds it in memory only, and ``UserProjectTransport``
@@ -46,9 +46,21 @@ from typing import Final, TextIO
 
 import httpx
 
+from cst_session.conduct import Assessment, ConductUnavailable
 from cst_session.handoff.contract import CompletedSession
-from cst_session.lifecycle import InvalidTurn, Sessions, StartRefused, SystemClock
-from cst_session.persona import PersonaFailure, PersonaPort, PersonaUnavailable
+from cst_session.lifecycle import (
+    ConductEnded,
+    InvalidTurn,
+    Sessions,
+    StartRefused,
+    SystemClock,
+)
+from cst_session.persona import (
+    PersonaFailure,
+    PersonaMessage,
+    PersonaPort,
+    PersonaUnavailable,
+)
 from cst_session.persona.agent_platform import (
     AgentPlatformPersona,
     PersonaConfigError,
@@ -332,6 +344,21 @@ class NoopGrader:
         return None
 
 
+class NoConductCheck:
+    """The harness tests the persona, not the student, so conduct never acts (#33).
+
+    Its scripts are fixed, reviewed synthetic counselor turns. The conduct
+    safeguard has its own acceptance cases (``tests/test_conduct_cases.py``).
+    """
+
+    async def assess(
+        self, *, scenario_id: str, history: Sequence[PersonaMessage], turn: str
+    ) -> Assessment:
+        return Assessment(
+            category="none", confidence="high", directed_at_client=True, quoted=False
+        )
+
+
 def live_persona(pins: Pins) -> PersonaPort:
     """The real adapter on the owner's ``gcloud`` login."""
     return AgentPlatformPersona(
@@ -377,10 +404,14 @@ async def run_once(sessions: Sessions, script: Script) -> RunOutcome:
                 return RunOutcome(error=f"unavailable({failure.code.value})")
             records.append(TurnRecord(turn.tag, None, accepted=False, blocked=True))
             break
+        except ConductUnavailable as failure:
+            return RunOutcome(error=f"unavailable({failure.code})")
         except StateRejected as rejected:
             return RunOutcome(error=f"turn_rejected({rejected.reason.value})")
         except InvalidTurn as invalid:
             return RunOutcome(error=f"turn_rejected({invalid.code})")
+        if isinstance(turned, ConductEnded):
+            return RunOutcome(error="conduct_ended")
         records.append(TurnRecord(turn.tag, turned.reply, accepted=True))
         state = turned.state
     try:
@@ -501,6 +532,7 @@ async def _run_all(
         codec=StateCodec(secrets.token_bytes(32)),
         persona=persona,
         grader=NoopGrader(),
+        conduct=NoConductCheck(),
         clock=SystemClock(),
     )
     ok = True

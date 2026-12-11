@@ -31,6 +31,7 @@ from google.cloud import firestore
 from cst_session import main
 from tests.api_fakes import Api, FakeAuth, FakeStore
 from tests.audit_markers import MARKERS, leaks
+from tests.conduct_fakes import FakeConduct
 from tests.lifecycle_fakes import OTHER_OWNER, OWNER, FakeClock, Harness
 from tests.test_session_data_audit import (
     EXPECTED_STATUS,
@@ -93,6 +94,8 @@ def emulator_target(
     monkeypatch.setattr(main, "AdcTokenSource", lambda: None)
     monkeypatch.setattr(main, "SystemClock", lambda: persona.clock)
     monkeypatch.setattr(main, "FirebaseIdentity", lambda _: auth)
+    # The real classifier calls Agent Platform, so the double stands in (#33).
+    monkeypatch.setattr(main, "conduct_classifier", lambda *_: FakeConduct())
     # Startup silences client loggers process-wide; keep that out of this run.
     monkeypatch.setattr(main, "silence_vendor_loggers", lambda: None)
     created: list[firestore.Client] = []

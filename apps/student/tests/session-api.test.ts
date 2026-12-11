@@ -8,7 +8,7 @@ import { callsTo, resetSession, respond, signInForTest, testApi, testSession } f
 beforeEach(resetSession);
 
 const started = { session_id: '0b6f3c2e-5d1a-4c7e-9f00-2a1b3c4d5e6f', state: 'signed-state-1', time_limit_ms: 600000, remaining_ms: 600000 };
-const turned = { reply: 'I guess school has been a lot lately.', state: 'signed-state-2', remaining_ms: 512345 };
+const turned = { reply: 'I guess school has been a lot lately.', state: 'signed-state-2', remaining_ms: 512345, conduct: 'none' };
 const ended = { outcome: 'unscored', reason: 'grading_unavailable', ended_by: 'student' };
 
 // Answers `path` with `answer` (a body, or an error to throw); every other route as usual.
@@ -147,6 +147,7 @@ describe('sendTurn', () => {
       reply: 'I guess school has been a lot lately.',
       state: 'signed-state-2',
       remainingMs: 512345,
+      warning: false,
     });
     expect(TURN_TIMEOUT_MS).toBe(25000);
     expect(callsTo('/v1/sessions/turns')).toEqual([
@@ -158,6 +159,24 @@ describe('sendTurn', () => {
         { timeoutMs: 25000 },
       ],
     ]);
+  });
+
+  it('reads a conduct warning as a reply the session carries on from (#33)', async () => {
+    await signInForTest('approved');
+    answer('/v1/sessions/turns', withValue(turned, 'conduct', 'warning'));
+    await expect(sendTurn(testSession, 'signed-state-1', 'Hello')).resolves.toEqual({
+      kind: 'reply',
+      reply: 'I guess school has been a lot lately.',
+      state: 'signed-state-2',
+      remainingMs: 512345,
+      warning: true,
+    });
+  });
+
+  it('reads a session ended for conduct as its own result, with no reply and no state (#33)', async () => {
+    await signInForTest('approved');
+    answer('/v1/sessions/turns', { reply: null, state: null, remaining_ms: null, conduct: 'ended' });
+    await expect(sendTurn(testSession, 'signed-state-1', 'Hello')).resolves.toEqual({ kind: 'conduct-ended' });
   });
 
   it('accepts a reply with no time left', async () => {
@@ -172,6 +191,7 @@ describe('sendTurn', () => {
     ['an invalid state', new ApiError(409, 'state_invalid'), 'lost'],
     ['the turn limit', new ApiError(409, 'turn_limit_reached'), 'turn-limit'],
     ['an unavailable client', new ApiError(503, 'persona_unavailable'), 'lost'],
+    ['an unavailable safeguard check', new ApiError(503, 'conduct_unavailable'), 'retryable'],
     ['an invalid turn', new ApiError(400, 'invalid_turn'), 'rejected'],
     ['an invalid request', new ApiError(400, 'invalid_request'), 'rejected'],
     ['a 400 without a code', new ApiError(400), 'rejected'],
@@ -211,10 +231,42 @@ describe('sendTurn', () => {
     ['a remaining time as text', withValue(turned, 'remaining_ms', '512345')],
     ['an extra key', withValue(turned, 'score', 3)],
     ['inherited keys', Object.create(turned) as unknown],
+    ['a missing conduct', without(turned, 'conduct')],
+    ['an unknown conduct', withValue(turned, 'conduct', 'terminate')],
+    ['a conduct in capitals', withValue(turned, 'conduct', 'WARNING')],
+    ['a null conduct', withValue(turned, 'conduct', null)],
+    ['a conduct as a flag', withValue(turned, 'conduct', true)],
+    ['a warning with no reply', { ...turned, reply: null, conduct: 'warning' }],
+    ['an ending that carries a reply', { ...turned, conduct: 'ended' }],
+    ['an ending that carries a state', { reply: null, state: 'signed-state-2', remaining_ms: null, conduct: 'ended' }],
+    ['an ending that carries the time left', { reply: null, state: null, remaining_ms: 0, conduct: 'ended' }],
+    ['an ending missing a field', { reply: null, state: null, conduct: 'ended' }],
   ])('treats a body with %s as worth retrying', async (_label, body) => {
     await signInForTest('approved');
     answer('/v1/sessions/turns', body);
     await expect(sendTurn(testSession, 'signed-state-1', 'Hello')).resolves.toEqual({ kind: 'retryable' });
+  });
+
+  it('sends the same turn with the same state again after the safeguard check was unavailable', async () => {
+    await signInForTest('approved');
+    let calls = 0;
+    testApi.mockImplementation(async (called) => {
+      if (called !== '/v1/sessions/turns') return respond(called);
+      calls += 1;
+      if (calls === 1) throw new ApiError(503, 'conduct_unavailable');
+      return turned;
+    });
+    await expect(sendTurn(testSession, 'signed-state-1', 'Hello')).resolves.toEqual({ kind: 'retryable' });
+    await expect(sendTurn(testSession, 'signed-state-1', 'Hello')).resolves.toMatchObject({
+      kind: 'reply',
+      state: 'signed-state-2',
+      warning: false,
+    });
+    const sent = callsTo('/v1/sessions/turns').map((call) => call[2]);
+    expect(sent).toEqual([
+      { state: 'signed-state-1', text: 'Hello' },
+      { state: 'signed-state-1', text: 'Hello' },
+    ]);
   });
 
   it.each([

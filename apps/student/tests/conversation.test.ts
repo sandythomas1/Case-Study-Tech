@@ -25,7 +25,7 @@ const active = () => run(begin);
 const typed = (text: string, from = active()) => run([{ type: 'draft', text }], from);
 const sending = (text = 'How are you feeling today?') => run([{ type: 'draft', text }, { type: 'send' }], active());
 const replied = (from: Conversation, reply = 'Honestly, kind of tired.', state = 'state-2', at = 5_000, remainingMs = 590000) =>
-  run([{ type: 'turn-result', at, result: { kind: 'reply', reply, state, remainingMs } }], from);
+  run([{ type: 'turn-result', at, result: { kind: 'reply', reply, state, remainingMs, warning: false } }], from);
 const turnResult = (from: Conversation, result: Extract<ConversationAction, { type: 'turn-result' }>['result']) =>
   run([{ type: 'turn-result', at: 9_000, result }], from);
 
@@ -456,6 +456,107 @@ describe('abandoning the page (web pagehide)', () => {
   });
 });
 
+describe('the conduct safeguards (#33)', () => {
+  const warned = (from: Conversation, reply = 'Okay.', state = 'state-2') =>
+    run([{ type: 'turn-result', at: 5_000, result: { kind: 'reply', reply, state, remainingMs: 590000, warning: true } }], from);
+  const endedForConduct = (from: Conversation) => turnResult(from, { kind: 'conduct-ended' });
+
+  it('starts a session unwarned', () => {
+    expect(initialConversation.warned).toBe(false);
+    expect(active().warned).toBe(false);
+    expect(replied(sending()).warned).toBe(false);
+  });
+
+  it('keeps the reply, the state and the box open on a warning, and remembers the warning', () => {
+    const conversation = warned(sending('One'));
+    expect(conversation.phase).toEqual({ name: 'active' });
+    expect(conversation.warned).toBe(true);
+    expect(conversation.token).toBe('state-2');
+    expect(conversation.turns).toEqual([
+      { role: 'student', text: 'One' },
+      { role: 'client', text: 'Okay.' },
+    ]);
+    expect(canEdit(conversation)).toBe(true);
+    expect(canEnd(conversation)).toBe(true);
+  });
+
+  it('keeps the warning for the rest of the session, through later replies and turn problems', () => {
+    const afterWarning = warned(sending('One'));
+    const later = replied(run([{ type: 'draft', text: 'Two' }, { type: 'send' }], afterWarning), 'Fine.', 'state-3');
+    expect(later.warned).toBe(true);
+    expect(turnResult(run([{ type: 'draft', text: 'Three' }, { type: 'send' }], later), { kind: 'retryable' }).warned).toBe(true);
+    expect(run([{ type: 'time-up' }], later).warned).toBe(true);
+  });
+
+  it('keeps a warning on a reply that lands after the time ran out', () => {
+    const late = run(
+      [{ type: 'time-up' }, { type: 'turn-result', at: 9_000, result: { kind: 'reply', reply: 'Late.', state: 'state-9', remainingMs: 0, warning: true } }],
+      sending(),
+    );
+    expect(late.phase).toEqual({ name: 'time-up' });
+    expect(late.warned).toBe(true);
+  });
+
+  it.each([
+    ['a typed turn', () => sending('One')],
+    ['a spoken turn', () => run([{ type: 'voice-sent' }], active())],
+    ['a turn after a warning', () => run([{ type: 'draft', text: 'Two' }, { type: 'send' }], warned(sending('One')))],
+    ['a turn in flight when the time ran out', () => run([{ type: 'time-up' }], sending('Two'))],
+  ])('drops everything held, the state included, when %s ends the session', (_label, from) => {
+    const conversation = endedForConduct(from());
+    expect(conversation.phase).toEqual({ name: 'conduct-ended' });
+    expect(content(conversation)).toEqual(cleared);
+    expect(conversation.voiceTurn).toBe(false);
+    expect(conversation.notice).toBeUndefined();
+    expect(conversation.warned).toBe(false);
+  });
+
+  it('ends for conduct even while an end is on its way, and ignores that end when it lands', () => {
+    const ending = run([{ type: 'end' }], replied(sending('One')));
+    const conversation = endedForConduct(ending);
+    expect(conversation.phase).toEqual({ name: 'conduct-ended' });
+    expect(content(conversation)).toEqual(cleared);
+    expect(run([{ type: 'end-result', result: { kind: 'ended', endedBy: 'student', reason: 'grading_unavailable' } }], conversation)).toBe(conversation);
+  });
+
+  it('stops the box, the end and the timer once ended for conduct', () => {
+    const conversation = endedForConduct(sending());
+    expect(canEdit(conversation)).toBe(false);
+    expect(canEnd(conversation)).toBe(false);
+    expect(mustEndNow(conversation)).toBe(false);
+    expect(remainingMsAt(conversation, 10_000)).toBeUndefined();
+    expect(run([{ type: 'end' }], conversation)).toBe(conversation);
+    expect(run([{ type: 'time-up' }], conversation)).toBe(conversation);
+    expect(run([{ type: 'draft', text: 'More' }, { type: 'send' }], conversation)).toBe(conversation);
+  });
+
+  it('is final: no new start, no abandon, and late results find nothing to update', () => {
+    const conversation = endedForConduct(sending());
+    expect(run([{ type: 'start' }], conversation)).toBe(conversation);
+    expect(run([{ type: 'abandon' }], conversation)).toBe(conversation);
+    expect(replied(conversation)).toBe(conversation);
+    expect(turnResult(conversation, { kind: 'lost' })).toBe(conversation);
+    expect(endedForConduct(conversation)).toBe(conversation);
+  });
+
+  it.each([
+    ['starting', () => initialConversation],
+    ['ended', () => run([{ type: 'end' }, { type: 'end-result', result: { kind: 'ended', endedBy: 'student', reason: 'empty_session' } }], active())],
+    ['lost', () => turnResult(sending(), { kind: 'lost' })],
+    ['turn-limit', () => turnResult(sending(), { kind: 'turn-limit' })],
+  ])('ignores a conduct ending that arrives while %s', (_label, from) => {
+    const conversation = from();
+    expect(endedForConduct(conversation)).toBe(conversation);
+  });
+
+  it('starts the next session unwarned after a lost attempt', () => {
+    const lost = turnResult(run([{ type: 'draft', text: 'Two' }, { type: 'send' }], warned(sending('One'))), { kind: 'lost' });
+    const again = run([{ type: 'start' }, ...begin], lost);
+    expect(again.phase).toEqual({ name: 'active' });
+    expect(again.warned).toBe(false);
+  });
+});
+
 describe('the conversation module source', () => {
   const source = readFileSync(resolve(__dirname, '../src/session/conversation.ts'), 'utf8').replace(/^\s*\/\/.*$/gm, '');
 
@@ -473,7 +574,7 @@ describe('a spoken turn (#43, R4)', () => {
   const voiceSent: ConversationAction = { type: 'voice-sent' };
   const speaking = (from: Conversation = active()) => run([voiceSent], from);
   const heardReply = (from: Conversation, heard = 'I hear school has been hard.', at = 6_000) =>
-    run([{ type: 'turn-result', at, heard, result: { kind: 'reply', reply: 'It really has.', state: 'state-2', remainingMs: 580000 } }], from);
+    run([{ type: 'turn-result', at, heard, result: { kind: 'reply', reply: 'It really has.', state: 'state-2', remainingMs: 580000, warning: false } }], from);
 
   it('puts a spoken turn in flight with no words yet, and keeps the message box closed', () => {
     const conversation = speaking();

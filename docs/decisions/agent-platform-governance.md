@@ -27,6 +27,7 @@ before a model or region changes.
 | Use | Model ID | Released | Retires no earlier than | Pinned in |
 |---|---|---|---|---|
 | Personas (session service) | `gemini-3.8-flash` | 2026-09-02 (GA) | 2027-09-02 | `infra/session-grading/main.tf`, `local.agent_platform.persona_model` → `CST_PERSONA_MODEL` |
+| Conduct classifier (session service, #33) | `gemini-3.8-flash`, the persona model | 2026-09-02 (GA) | 2027-09-02 | The persona pin, `CST_PERSONA_MODEL`. Its own versioned prompt, `services/session/cst_session/conduct/prompts/` |
 | Grader (grading service) | `gemini-4-argon` | 2026-10-13 (GA) | 2027-10-13 | `local.agent_platform.grader_model` → `CST_GRADER_MODEL` |
 | Calibration-set drafting (CD-5) | Anthropic Claude family | n/a | n/a | Not deployed here. Chosen by #47. |
 
@@ -42,6 +43,24 @@ before a model or region changes.
   transcripts only**. It never receives student data or session content. Its Pending row in
   `provider-zero-retention.md` is the ARCHITECTURE §8 record: #47 fills in the access path and terms
   before the first call. Any other use needs a new owner decision.
+- **Conduct classifier (#33).** On 2026-12-10 the owner approved this use with "1A": a model call on
+  the session service's existing persona model and pin, with its own versioned prompt. Code rules
+  (POLICY SAF-1 to SAF-3) decide the action, and the #48 conduct cases run live
+  (`uv run pytest -m live`) before each release. The processor, region and zero-retention settings
+  1–8 stay the same, and the synthetic-data-only rule above applies.
+- **Conduct classifier, implementation choices (#33, Lead, not owner decisions).**
+  - The request turns the four harm-category filters `OFF` on this call only, because a classifier
+    must read the abuse it judges. With the default filters the worst turns fail closed instead of
+    ending the session. The response schema allows only the verdict's fixed values (category,
+    confidence, directed at the client, quoted), so no generated text comes back.
+  - Thinking is capped at `thinkingLevel: LOW`.
+  - If the first request is slow or fails, one identical second request goes out, so a turn makes at
+    most two calls.
+  - The check has 8 s of the 20 s turn, and the persona has 12 s (owner, 2026-12-10, "Both").
+  - A failed check is retryable (503 `conduct_unavailable`), and the turn never reaches the persona
+    unchecked.
+  - Settings 4–6 are covered by the adapter's request-shape tests. The persona request keeps the
+    default filters.
 
 The pins are Terraform `locals`, not variables. No tfvars file or `-var` flag can swap a model or the
 region at apply time. A change needs a reviewed diff, a new owner decision and an update to this
@@ -183,3 +202,8 @@ region answers are in comment 7090369227, and the last two are in the PR progres
 - **Setting 2 console evidence:** no console screen shows request-response logging for base models,
   so the owner chose "Audit log search (Recommended)": a dated Logs Explorer search for any
   `SetPublisherModelConfig` call, with a control search that must find a known call.
+
+On 2026-12-10 (#33, issuecomment-7605964508):
+
+- **Conduct classifier:** "1A, hold the merge until the classifier lands". The persona model, with its
+  own versioned conduct prompt. #33 merges only with the classifier included.

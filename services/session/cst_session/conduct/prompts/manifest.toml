@@ -1,0 +1,10 @@
+# The version and SHA-256 of the conduct classifier prompt, as the loader reads it (#33).
+#
+# The digest is lowercase hex over the UTF-8 bytes of the prompt text after CRLF
+# becomes LF and surrounding whitespace is stripped. Editing the prompt means
+# bumping its version and updating its digest in the same reviewed commit, or
+# the service refuses to start. See README.md.
+
+[conduct]
+version = "1.0.0"
+sha256 = "7209a34be66d134878a5e576a8065bb5afe1b5781b60c01997b4bdae9c00b7ed"

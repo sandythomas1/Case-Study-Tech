@@ -54,44 +54,81 @@ const actionLabels: Record<FailureAction, string> = {
   new_practice: copy.W63,
 };
 
+// One way forward on a recovery card. The first is the primary action.
+export type RecoveryAction = { key: string; label: string; accessibilityLabel?: string; onPress(): void };
+
+type RecoveryCardProps = {
+  eyebrow: string;
+  title: string;
+  body: readonly string[];
+  tone: FailureView['tone'];
+  actions: readonly RecoveryAction[];
+  // 1 when the card is the whole screen (the report); 2 under the session header.
+  level?: 1 | 2;
+  headingRef: RefObject<FocusTarget | null>;
+  testID?: string;
+};
+
+// The recovery card (*-16, *-19): a centred amber card (rose when conduct ended the session) with a
+// shield, read out at once, and its ways forward as full-width buttons. The report's failures and the
+// session's conduct ending share it.
+export function RecoveryCard({ eyebrow, title, body, tone: toneName, actions, level = 1, headingRef, testID }: RecoveryCardProps) {
+  const mode = useLayoutMode();
+  const tone = tones[toneName];
+  return (
+    <View testID={testID} style={[styles.failure, { backgroundColor: tone.card }]}>
+      <View role="alert" style={styles.failureWords}>
+        <View style={styles.iconBadge}>
+          <Icon name="shield" size={24} color={tone.ink} />
+        </View>
+        <Text style={[styles.eyebrow, { color: tone.ink }]}>{eyebrow}</Text>
+        <Text ref={headingRef} role="heading" aria-level={level} {...focusableFromCode} style={[typeFor('cardTitle', mode), styles.centre, { color: tone.ink }]}>
+          {title}
+        </Text>
+        {body.map((line) => (
+          <Text key={line} style={[styles.body, { color: tone.body }]}>{line}</Text>
+        ))}
+      </View>
+      <View style={styles.failureActions}>
+        {actions.map((action, index) => (
+          <Button
+            key={action.key}
+            fill
+            tone={index === 0 ? 'primary' : 'quiet'}
+            label={action.label}
+            accessibilityLabel={action.accessibilityLabel}
+            onPress={action.onPress}
+          />
+        ))}
+      </View>
+    </View>
+  );
+}
+
 type FailureCardProps = {
   view: FailureView;
   headingRef: RefObject<FocusTarget | null>;
   onAction(action: FailureAction): void;
 };
 
-// A report that can't be shown (*-19): a centred amber card (rose when conduct ended the session) with
-// a shield, read out at once, and the report's own ways forward as full-width buttons.
+// A report that can't be shown (*-19), with the report's own ways forward.
 export function FailureCard({ view, headingRef, onAction }: FailureCardProps) {
-  const mode = useLayoutMode();
-  const tone = tones[view.tone];
+  const actions = view.actions.map((action) => ({
+    key: action,
+    label: actionLabels[action],
+    accessibilityLabel: action === 'retry_grading' ? copy.W72.name : undefined,
+    onPress: () => onAction(action),
+  }));
   return (
-    <View testID="report-failure" style={[styles.failure, { backgroundColor: tone.card }]}>
-      <View role="alert" style={styles.failureWords}>
-        <View style={styles.iconBadge}>
-          <Icon name="shield" size={24} color={tone.ink} />
-        </View>
-        <Text style={[styles.eyebrow, { color: tone.ink }]}>{view.eyebrow}</Text>
-        <Text ref={headingRef} role="heading" aria-level={1} {...focusableFromCode} style={[typeFor('cardTitle', mode), styles.centre, { color: tone.ink }]}>
-          {view.title}
-        </Text>
-        {view.body.map((line) => (
-          <Text key={line} style={[styles.body, { color: tone.body }]}>{line}</Text>
-        ))}
-      </View>
-      <View style={styles.failureActions}>
-        {view.actions.map((action, index) => (
-          <Button
-            key={action}
-            fill
-            tone={index === 0 ? 'primary' : 'quiet'}
-            label={actionLabels[action]}
-            accessibilityLabel={action === 'retry_grading' ? copy.W72.name : undefined}
-            onPress={() => onAction(action)}
-          />
-        ))}
-      </View>
-    </View>
+    <RecoveryCard
+      testID="report-failure"
+      eyebrow={view.eyebrow}
+      title={view.title}
+      body={view.body}
+      tone={view.tone}
+      actions={actions}
+      headingRef={headingRef}
+    />
   );
 }
 

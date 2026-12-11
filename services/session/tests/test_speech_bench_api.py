@@ -27,6 +27,7 @@ from cst_session.bench.routes import (
     register_bench_routes,
 )
 from cst_session.bench.script import LINES
+from cst_session.conduct import ConductUnavailable
 from cst_session.identity.domain import AccessState
 from cst_session.persona.port import PersonaFailure, PersonaReply
 from cst_session.scenarios import Catalogue
@@ -42,6 +43,7 @@ from cst_session.speech import (
 )
 from cst_session.state import MAX_STATE_TURNS
 from tests.api_fakes import OTHER_TOKEN, TOKEN, FakeAuth, FakeStore
+from tests.conduct_fakes import THREAT
 from tests.lifecycle_fakes import (
     LIMIT_MS,
     OWNER,
@@ -563,6 +565,32 @@ def test_a_persona_failure_never_synthesizes_and_returns_no_state() -> None:
 
     assert response.status_code == 503
     assert response.json() == {"detail": "persona_unavailable"}
+    assert target.providers["alpha"].spoken == []
+
+
+def test_a_conduct_ending_never_synthesizes_and_returns_no_state() -> None:
+    target = bench()
+    target.h.conduct.default = THREAT
+
+    response = target.turn(started(target.h))
+
+    assert response.status_code == 409
+    assert response.json() == {"detail": "conduct_ended"}
+    assert target.h.persona.calls == []
+    assert target.providers["alpha"].spoken == []
+
+
+def test_a_failed_assessment_is_the_retryable_conduct_503_and_never_synthesizes() -> (
+    None
+):
+    target = bench()
+    target.h.conduct.failure = ConductUnavailable()
+
+    response = target.turn(started(target.h))
+
+    assert response.status_code == 503
+    assert response.json() == {"detail": "conduct_unavailable"}
+    assert target.h.persona.calls == []
     assert target.providers["alpha"].spoken == []
 
 

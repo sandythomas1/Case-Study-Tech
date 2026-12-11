@@ -12,6 +12,15 @@ arrives, so every signed turn starts before the limit. End is accepted until
 ``L + END_GRACE_MS``. Turn times never decrease, so clock skew between
 instances cannot produce a state the handoff would refuse.
 
+Conduct safeguards (#33, POLICY SAF-1 to SAF-3, ARCHITECTURE flow 3): each
+student turn is assessed through ``ConductClassifier`` after the state is
+verified and before the persona is called, and ``conduct.decide`` picks the
+action. A warning is signed into the state on the turn that drew it. A conduct
+ending returns ``ConductEnded``: no persona reply, no grading call and no new
+state. A failed assessment fails closed with ``ConductUnavailable``: no
+persona call and no state. Nothing is signed or stored, so the same turn may be
+sent again with the same state.
+
 Errors carry fixed codes only. Logs go through ``content_free_log`` and never
 carry a UID, turn text, prompt or token. ``session_id`` is logged only once
 the MAC has passed.
@@ -23,6 +32,13 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Literal, NoReturn, Protocol
 
+from cst_session.conduct import (
+    Assessment,
+    ConductAction,
+    ConductClassifier,
+    ConductUnavailable,
+    decide,
+)
 from cst_session.content_free_log import log_error, log_event
 from cst_session.grading import GraderPort, GradingUnavailable
 from cst_session.handoff import HandoffRejected, validate_handoff
@@ -95,6 +111,18 @@ class Turned:
     reply: str
     state: str
     remaining_ms: int
+    conduct: Literal["none", "warning"] = "none"
+
+
+@dataclass(frozen=True, slots=True)
+class ConductEnded:
+    """The turn ended the session for conduct (SAF-1, SAF-2).
+
+    It carries no reply and no state, so the attempt can neither continue nor
+    be graded from this turn, and no score is ever produced.
+    """
+
+    outcome: Literal["unscored"] = "unscored"
 
 
 @dataclass(frozen=True, slots=True)
@@ -123,7 +151,15 @@ class _Verified:
 class Sessions:
     """The session use cases. Every collaborator is injected."""
 
-    __slots__ = ("_catalogue", "_clock", "_codec", "_grader", "_persona", "_prompts")
+    __slots__ = (
+        "_catalogue",
+        "_clock",
+        "_codec",
+        "_conduct",
+        "_grader",
+        "_persona",
+        "_prompts",
+    )
 
     def __init__(
         self,
@@ -133,6 +169,7 @@ class Sessions:
         codec: StateCodec,
         persona: PersonaPort,
         grader: GraderPort,
+        conduct: ConductClassifier,
         clock: Clock,
     ) -> None:
         self._catalogue = catalogue
@@ -140,6 +177,7 @@ class Sessions:
         self._codec = codec
         self._persona = persona
         self._grader = grader
+        self._conduct = conduct
         self._clock = clock
 
     @property
@@ -185,23 +223,44 @@ class Sessions:
         limit_ms = _limit_ms(scenario)
         return Started(state.session_id, token, limit_ms, limit_ms)
 
-    async def turn(self, *, owner_uid: str, state: object, text: object) -> Turned:
-        """Add the student's turn and the client's reply, and re-sign the state.
+    async def turn(
+        self,
+        *,
+        owner_uid: str,
+        state: object,
+        text: object,
+        uncertain_recognition: bool = False,
+    ) -> Turned | ConductEnded:
+        """Assess the student's turn, then add it and the client's reply, and re-sign.
 
-        Raises ``StateRejected``, ``InvalidTurn`` or ``PersonaUnavailable``. A
-        failure returns no state, so the attempt that failed is never signed.
+        Returns ``ConductEnded`` when the turn ends the session for conduct.
+        Raises ``StateRejected``, ``InvalidTurn``, ``ConductUnavailable`` or
+        ``PersonaUnavailable``. A failure returns no state, so the attempt that
+        failed is never signed.
+
+        ``uncertain_recognition`` is the speech recognizer's flag for this turn
+        (SAF-3). The text route never sets it, and the signed state is
+        text-only, so a voice path must carry the flag in the state before it
+        passes ``True`` here.
         """
         verified = self._turnable(owner_uid, state)
         current = verified.state
+        student_text = _turn_text(text)
+        prior = [PersonaMessage(turn.speaker, turn.text) for turn in current.turns]
+        action, assessment = await self._conduct_action(
+            current, prior, student_text, uncertain_recognition
+        )
+        if action == "terminate":
+            _log_conduct("conduct_ended", current, assessment)
+            return ConductEnded()
+        warned = action == "warning"
         student = StateTurn(
             speaker="student",
-            text=_turn_text(text),
+            text=student_text,
             at_ms=_not_before(verified.elapsed_ms, current.turns),
+            conduct_warning=warned,
         )
-        history = [
-            PersonaMessage(turn.speaker, turn.text)
-            for turn in [*current.turns, student]
-        ]
+        history = [*prior, PersonaMessage(student.speaker, student.text)]
         reply, latency_ms = await self._reply(current, history)
         elapsed_ms = self._elapsed_ms(current)
         if elapsed_ms >= verified.limit_ms:
@@ -211,14 +270,27 @@ class Sessions:
         )
         try:
             token = self._codec.sign(
-                _with_turns(current, [*current.turns, student, client])
+                _with_turns(
+                    current,
+                    [*current.turns, student, client],
+                    conduct_warnings=current.conduct_warnings + warned,
+                )
             )
         except StateTooLarge:
             token = None
         if token is None:
             _reject(Rejection.TURN_LIMIT, current)
+        if warned:
+            # Only once the warning is signed, so a failed turn retried with the
+            # same state logs it once.
+            _log_conduct("conduct_warning", current, assessment)
         log_event("session_turn", session_id=current.session_id, duration_ms=latency_ms)
-        return Turned(reply, token, max(0, verified.limit_ms - elapsed_ms))
+        return Turned(
+            reply,
+            token,
+            max(0, verified.limit_ms - elapsed_ms),
+            "warning" if warned else "none",
+        )
 
     def check(self, *, owner_uid: str, state: object) -> Checked:
         """Whether ``state`` may take another turn, without calling the persona.
@@ -306,6 +378,39 @@ class Sessions:
     def _elapsed_ms(self, state: SessionState) -> int:
         return max(0, self._clock.now_ms() - state.started_at_ms)
 
+    async def _conduct_action(
+        self,
+        state: SessionState,
+        prior: Sequence[PersonaMessage],
+        text: str,
+        uncertain_recognition: bool,
+    ) -> tuple[ConductAction, Assessment]:
+        """The SAF action for ``text`` and the assessment it came from.
+
+        Any failure of the classifier, including a result that is not an
+        ``Assessment``, fails closed with ``ConductUnavailable`` (R7).
+        """
+        started_ms = self._clock.now_ms()
+        failure: Exception | None = None
+        assessment: Assessment | None = None
+        try:
+            result = await self._conduct.assess(
+                scenario_id=state.scenario_id, history=prior, turn=text
+            )
+        except Exception as error:  # noqa: BLE001 -- any adapter failure fails closed
+            failure = error
+        else:
+            assessment = result if isinstance(result, Assessment) else None
+        if assessment is None:
+            latency_ms = max(0, self._clock.now_ms() - started_ms)
+            _conduct_failed(failure or ConductUnavailable(), state, latency_ms)
+        action = decide(
+            assessment,
+            uncertain_recognition=uncertain_recognition,
+            warnings_so_far=state.conduct_warnings,
+        )
+        return action, assessment
+
     async def _reply(
         self, state: SessionState, history: Sequence[PersonaMessage]
     ) -> tuple[str, int]:
@@ -345,6 +450,42 @@ def _persona_failed(
     raise failure
 
 
+def _log_conduct(
+    event: Literal["conduct_warning", "conduct_ended"],
+    state: SessionState,
+    assessment: Assessment,
+) -> None:
+    """A conduct decision as metadata only: never the turn text (SAF-3, R6)."""
+    log_event(
+        event,
+        severity="WARNING",
+        session_id=state.session_id,
+        conduct_category=assessment.category,
+        conduct_confidence=assessment.confidence,
+    )
+
+
+def _conduct_failed(
+    failure: Exception, state: SessionState, latency_ms: int
+) -> NoReturn:
+    """Log the failure by class and fixed code, then raise a fresh, unchained one.
+
+    The code is the adapter's fixed ``ConductFailure`` reason when it gave
+    one, else ``conduct_unavailable``.
+    """
+    reason = failure.reason if isinstance(failure, ConductUnavailable) else None
+    status = failure.status_code if isinstance(failure, ConductUnavailable) else None
+    log_error(
+        "conduct_unavailable",
+        failure,
+        code=reason.value if reason is not None else ConductUnavailable.code,
+        status_code=status,
+        duration_ms=latency_ms,
+        session_id=state.session_id,
+    )
+    raise ConductUnavailable()
+
+
 def _reject(reason: Rejection, state: SessionState | None) -> NoReturn:
     session_id = state.session_id if state is not None else None
     log_event(
@@ -374,7 +515,9 @@ def _duration_ms(verified: _Verified) -> int:
     return min(elapsed_ms, verified.limit_ms)
 
 
-def _with_turns(state: SessionState, turns: list[StateTurn]) -> SessionState:
+def _with_turns(
+    state: SessionState, turns: list[StateTurn], *, conduct_warnings: int
+) -> SessionState:
     return SessionState(
         session_id=state.session_id,
         owner_uid=state.owner_uid,
@@ -384,7 +527,7 @@ def _with_turns(state: SessionState, turns: list[StateTurn]) -> SessionState:
         modality=state.modality,
         crisis_opt_in=state.crisis_opt_in,
         save_transcript=state.save_transcript,
-        conduct_warnings=state.conduct_warnings,
+        conduct_warnings=conduct_warnings,
         turns=turns,
     )
 
@@ -403,7 +546,9 @@ def _handoff(
         }
         if turn.speaker == "student":
             entry.update(
-                input="text", uncertain_recognition=False, conduct_warning=False
+                input="text",
+                uncertain_recognition=False,
+                conduct_warning=turn.conduct_warning,
             )
         turns.append(entry)
     crisis = {"opted_in": True} if state.scenario_id == CRISIS_SCENARIO else None
@@ -418,7 +563,7 @@ def _handoff(
         "ended_by": ended_by,
         "duration_ms": duration_ms,
         "turns": turns,
-        "conduct": {"warnings": 0},
+        "conduct": {"warnings": state.conduct_warnings},
         "crisis": crisis,
         "save_transcript": state.save_transcript,
     }

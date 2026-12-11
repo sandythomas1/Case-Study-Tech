@@ -38,7 +38,7 @@ const request: StartRequest = {
 };
 
 const started = (remaining = 600000) => ({ session_id: 'test-session-id', state: 'state-0', time_limit_ms: 600000, remaining_ms: remaining });
-const reply = (text: string, n: number, remaining = 500000) => ({ reply: text, state: `state-${n}`, remaining_ms: remaining });
+const reply = (text: string, n: number, remaining = 500000) => ({ reply: text, state: `state-${n}`, remaining_ms: remaining, conduct: 'none' });
 
 // Controlled score-history fixture (#40 not built yet): a lost or interrupted attempt must never
 // append to or mutate prior history, nor call any end/grader/score endpoint.
