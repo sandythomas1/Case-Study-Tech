@@ -91,9 +91,6 @@ mocked at the network layer. I opened and checked each one.
   The turns go `none`, then `warning`, then `ended` with null reply, state and remaining time. A first-turn
   threat gives `ended`. It lists every log line, with no turn text.
 - `conduct-cases-transcript.txt` lists the 11 #48 cases, PASS each, with no fixture text in the logs.
-- 2026-12-10: both `.txt` files were removed from the tree on the owner's decision ("Delete both files"),
-  because the session-content check (DAT-1, DAT-6) blocks files named like transcripts. Both were
-  synthetic. They remain in history at the PR #196 merge, 3d47212 (`git show 3d47212:specs/33-conduct-safeguards/demo/api-transcript.txt`).
 
 Not shown: native iOS and Android, and a live voice session (the service is text-only; the recognition flag is
 covered by unit tests and the `threat-voice-uncertain` case).
