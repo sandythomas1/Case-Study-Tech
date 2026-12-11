@@ -68,7 +68,7 @@ What specific uncertainty, risk, or independent perspective do I expect this age
 
 ## Resume — 2026-12-10 (Claude Code Lead, `/build issue 35`)
 - Checked out `feature/35-grading-service` in the main checkout (one-folder rule) and merged `origin/dev` (38c8fa2: #179 rubric 1.1.0, #183, #185, #191, #194). Clean merge.
-- State found: PR #180 draft; CI red only on "Secret scan (history and tree)": gitleaks `generic-api-key` false positives on the synthetic `Approval(key, "synthetic-label-v1", ...)` lines in `tests/test_application.py:37` and `tests/test_qa_acceptance.py:102` (commit f3a336d). Grading suite after merge: 153 passed, 2 failed (AC7/AC8 QA tests hard-code rubric `1.0.0` and "bump" to `1.1.0`, now the real version).
+- State found: PR #180 draft; CI red only on "Secret scan (history and tree)": gitleaks `generic-api-key` false positives on the synthetic calibration-approval label lines in `tests/test_application.py:37` and `tests/test_qa_acceptance.py:102` (commit f3a336d). Grading suite after merge: 153 passed, 2 failed (AC7/AC8 QA tests hard-code rubric `1.0.0` and "bump" to `1.1.0`, now the real version).
 - New scope since 12-07: owner decision 2026-12-09 (posted on #35 and #37), verbatim "Add 'not_determined' value (Recommended)": report contract major v2 with a third safety value, drafted by #35/#37, with the grader and checker changes it needs.
 - #47 is still open (owner card review), so merge stays held. #179 merged, so its half of the hold is cleared.
 - Work plan: (1) Lead: secret-scan fix in tree + history fingerprints in `.github/.gitleaksignore` (precedent: #31, #20 entries; `.github` change waits for owner review, which Deep review already requires). (2) Lead: rubric 1.1.0 reconciliation (version-agnostic tests; abstention-reason order "no_opportunity only when every criterion that fell short never had its opportunity"). (3) Contract v2: architect → implementer → QA + domain + policy review.
@@ -122,3 +122,13 @@ What specific uncertainty, risk, or independent perspective do I expect this age
 - POLICY §2 + not_determined: "Amend §2 in this PR (Recommended)".
 - Human Review with the v2 scope: "Stays Reviewed (Recommended)" — quote on #35.
 - Crisis gap (CR-1..3 met on one student turn, category abstains): "Fail closed (Recommended)" — current behavior kept.
+
+## QA outcome — PASS
+- AC1–AC8 + v2 proven (342 grading tests incl. 150 new v2 matrix tests; 349 CI unit tests; 94% grading coverage). Demo GIF recorded. Found: app report test red on dev since #179 (Lead fixed, one line); demo folder isn't gitignored (media not committed).
+
+## Ship — 2026-12-10
+- Lead bumped PROMPT_VERSION to 1.1.0; committed 4903fef; merged origin/dev (3d47212, #33) → 650a9b2; synced the grading content-free log copy with accounts after #33 (d639a3f). Pushed.
+- Demo published to pr-media b582c56; PR #180 body rewritten (Demo first). Progress comment on #35 (quotes the HR decision); #37 follow-ups comment. PR stays draft (owner's 12-07 decision: hold for #47). Board unchanged: In Progress.
+- CI after push: secret scan flagged this log's own quote of the test line (4903fef:build-log.md:71). Reworded the line and pinned that fingerprint; not rewriting pushed history. Synthetic-fixture check red from #33's two demo transcript files on dev (not this PR; flagged to the owner).
+- Lessons: "A gitleaks history-scan false positive outlives the tree fix"; "Resuming a held PR: merge dev first, then expect cross-PR drift" (QA added "A shared-fixture content change breaks a consumer's hard-coded test after both PRs merge").
+- Roster this resume: architect (plan/tasks), implementer (tasks 17–20 + 1 fix round), qa-tester (tasks 21–22, AC re-verification, demo), domain-expert (review), policy-reviewer (review). Dispatches: 5 spawns + 3 continuations (implementer fix round, domain finish, QA finish).
