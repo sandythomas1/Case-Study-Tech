@@ -1,0 +1,12 @@
+{
+  "case": "A 1.x report carrying not_determined, which only v2 defines.",
+  "base": "narrative-only-crisis-not-determined.json",
+  "patch": [
+    {
+      "op": "replace",
+      "path": "/contract_version",
+      "value": "1.0.0"
+    }
+  ],
+  "rejects_because": "safety.result must be met or not_demonstrated"
+}

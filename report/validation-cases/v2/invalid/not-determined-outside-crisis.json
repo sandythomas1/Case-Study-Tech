@@ -1,0 +1,12 @@
+{
+  "case": "not_determined on a non-crisis scenario.",
+  "base": "insufficient-evidence-crisis-not-determined.json",
+  "patch": [
+    {
+      "op": "replace",
+      "path": "/scenario/id",
+      "value": "resistant_client"
+    }
+  ],
+  "rejects_because": "crisis scenario only"
+}

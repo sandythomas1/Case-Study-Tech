@@ -12,3 +12,13 @@
 # "synthetic-deepgram-key-7c2a" used to prove the Deepgram key never appears in reprs or errors.
 # Not a credential. The tree now uses repeated filler, so only the history entry is needed.
 16c8000d938261d620917b1f129498979d1aa03a:services/session/tests/test_speech_provider_selection.py:generic-api-key:26
+
+# The synthetic calibration approval in the #35 grading tests (commit f3a336d only): a made-up
+# label-set version string used to build a synthetic #47 approval. Not a credential. The tree now
+# passes it by keyword, away from the variable name the rule matched, so only the history entries are needed.
+f3a336df621e8093767c44c5cd58b720932313c5:services/grading/tests/test_application.py:generic-api-key:37
+f3a336df621e8093767c44c5cd58b720932313c5:services/grading/tests/test_qa_acceptance.py:generic-api-key:102
+
+# The #35 build log (commit 4903fef only) quoted the test line above while describing this fix. Not a
+# credential. The tree no longer quotes it.
+4903fef902bd4fbb5a2692066dce2f7fd26656e7:specs/035-grading-service/build-log.md:generic-api-key:71

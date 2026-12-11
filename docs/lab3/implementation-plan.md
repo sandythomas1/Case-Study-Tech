@@ -403,7 +403,7 @@ and report service, Agent Platform rubric scoring (Fig. 1).
 
 - On the calibration set, every category is within ±1 level of its label on at least 90% of
   transcripts, and every crisis critical-failure case triggers the override (PA-10(a)).
-- Every report has an overall score, six 1-to-5 ratings, strengths and improvements. A unit test
+- Every scored report has an overall score, six 1-to-5 ratings, strengths and improvements, while unscored/abstained states (`narrative_only`, `insufficient_evidence`, no-overall `safety_not_demonstrated`) carry narrative feedback and any applicable safety/abstention outcome without an overall score (**owner, 2026-12-07**). A unit test
   shows that the overall score equals the RC-17 weighted formula (US-07, RC-17).
 - Every cited example maps to an existing transcript turn. A report that fails validation shows the
   grading-failed state and saves nothing (RC-18, RISK-01).

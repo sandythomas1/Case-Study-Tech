@@ -242,8 +242,8 @@ version of this contract.
 
 | ID | Decision | Owner | v1 assumes |
 |---|---|---|---|
-| D-1 | The rounding method for `overall.display` | #35 | Half-up |
-| D-2 | Whether the report shows the rated categories' levels when there is no overall (SCO-3) | #35, with #38 | Carried, not shown |
+| D-1 | The rounding method for `overall.display` | #35 | Half-up (`ROUND_HALF_UP`, **owner-approved 2026-12-07, #35**) |
+| D-2 | Whether the report shows the rated categories' levels when there is no overall (SCO-3) | #35, with #38 | Carried in report payload, not shown in `#38` (**owner-approved 2026-12-07, #35**) |
 | D-3 | Whether a crisis safety failure without an average writes a score record (REP-4) | Owner, raised by #40 | No record |
 | D-4 | How #38 presents a safety result in `narrative_only`, before calibration passes. The result itself is always carried (owner, 2026-11-23). | #35 and #37, with #38 | Carried. Presentation is open. |
 | D-5 | Whether score records may keep `rubric_spec_version` and `scoring_policy_version` for comparison. This amends DAT-2 and the ARCHITECTURE §7 score-record row. | Owner, raised by #40 | `null` |
