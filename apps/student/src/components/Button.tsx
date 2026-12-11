@@ -32,6 +32,8 @@ type ButtonProps = {
   // scenario" buttons. It must start with the label, so voice control still finds the button by
   // what it shows (WCAG 2.5.3).
   accessibilityLabel?: string;
+  // The button sits on a dark (ink) surface, so its focus ring is white instead of teal.
+  onDark?: boolean;
   ref?: Ref<FocusTarget>;
 };
 
@@ -48,6 +50,7 @@ export function Button({
   fill = false,
   description,
   accessibilityLabel,
+  onDark = false,
   ref,
 }: ButtonProps) {
   const [focused, setFocused] = useState(false);
@@ -77,7 +80,7 @@ export function Button({
         toneStyles[tone],
         pressed && pressedStyles[tone],
         unavailable && styles.unavailable,
-        focused && focusStyles.ring,
+        focused && (onDark ? focusStyles.ringOnDark : focusStyles.ring),
       ]}
     >
       {iconPosition === 'leading' ? iconMark : null}

@@ -19,6 +19,10 @@ type ScoredProps = {
   // How a screen reader says the score, such as "3.6 out of 5". Without it, the score is read as
   // shown.
   spokenScore?: string;
+  // Makes the label the section's level-2 heading, as on the report screen (#38).
+  labelIsHeading?: boolean;
+  // The ring's caption under the score, such as "of 5". The ring stays hidden from screen readers.
+  ringCaption?: string;
 };
 
 type UnavailableProps = {
@@ -43,25 +47,29 @@ export function ScoreHero(props: ScoreHeroProps) {
       </View>
     );
   }
-  const { label, overall, scale, summary, spokenScore } = props;
+  const { label, overall, scale, summary, spokenScore, ringCaption, labelIsHeading = false } = props;
   return (
     <View testID="score-hero" style={[styles.hero, mode === 'wide' && styles.heroWide]}>
       <View style={styles.words}>
-        <HeroLabel label={label} />
+        <HeroLabel label={label} heading={labelIsHeading} />
         <Text aria-label={spokenScore} style={styles.scoreLine}>
           <Text style={[typeFor('score', mode), styles.score]}>{overall.display}</Text>
           <Text style={styles.max}>{`/${scale.max}`}</Text>
         </Text>
         {summary ? <Text style={styles.summary}>{summary}</Text> : null}
       </View>
-      <ScoreRing value={overall.value} max={scale.max} display={overall.display} size={mode === 'wide' ? 148 : 112} />
+      <ScoreRing value={overall.value} max={scale.max} display={overall.display} caption={ringCaption} size={mode === 'wide' ? 148 : 112} />
     </View>
   );
 }
 
-// A plain eyebrow above the score, as in the reference (capture *-20).
-function HeroLabel({ label }: { label: string }) {
-  return <Text style={styles.label}>{label}</Text>;
+// A plain eyebrow above the score, as in the reference (capture *-20), or the section's heading.
+function HeroLabel({ label, heading = false }: { label: string; heading?: boolean }) {
+  return heading ? (
+    <Text role="heading" aria-level={2} style={styles.label}>{label}</Text>
+  ) : (
+    <Text style={styles.label}>{label}</Text>
+  );
 }
 
 const styles = StyleSheet.create({

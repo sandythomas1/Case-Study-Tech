@@ -14,7 +14,13 @@ from cst_session.lifecycle import END_GRACE_MS
 from cst_session.persona import PersonaFailure
 from cst_session.state import MAX_STATE_CHARS, MAX_STATE_TURNS, SessionState, StateCodec
 from tests.api_fakes import ORIGIN, TOKEN, FakeAuth, FakeStore, api
-from tests.lifecycle_fakes import LIMIT_MS, FakePersona, Harness, with_release
+from tests.lifecycle_fakes import (
+    LIMIT_MS,
+    FakePersona,
+    Harness,
+    crisis_released_catalogue,
+    with_release,
+)
 from tests.state_fixtures import OTHER_KEY
 
 START = {
@@ -126,11 +132,30 @@ def test_unknown_and_unreleased_scenarios_are_the_same_404() -> None:
         assert response.json() == {"detail": "scenario_unavailable"}
 
 
+@pytest.mark.parametrize("opt_in", [True, False])
+def test_the_shipped_crisis_scenario_is_the_same_404_as_an_unknown_one(
+    opt_in: bool,
+) -> None:
+    # Owner decision CD-6 (#183): the shipped config holds crisis_risk back, so
+    # even a valid opt-in gets the unreleased-scenario 404, never a new error.
+    target = api()
+    unknown = target.start("free_chat", crisis_opt_in=opt_in)
+    crisis = target.start("crisis_risk", crisis_opt_in=opt_in)
+
+    for response in (unknown, crisis):
+        assert response.status_code == 404
+        assert response.json() == {"detail": "scenario_unavailable"}
+        assert_headers(response)
+    assert crisis.content == unknown.content
+    assert target.persona.calls == []
+
+
 def test_crisis_scenario_without_opt_in_is_403() -> None:
-    response = api().start("crisis_risk")
+    target = api(catalogue=crisis_released_catalogue())
+    response = target.start("crisis_risk")
     assert response.status_code == 403
     assert response.json() == {"detail": "opt_in_required"}
-    ok = api().start("crisis_risk", crisis_opt_in=True)
+    ok = target.start("crisis_risk", crisis_opt_in=True)
     assert ok.status_code == 200
 
 

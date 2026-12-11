@@ -23,6 +23,7 @@ from tests.lifecycle_fakes import (
     OTHER_OWNER,
     OWNER,
     Harness,
+    crisis_released_catalogue,
     harness,
     started,
     with_version,
@@ -62,7 +63,7 @@ def test_a_fresh_state_passes_with_its_scenario_and_remaining_time() -> None:
 
 
 def test_the_crisis_scenario_is_reported_so_the_caller_can_refuse_it() -> None:
-    h = harness()
+    h = harness(catalogue=crisis_released_catalogue())
     token = started(h, "crisis_risk")
 
     assert h.sessions.check(owner_uid=OWNER, state=token).scenario_id == "crisis_risk"

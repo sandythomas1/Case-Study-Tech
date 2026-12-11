@@ -159,6 +159,7 @@ describe('the voice words (owner-approved, ui.md)', () => {
         'demo',
         'side',
         'turnFailed',
+        'interrupted',
         'offline',
       ].sort(),
     );

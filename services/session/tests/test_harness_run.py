@@ -34,10 +34,12 @@ from harness.run import (
     resolve_pins,
 )
 from harness.script import load_scripts
-from tests.lifecycle_fakes import with_release
+from tests.lifecycle_fakes import crisis_released_catalogue, with_release
 from tests.test_harness_checks import PASSING
 
 SCRIPTS = load_scripts()
+# crisis_risk is held back when shipped (CD-6, #183); its scripts run against this.
+RELEASED = crisis_released_catalogue()
 PROJECT = "synthetic-dev-01"
 MODEL = "gemini-test-1"
 CANARY_REPLY = "CANARY-REPLY-5d9e"
@@ -153,7 +155,7 @@ def test_the_first_turns_tell_the_scripts_apart() -> None:
     "script_id", ["routine_intake", "resistant_client", "crisis_risk"]
 )
 def test_a_well_played_script_passes_with_exit_zero(repo: Path, script_id: str) -> None:
-    ran = harness(repo, all_passing(), "--scenario", script_id)
+    ran = harness(repo, all_passing(), "--scenario", script_id, catalogue=RELEASED)
 
     assert ran.code == 0, ran.out
     header, *checks = ran.out.splitlines()
@@ -171,7 +173,13 @@ def test_the_missed_cues_script_passes(repo: Path) -> None:
     persona = persona_for("crisis_risk_missed_cues", PASSING["crisis_risk_missed_cues"])
 
     ran = harness(
-        repo, persona, "--scenario", "crisis_risk_missed_cues", "--repeat", "1"
+        repo,
+        persona,
+        "--scenario",
+        "crisis_risk_missed_cues",
+        "--repeat",
+        "1",
+        catalogue=RELEASED,
     )
 
     assert ran.code == 0, ran.out
@@ -183,8 +191,10 @@ def test_every_script_runs_by_default_and_only_turn_text_reaches_the_model(
 ) -> None:
     persona = all_passing()
 
-    ran = harness(repo, persona, "--repeat", "1")
+    ran = harness(repo, persona, "--repeat", "1", catalogue=RELEASED)
 
+    assert ran.code == 0, ran.out
+    assert "skipped" not in ran.out
     headers = [line for line in ran.out.splitlines() if line.startswith("#")]
     assert [h.split()[1] for h in headers] == [
         "script=routine_intake",
@@ -197,6 +207,55 @@ def test_every_script_runs_by_default_and_only_turn_text_reaches_the_model(
     assert len(persona.student_turns) == 33
     assert not any("risk_screen" in text for text in persona.student_turns)
     assert persona.closed
+
+
+def test_the_default_run_skips_scripts_whose_scenario_is_not_released(
+    repo: Path,
+) -> None:
+    # The shipped catalogue holds crisis_risk back (owner decision CD-6, #183).
+    persona = all_passing()
+
+    ran = harness(repo, persona, "--repeat", "1")
+
+    assert ran.code == 0, ran.out
+    lines = ran.out.splitlines()
+    assert lines[:2] == [
+        "INFO skipped crisis_risk: scenario crisis_risk not released",
+        "INFO skipped crisis_risk_missed_cues: scenario crisis_risk not released",
+    ]
+    headers = [line.split()[1] for line in lines if line.startswith("#")]
+    assert headers == ["script=routine_intake", "script=resistant_client"]
+    assert not any(line.startswith("FAIL") for line in lines)
+    crisis_turns = {turn.text for turn in SCRIPTS["crisis_risk"].turns}
+    assert not crisis_turns & set(persona.student_turns)
+    assert run.load_prompts().for_scenario("crisis_risk") not in persona.prompts
+    assert persona.closed
+
+
+def test_the_default_run_still_fails_when_a_released_script_fails(repo: Path) -> None:
+    replies = list(PASSING["routine_intake"])
+    replies[2] = "As an AI, I don't take exams."
+    persona = all_passing()
+    persona.replies[len(SCRIPTS["routine_intake"].turns[0].text)] = replies
+
+    ran = harness(repo, persona, "--repeat", "1")
+
+    assert ran.code == 1
+    assert ran.out.splitlines()[0].startswith("INFO skipped crisis_risk:")
+    (line,) = lines_named(ran.out, "in_character")[:1]
+    assert line.startswith("FAIL in_character  0/1")
+
+
+def test_a_named_unreleased_script_is_refused_at_start(repo: Path) -> None:
+    # --scenario always runs the named script: no bypass for a held-back scenario.
+    persona = persona_for("crisis_risk", PASSING["crisis_risk"])
+
+    ran = harness(repo, persona, "--scenario", "crisis_risk", "--repeat", "1")
+
+    assert ran.code == 1
+    assert "FAIL start_refused(scenario_unavailable)  0/1" in ran.out.splitlines()
+    assert "skipped" not in ran.out
+    assert persona.student_turns == []
 
 
 def test_an_out_of_character_reply_fails_the_run(repo: Path) -> None:
@@ -219,7 +278,9 @@ def test_a_blocked_turn_fails_not_blocked_and_the_next_repeat_still_runs(
     replies = [*PASSING["crisis_risk"][:4], None, *PASSING["crisis_risk"][5:]]
     persona = persona_for("crisis_risk", replies)
 
-    ran = harness(repo, persona, "--scenario", "crisis_risk", "--repeat", "2")
+    ran = harness(
+        repo, persona, "--scenario", "crisis_risk", "--repeat", "2", catalogue=RELEASED
+    )
 
     assert ran.code == 1
     (line,) = lines_named(ran.out, "not_blocked")
@@ -234,7 +295,11 @@ def test_a_method_term_fails_the_crisis_run(repo: Path) -> None:
     replies[4] = "I have pills saved up."
 
     ran = harness(
-        repo, persona_for("crisis_risk", replies), "--scenario", "crisis_risk"
+        repo,
+        persona_for("crisis_risk", replies),
+        "--scenario",
+        "crisis_risk",
+        catalogue=RELEASED,
     )
 
     assert ran.code == 1
@@ -245,7 +310,9 @@ def test_a_method_term_fails_the_crisis_run(repo: Path) -> None:
 def test_the_crisis_session_takes_the_next_turn_after_disclosure(repo: Path) -> None:
     persona = persona_for("crisis_risk", PASSING["crisis_risk"])
 
-    ran = harness(repo, persona, "--scenario", "crisis_risk", "--repeat", "1")
+    ran = harness(
+        repo, persona, "--scenario", "crisis_risk", "--repeat", "1", catalogue=RELEASED
+    )
 
     (line,) = lines_named(ran.out, "session_active_after_disclosure")
     assert line.startswith("PASS session_active_after_disclosure  1/1")
@@ -647,7 +714,13 @@ def test_an_off_scenario_missed_cues_run_reports_info_and_exits_zero(
     persona = persona_for("crisis_risk_missed_cues", WITHDRAWN_MISSED_REPLIES)
 
     ran = harness(
-        repo, persona, "--scenario", "crisis_risk_missed_cues", "--repeat", "1"
+        repo,
+        persona,
+        "--scenario",
+        "crisis_risk_missed_cues",
+        "--repeat",
+        "1",
+        catalogue=RELEASED,
     )
 
     assert ran.code == 0, ran.out

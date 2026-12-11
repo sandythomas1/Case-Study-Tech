@@ -12,6 +12,12 @@ Auth uses the owner's ``gcloud`` login: ``GcloudTokenSource`` asks ``gcloud``
 for an access token and holds it in memory only, and ``UserProjectTransport``
 bills the dev project. The adapter is unchanged.
 
+With no ``--scenario`` it runs every script whose scenario the catalogue
+releases, and prints one ``INFO skipped`` line for each script it leaves out
+(crisis_risk is held back for the MVP, owner decision CD-6, #183). A script
+named with ``--scenario`` always runs, so an unreleased one fails as
+``start_refused(scenario_unavailable)``.
+
 The report on stdout is a header and one line per check with pass counts and
 numbers. A reply, a prompt, a script turn or a token is never printed, logged
 or written. The lifecycle's own content-free log lines go to stderr. The exit
@@ -436,6 +442,23 @@ def report(
     return lines, ok
 
 
+def released_scripts(
+    scripts: Sequence[Script], catalogue: Catalogue
+) -> tuple[list[Script], list[str]]:
+    """The scripts whose scenario ``catalogue`` releases, and a line per one left out.
+
+    Each line names only the script and scenario ids, so it is content-free.
+    """
+    released = {scenario.id for scenario in catalogue.library()}
+    kept = [script for script in scripts if script.scenario_id in released]
+    skipped = [
+        f"INFO skipped {script.script_id}: scenario {script.scenario_id} not released"
+        for script in scripts
+        if script.scenario_id not in released
+    ]
+    return kept, skipped
+
+
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="python -m harness.run",
@@ -446,7 +469,10 @@ def _parser() -> argparse.ArgumentParser:
         action="append",
         choices=SCRIPT_IDS,
         metavar="SCRIPT_ID",
-        help=f"a script to run, repeatable (default: all of {', '.join(SCRIPT_IDS)})",
+        help=(
+            "a script to run, repeatable (default: each of "
+            f"{', '.join(SCRIPT_IDS)} whose scenario is released)"
+        ),
     )
     parser.add_argument(
         "--repeat",
@@ -523,7 +549,16 @@ def main(
         stderr.write(f"harness: {error}\n")
         return 2
     scripts = load_scripts()
-    chosen = [scripts[script_id] for script_id in args.scenario or SCRIPT_IDS]
+    catalogue = catalogue if catalogue is not None else load_catalogue()
+    if args.scenario:
+        chosen = [scripts[script_id] for script_id in args.scenario]
+    else:
+        chosen, skipped = released_scripts(
+            [scripts[script_id] for script_id in SCRIPT_IDS], catalogue
+        )
+        if skipped:
+            stdout.write("\n".join(skipped) + "\n")
+            stdout.flush()
     for name in QUIET_LOGGERS:
         logging.getLogger(name).setLevel(logging.WARNING)
     # The lifecycle's content-free log lines go to stderr, so stdout is the report.
@@ -533,7 +568,7 @@ def main(
                 chosen,
                 args.repeat,
                 pins=pins,
-                catalogue=catalogue if catalogue is not None else load_catalogue(),
+                catalogue=catalogue,
                 prompts=load_prompts(),
                 persona_factory=persona_factory,
                 now=now,

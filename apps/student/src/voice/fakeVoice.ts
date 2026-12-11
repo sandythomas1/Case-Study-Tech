@@ -5,9 +5,14 @@ import type { MicrophoneAccess, TurnOptions, VoicePort, VoiceReplyAudio, VoiceTu
 // the demo build (demo.ts) runs it on timers. It never touches a microphone, a speaker, storage or
 // the console; it keeps its call names (never their content) so tests can check what a screen asked.
 
-// One student line: what the adapter "hears", and whether the reply can be spoken. `unavailable`
-// gives no reply audio; `fails` gives audio that won't play (R5 either way).
-export type FakeTurn = Readonly<{ heard: string; synthesis?: 'ok' | 'unavailable' | 'fails' }>;
+// One student line: what the adapter "hears", whether the reply can be spoken, or a scripted
+// failure (`interrupted` keeps the conversation intact; `lost` drops it). `unavailable` gives no
+// reply audio; `fails` gives audio that won't play (R5 either way).
+export type FakeTurn = Readonly<{
+  heard: string;
+  synthesis?: 'ok' | 'unavailable' | 'fails';
+  outcome?: 'interrupted' | 'lost';
+}>;
 
 export type FakeVoiceScript = Readonly<{
   demo?: boolean;
@@ -109,6 +114,8 @@ export function createFakeVoice(script: FakeVoiceScript): FakeVoice {
     if (listen === waiting) listen = undefined;
     if (outcome === 'stopped' || line === undefined) return cancelled;
     nextLine += 1;
+    if (line.outcome === 'interrupted') return { kind: 'interrupted' };
+    if (line.outcome === 'lost') return { kind: 'lost' };
     onSent();
     const result = await script.send(state, line.heard);
     if (result.kind !== 'reply') return result;

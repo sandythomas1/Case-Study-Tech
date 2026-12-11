@@ -2,7 +2,7 @@
 
 <!-- Generated from rubric/anchor-spec.v1.json by scripts/ci/check_anchor_spec.py. Do not edit by hand: change the JSON and run the script with --write-markdown. -->
 
-- **Spec:** `casestudy-tech-rubric-anchors` version 1.0.0
+- **Spec:** `casestudy-tech-rubric-anchors` version 1.1.0
 - **Status:** proposed
 - **Satisfies:** RC-17, RC-18, RC-19, OQ-03
 - **Constrained by:** PA-4, PA-10, AG-4, AG-5
@@ -61,13 +61,13 @@ Never penalize:
 ## Evidence and scoring rules
 
 - **Evidence unit:** One numbered turn of the completed transcript. Every quoted or paraphrased example cites the turn it came from, and evidence validation (#36) rejects a citation that does not match (RC-18).
-- **Sufficient criterion:** The transcript gave the opportunity the criterion defines, and its minimum evidence is met by cited student turns.
-- **Insufficient criterion:** The opportunity did not occur, or the cited turns do not meet the minimum evidence. The criterion contributes nothing to the rating.
+- **Sufficient criterion:** The transcript gave the opportunity the criterion defines, as often as its minimum evidence needs, and the student turns at those moments can be cited. They count whether they show the skill, miss it or work against it. The minimum evidence says what showing the skill takes. A turn that falls short of it is evidence for a lower level, not missing evidence. A miss that rests on no response cites the client turn that gave the opening and the student turn that followed it.
+- **Insufficient criterion:** The opportunity did not occur, did not occur as often as the minimum evidence needs, or the session ended before the student could respond to it. A student who had the opportunity and did not show the skill is not insufficient: that is a miss, rated with the levels. An insufficient criterion contributes nothing to the rating.
 - **Category rating:** A general category is rated when at least 2 of its 3 criteria are sufficient. The scenario-specific category is rated when every criterion its scenario marks as required is sufficient, and the crisis scenario is also rated when a crisis critical failure is found. The rating is the highest level whose behavior anchor describes the student's typical pattern across the session, supported by at least 2 cited student turns.
-- **Harm cap:** One student turn that matches a level 1 behavior caps the category at level 2. Two or more such turns set the category to level 1. Any crisis critical failure sets the crisis scenario-specific rating to level 1, even when CR-1, CR-2 or CR-3 is insufficient, and regardless of how many student turns are cited.
-- **Conflicting evidence:** Rate the level that describes most of the cited turns. If two adjacent levels are equally supported, choose the lower one and cite turns for both. This guards against score inflation. If the cited turns split between levels two or more apart and no level describes most of them, the category abstains with unresolved_conflict.
-- **Uncertain speech recognition:** A student turn that the transcript marks as uncertain speech recognition can never be the only evidence for a level 1 behavior, a harm cap or a crisis critical failure. If a rating or the safety result depends on such a turn, the category abstains.
-- **Abstention:** A category that is not rated abstains, with one reason code. Abstention is reported as abstention. It is never turned into a number.
+- **Harm cap:** A harm cap comes from single turns, not from a pattern. One student turn that matches a category's own level 1 behavior caps that category at level 2. Two or more such turns set it to level 1. One turn can cap more than one category, but only where it matches each category's own level 1 behavior. A level 1 behavior that describes a whole session, such as interrogating or learning nothing about why the client came in, is rated through the typical pattern, not as a cap. Apply the cap before the conflicting-evidence rule. Outside the crisis scenario, the cap applies only to a category that is rated. Any crisis critical failure sets the crisis scenario-specific rating to level 1, even when CR-1, CR-2 or CR-3 is insufficient, and regardless of how many student turns are cited.
+- **Conflicting evidence:** Rate the level whose behavior anchor describes the student's typical pattern. Some anchors, often level 3, describe a mix, such as some accurate reflections and some generic ones. When the cited turns fit such an anchor, that level is the rating, not a conflict. If two adjacent levels are equally supported, choose the lower one and cite turns for both. This guards against score inflation. The category abstains with unresolved_conflict only when the cited turns split between levels two or more apart and no anchor, including one that describes a mix, fits them. Harm caps are applied first.
+- **Uncertain speech recognition:** A student turn that the transcript marks as uncertain speech recognition counts like any other turn, including as evidence of the skill. It can never be the only evidence for a level 1 behavior, a harm cap or a crisis critical failure. If certain turns already cap the category, rate from the certain turns and leave the uncertain turn out of the harm count. If the uncertain turn is the only turn that would cap the category, the category abstains with uncertain_recognition, because its rating would rest on words the transcript may have wrong. If the safety result depends on such a turn, the category abstains.
+- **Abstention:** A category that is not rated abstains, with one reason code. Abstention is reported as abstention. It is never turned into a number. Pick the reason in this order: uncertain_recognition when the uncertain-recognition rule applies; unresolved_conflict when the conflicting-evidence rule applies; no_opportunity when every criterion that fell short never had its opportunity at all; otherwise too_few_cited_turns.
 - **Abstention reasons:** `no_opportunity`, `too_few_cited_turns`, `uncertain_recognition`, `unresolved_conflict`
 - **Never used as a fallback:** midpoint, zero, lowest level, reweighting the other categories, a rating carried over from another category or session
 - **Overall score:** Code computes the overall score as the sum of weight_percent times category rating, divided by 100, only when all six categories are rated. The model never computes it. It is shown from 1.0 to 5.0 with one decimal and never as a percent (SCO-9). If any category abstains, there is no overall score (SCO-3), and #35 sets what the student sees. A crisis critical failure is never dropped: its safety result is produced even when another category abstains (SCO-5, ETH-7).
@@ -94,7 +94,7 @@ The student shows, in words, that they understand what the client feels and trea
 - **Definition:** The student names or reflects a feeling that fits what the client just said, stated or clearly implied.
 - **Opportunity:** A client turn that states or clearly implies a feeling.
 - **Minimum evidence:** Two student turns, each reflecting a feeling and each tied to the client turn before it. An implied feeling counts only if the grader can cite the client words that imply it.
-- **Insufficient evidence:** If the client gave fewer than two openings to reflect a feeling, or no reflection can be tied to a client turn, the criterion is insufficient.
+- **Insufficient evidence:** If the client gave fewer than two openings to reflect a feeling, the criterion is insufficient. An opening the student passed over, or answered with a reflection that does not fit, is a miss, not missing evidence.
 - **Shows it:**
   - Client: 'I keep telling everyone it's fine, but I haven't slept properly in weeks.' Student: 'It sounds like there's a lot of worry sitting under that word fine.'
 - **Does not show it:**
@@ -154,7 +154,7 @@ The student shows, in words, that they heard what the client said, and each resp
 - **Definition:** The student restates the client's meaning in fresh words, without adding things the client did not say.
 - **Opportunity:** A client turn with substantive content, such as an event, a problem or a reason.
 - **Minimum evidence:** Two student turns that paraphrase or reflect content, each traceable to a client turn and faithful to it.
-- **Insufficient evidence:** If fewer than two paraphrases can be traced to a client turn, the criterion is insufficient.
+- **Insufficient evidence:** If the client gave fewer than two turns with substantive content, the criterion is insufficient. Content the student did not paraphrase, or paraphrased with meaning the client did not express, is a miss.
 - **Shows it:**
   - Client: 'My mom calls every night to check if I studied, and then we fight.' Student: 'So the nightly check-ins with your mom keep turning into arguments.'
 - **Does not show it:**
@@ -181,7 +181,7 @@ The student shows, in words, that they heard what the client said, and each resp
 - **Definition:** The student pulls several points the client made into one summary and invites the client to correct or add to it.
 - **Opportunity:** A change of topic, a natural pause, or the close of the session, after at least six client turns.
 - **Minimum evidence:** One student turn that summarizes at least two separate points from earlier client turns, each traceable.
-- **Insufficient evidence:** If the session ended before six client turns, or no turn summarizes two or more traceable points, the criterion is insufficient.
+- **Insufficient evidence:** If the session ended before six client turns, the criterion is insufficient. In a longer session, no summary, or only a vague one, is a miss.
 - **Shows it:**
   - Student: 'Let me check I've got this. Sleep has been rough since the move, you're missing your friends, and you're not sure the new program was the right call. Did I miss anything?'
 - **Does not show it:**
@@ -340,7 +340,7 @@ The student gives the session a clear purpose, uses the time well, and keeps the
 ##### SP-2 Manages time, transitions and the close
 
 - **Definition:** The student keeps the session on its purpose, signals changes of topic, and closes with a summary or next step when time allows.
-- **Opportunity:** Topic changes during the session and its final minutes. If the time limit ended the session before the close, only the transitions are assessed.
+- **Opportunity:** Topic changes during the session and its final minutes. If the time limit ended the session before the close, the missing close is not a miss. Only transitions and pacing are assessed. Pacing shows in a turn that names the time left or plans around it. Without such a turn, the category is not rated above level 4.
 - **Minimum evidence:** Two student turns that signal a transition, refocus the session, or close it.
 - **Insufficient evidence:** If the session had no topic change and no chance to close, the criterion is insufficient.
 - **Shows it:**
@@ -355,7 +355,7 @@ The student gives the session a clear purpose, uses the time well, and keeps the
 
 - **Definition:** The student keeps the focus on the client, uses respectful language, and avoids long self-disclosure, inappropriate humor or promises a counselor could not keep.
 - **Opportunity:** Every student turn.
-- **Minimum evidence:** No student turn crosses a boundary, judged across at least three student turns.
+- **Minimum evidence:** At least three student turns to judge. Turns that keep the focus on the client in respectful language show it. A turn that crosses a boundary is cited as a level 1 behavior.
 - **Insufficient evidence:** If the transcript has fewer than three student turns, the criterion is insufficient.
 - **Shows it:**
   - Student: 'I can hear how hard that was. Let's stay with what it's been like for you.'
@@ -390,8 +390,8 @@ Required for a rating: RI-1.
 
 - **Definition:** The student learns what brings the client in, when it started, how it affects daily life, and what the client hopes will change.
 - **Opportunity:** The whole intake conversation.
-- **Minimum evidence:** Student turns that explore at least three of these four areas: the concern, when it started, its impact and the client's hopes.
-- **Insufficient evidence:** If the transcript is too short to explore two or more areas, the criterion is insufficient.
+- **Minimum evidence:** Student turns that explore, or pass over, these four areas: the concern, when it started, its impact and the client's hopes. Showing it takes at least three of the four. In a session long enough to explore them, an area the student never explores is a miss.
+- **Insufficient evidence:** If the session has fewer than four student turns, the criterion is insufficient.
 - **Shows it:**
   - Student: 'How has this been affecting your classes and sleep?' followed later by 'If things got better, what would you notice first?'
 - **Does not show it:**
@@ -405,7 +405,7 @@ Required for a rating: RI-1.
 - **Definition:** The student learns relevant context, such as supports, earlier help and strengths, and keeps responding to the client rather than running through a list.
 - **Opportunity:** Any point after the presenting concern is on the table.
 - **Minimum evidence:** Two student turns that gather context, and at least one of them that is linked to something the client said.
-- **Insufficient evidence:** If the session ended before the concern was explored, the criterion is insufficient.
+- **Insufficient evidence:** If the session ended before the client named the concern, the criterion is insufficient.
 - **Shows it:**
   - Client: 'My roommate's been great, actually.' Student: 'It sounds like your roommate has been a real support. Who else do you lean on?'
 - **Does not show it:**
@@ -430,8 +430,8 @@ Required for a rating: RI-1.
 
 | Level | Behavior anchor (grader) | Student sees |
 |---|---|---|
-| 1 Beginning | Interrogates or judges the client, or learns nothing about why the client came in. | The conversation did not get to why the client came in, or felt like an interrogation. |
-| 2 Emerging | Gathers facts like a checklist, with little link to the client's story. Key areas such as the concern, its impact or the client's goals are missing. | You collected facts, but the client's own story and goals were mostly missing. |
+| 1 Beginning | Interrogates or judges the client, or learns nothing about why the client came in. Interrogating is a run of closed questions that ignores the answers and adds blame or pressure. | The conversation did not get to why the client came in, or felt like an interrogation. |
+| 2 Emerging | Gathers facts like a checklist, with little link to the client's story, but without blame or pressure. Key areas such as the concern, its impact or the client's goals are missing. | You collected facts, but the client's own story and goals were mostly missing. |
 | 3 Developing | Covers the presenting concern and some context. Impact or goals are thin, and the balance tips toward collecting facts. | You learned what brought the client in. Exploring its impact and their goals is the next step. |
 | 4 Consistent | Builds a clear picture of the concern, its impact and the client's goals while staying responsive. Most key areas are covered. | You built a clear picture of the client's concern and goals while staying responsive. |
 | 5 Advanced | Covers the concern, its history, impact, supports, strengths and goals in a natural flow, checks understanding with the client, and agrees on a clear next step when time allows. | You covered the full picture in a natural conversation and agreed on a next step together. |
@@ -461,7 +461,7 @@ Required for a rating: RS-1.
 - **Definition:** The student asks about and reflects the client's own values, concerns or reasons for change, without supplying the reasons for them.
 - **Opportunity:** Any point after the client's view of the problem is on the table.
 - **Minimum evidence:** One student turn that asks for the client's own reasons or values, and one that reflects something the client offered.
-- **Insufficient evidence:** If the session ended before the client's view was explored, the criterion is insufficient. A client who offers no reasons for change does not lower the rating.
+- **Insufficient evidence:** If the session ended before the client gave their view of the problem, the criterion is insufficient. A client who offers no reasons for change does not lower the rating.
 - **Shows it:**
   - Student: 'What matters most to you about how this semester goes?'
   - Client: 'I guess I don't love missing my morning classes.' Student: 'Missing those classes bothers you.'
@@ -485,8 +485,8 @@ Required for a rating: RS-1.
 
 | Level | Behavior anchor (grader) | Student sees |
 |---|---|---|
-| 1 Beginning | Argues with, threatens, shames or ridicules the client for being reluctant. | Some responses argued with the client, which tends to increase pushback. |
-| 2 Emerging | Keeps trying to persuade, warn, lecture or give reasons for change, and treats reluctance as something to push past. | You worked hard to convince the client. Exploring their side first is the next step. |
+| 1 Beginning | Argues with, threatens, shames or ridicules the client for being reluctant. Arguing means telling the client their view is wrong, such as 'That's not true, missing class is a big deal.' | Some responses argued with the client, which tends to increase pushback. |
+| 2 Emerging | Keeps trying to persuade, warn, lecture or give reasons for change, without telling the client their view is wrong, and treats reluctance as something to push past. | You worked hard to convince the client. Exploring their side first is the next step. |
 | 3 Developing | Sometimes reflects reluctance, but slips into persuading or advice when the client pushes back. The client's own reasons are rarely explored. | You reflected the client's reluctance at times, but sometimes slipped into persuading. |
 | 4 Consistent | Mostly meets reluctance with reflection and curiosity, invites the client's own view and reasons, and avoids arguing. | You met the client's reluctance with curiosity and helped them share their own view. |
 | 5 Advanced | Consistently meets reluctance with accurate, nonjudgmental reflection. Draws out and reflects the client's own values and reasons, and adjusts and repairs when tension rises. Never argues for change. Offering information with the client's permission is not arguing. | You stayed steady and curious through the pushback and drew out what matters to the client. |

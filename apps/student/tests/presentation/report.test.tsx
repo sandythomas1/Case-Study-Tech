@@ -45,6 +45,14 @@ describe('ScoreRing', () => {
     expect(screen.queryByTestId('score-ring-arc', hiddenToo)).toBeNull();
   });
 
+  it('can read as a score on the scale, "of 5", never a percentage (RISK-05)', async () => {
+    await render(<ScoreRing value={3.55} max={5} display="3.6" caption="of 5" />);
+    expect(screen.getByText('3.6', hiddenToo)).toBeDefined();
+    expect(screen.getByText('of 5', hiddenToo)).toBeDefined();
+    expect(screen.queryByText(/%/, hiddenToo)).toBeNull();
+    expect(screen.queryByRole('image')).toBeNull();
+  });
+
   it('is decorative by default and one named image when labelled', async () => {
     const { rerender } = await render(<ScoreRing value={3.55} max={5} display="3.6" />);
     expect(screen.queryByRole('image')).toBeNull();
@@ -77,6 +85,17 @@ describe('ScoreHero', () => {
     // @ts-expect-error Nor may a literal secondary role.
     const literal = <ScoreHero label="Overall" overall={{ value: 3, display: '3.0', role: 'secondary' }} scale={scale} />;
     expect([element, literal]).toHaveLength(2);
+  });
+
+  it('can make its label the section heading, and pass a caption to the ring', async () => {
+    await render(<ScoreHero label="Overall" labelIsHeading overall={overall} scale={scale} ringCaption="of 5" />);
+    expect(screen.getByRole('heading', { name: 'Overall' })).toBeVisible();
+    expect(screen.getByText('of 5', hiddenToo)).toBeDefined();
+  });
+
+  it('keeps the label a plain eyebrow by default', async () => {
+    await render(<ScoreHero label="Overall" overall={overall} scale={scale} />);
+    expect(screen.queryByRole('heading')).toBeNull();
   });
 
   it('follows the supplied scale maximum rather than assuming five', async () => {
@@ -138,11 +157,30 @@ describe('CategoryRow', () => {
     expect(screen.queryByText('Not rated')).toBeNull();
   });
 
+  it('words the weight and reads the row as one element when the screen supplies them', async () => {
+    const category = scored.categories![0];
+    if (category.outcome !== 'rated') throw new Error('scored-standard has only rated categories');
+    const spoken = 'Empathic engagement, 20% weight, level 4 of 5, Consistent';
+    await render(
+      <CategoryRow letter="A" category={category} scale={scale} unratedLabel="Not rated" weightText="20% weight" spokenLabel={spoken} />,
+    );
+    expect(screen.getByText('20% weight')).toBeVisible();
+    expect(screen.queryByText('20%')).toBeNull();
+    expect(screen.getByLabelText(spoken)).toBeVisible();
+  });
+
   it('shows the level by default', async () => {
     const category = scored.categories![0];
     if (category.outcome !== 'rated') throw new Error('scored-standard has only rated categories');
     await render(<CategoryRow letter="A" category={category} scale={scale} unratedLabel="Not rated" />);
     expect(screen.getByText(`${category.level} / 5`)).toBeVisible();
+  });
+
+  it('is a row of a divided list, with a rule under it and no card of its own (*-20)', async () => {
+    await render(<CategoryRow letter="A" category={scored.categories![0]} scale={scale} unratedLabel="Not rated" />);
+    const row = screen.getByTestId('category-empathic_engagement');
+    expect(row).toHaveStyle({ borderBottomWidth: 1, borderBottomColor: palette.border });
+    expect(row).not.toHaveStyle({ borderRadius: 16 });
   });
 
   it('hides the decorative letter badge', async () => {

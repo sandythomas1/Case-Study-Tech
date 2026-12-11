@@ -211,7 +211,7 @@ function ConversationScreen(props: ConversationScreenProps) {
               cardHeading={cardHeading}
               startAgainButton={startAgainButton}
               onStartAgain={(fromFailure) => {
-                if (!fromFailure && stage === 'voice') props.onNewTextSession();
+                if (!fromFailure) props.onNewTextSession();
                 controller.startAgain(fromFailure);
               }}
               onBackToLibrary={() => router.dismissTo('/library')}
