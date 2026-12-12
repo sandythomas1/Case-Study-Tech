@@ -103,16 +103,24 @@ words exist in the cited turn, not that the turn supports the strength or next s
 about it. The gap closes when a contextual validator is injected. `tests/test_citation_only.py`
 pins all four rows.
 
-Prose detectors live in `cst_grading/prose.py` and read a folded copy only. The fold strips
-format characters, decomposes, strips marks, casefolds, applies NFKC and maps Cyrillic and Greek
-lookalikes to Latin. Feedback prose carries no turn reference in any form: digits in any script,
-number or ordinal words, turn, message, response, reply, utterance, statement or exchange, and
-`#7` or `T7`. It carries no quotation mark and no apostrophe outside a contraction or a plural
-possessive, no instrument name (compact match from word edges, so "MI principles" passes), and no
-numerical result: a score word with a number, a fraction of five, a level number, or a rubric
-level label used as a result. A cited excerpt needs a whole word of two or more letters and must
-sit on word edges. Transcript text, quoted evidence, and returned feedback retain their original
-characters. Deterministic checks cannot establish
+Prose detectors live in `cst_grading/prose.py` and read a normalized copy only. Normalization
+strips format characters, turns blank-rendering characters into spaces, decomposes, strips
+marks, casefolds, applies NFKC and maps Latin lookalikes (Cyrillic, Greek, Armenian, Cherokee,
+small capitals) to Latin. Feedback prose rules:
+- **No turn reference by explicit number:** no digit in any script after a turn noun, no "in turn
+  seven", no `#7`, `T7` or "the 47th turn". Ordinal wording ("your first response") is allowed.
+- **No quotation mark,** and no apostrophe outside a contraction or a plural possessive.
+- **No instrument name.** The check compares compact forms built from word edges, so "MI
+  principles" passes. ENACT and EQUIP count only as capitalized acronyms or in a score context,
+  because they are also English verbs.
+- **No numerical result.** That means no score word or scoring verb paired with a number, fraction
+  of five, level number, rubric level label used as a result, or rubric category with a colon and a
+  value. Counts, scaling ranges and a bare "importance rating" are allowed.
+
+A cited excerpt needs a whole word of two or more letters and must start and end on word edges.
+An apostrophe or hyphen between letters is inside the word. Transcript text, quoted evidence and
+returned feedback keep their original characters. Accepted residuals are listed in
+`specs/036-grounding-validator/review.md`. Deterministic checks cannot establish
 the originality of all prose; the prompt and contextual review retain that responsibility.
 Prompt and scoring policy versions are `1.2.0` (1.1.0 was the #35 release); the `grader.v1.txt`
 path remains stable within the major version. Earlier exact-configuration approvals do not

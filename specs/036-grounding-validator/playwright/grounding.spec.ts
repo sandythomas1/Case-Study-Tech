@@ -105,10 +105,12 @@ test('Owner decision · Without a contextual verdict: narrative only, never numb
   for (const key of numerical) expect(affirmed.report).toHaveProperty(key);
   expect(affirmed.receipt_calls).toBe(1);
 
-  const summary = ({ report, receipt_calls }: { report: Record<string, unknown>; receipt_calls: number }) => ({
+  type Graded = { report: { state: string; failure?: { reason: string }; actions: string[] }; receipt_calls: number };
+  // One line per field so the whole comparison, receipt line included, stays above the caption bar.
+  const summary = ({ report, receipt_calls }: Graded) => ({
     state: report.state,
     numbers: numerical.filter((key) => key in report).join(', ') || 'none',
-    ...(report.failure ? { failure: report.failure, actions: report.actions } : {}),
+    ...(report.failure ? { failure: report.failure.reason, actions: report.actions.join(', ') } : {}),
     receipt_calls,
   });
   await caption(page, 'Owner decision · No contextual verdict: narrative only, never numbers', 600);

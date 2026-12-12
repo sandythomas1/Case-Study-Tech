@@ -13,11 +13,9 @@ def handoff(scenario='routine_intake'):
 
 def excerpt(text, limit):
     """A citable prefix of at most limit characters that never ends inside a word (#36 trace)."""
-    cut = text[:limit]
-    if len(text) > limit and text[limit].isalnum():
-        while cut and cut[-1].isalnum():
-            cut = cut[:-1]
-    return cut.strip()
+    if len(text) <= limit:
+        return text.strip()
+    return text[:max(text.rfind(' ', 0, limit + 1), 0)].strip()
 
 
 def approved_anchors():

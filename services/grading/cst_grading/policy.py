@@ -52,13 +52,28 @@ def display(value: Decimal) -> str:
 _WHOLE_WORD = re.compile(r"[^\W\d_]{2,}")
 
 
+# Apostrophes and hyphens join a word when letters or digits sit on both sides: don't, non-suicidal.
+_WORD_JOINERS = frozenset("'’ʼʻ-‐‑")
+
+
+def _in_word(text: str, at: int) -> bool:
+    """True when text[at] is part of a word: alphanumeric, or a joiner inside one."""
+    if not 0 <= at < len(text):
+        return False
+    char = text[at]
+    if char.isalnum():
+        return True
+    return (char in _WORD_JOINERS and 0 < at < len(text) - 1
+            and text[at - 1].isalnum() and text[at + 1].isalnum())
+
+
 def _on_word_edges(quote: str, text: str) -> bool:
     """True when some occurrence of quote neither starts nor ends inside a word of text."""
     start = text.find(quote)
     while start != -1:
         end = start + len(quote)
-        cut_start = start > 0 and text[start - 1].isalnum() and quote[0].isalnum()
-        cut_end = end < len(text) and text[end].isalnum() and quote[-1].isalnum()
+        cut_start = _in_word(text, start - 1) and _in_word(text, start)
+        cut_end = _in_word(text, end - 1) and _in_word(text, end)
         if not cut_start and not cut_end:
             return True
         start = text.find(quote, start + 1)
@@ -69,7 +84,8 @@ def trace(citation: Citation, session: CompletedSession, *, student: bool = Fals
     """Compare against original, unnormalized transcript text only.
 
     The excerpt must hold at least one whole word of two or more letters and sit on word edges,
-    so "kill" can never be cited out of "skill".
+    where an apostrophe or hyphen between letters is inside the word. So "kill" can never be
+    cited out of "skill", "suicidal" out of "non-suicidal", or "t want to" out of "don't want to".
     """
     if not 1 <= citation.turn <= len(session.turns):
         raise EvidenceError()

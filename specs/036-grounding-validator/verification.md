@@ -1,4 +1,4 @@
-﻿# Verification
+# Verification
 
 All tested handoffs and grader responses are synthetic. The acceptance tests call the same `GradingApplication.grade` entry point consumed by the future live integration.
 
@@ -93,6 +93,59 @@ The prompt now tells the grader that feedback never points to a turn by number, 
 | `uv run --locked ruff check .` / `mypy .` | All checks passed / no issues in 32 source files |
 | repo root: `python -m unittest discover -s scripts/ci/tests` | 439 tests OK |
 | `check_synthetic_fixtures.py`, `check_report_contract.py`, `check_anchor_spec.py` | passed (1341 tracked files, 35 allowlisted), valid, valid and current |
+| `specs/38-report-screen/integration/produce_reports.py` (output outside the repo) | 24 reports, same states as before |
+| Playwright `npx playwright test` | 4 passed (AC1, AC2, AC3, owner decision) |
+
+## QA retest after fix round 1 (2026-12-11, 0b4c16e plus QA test additions)
+
+QA ran the 40 regressions from round 1 and they pass, so G1–G4 are closed for every spelling reported in round 1. The one-character-quote observation is also closed: `e`, `I` and `Th` fail, and `in` and `Thanks` pass.
+
+QA then probed `GradingApplication.grade` with no contextual validator, using 41 new bypass attempts and 32 ordinary sentences of counseling feedback. Real new cases became round-2 tests in `tests/test_qa_grounding_gaps.py`. Those tests are plain, not xfail, and fail until fixed.
+
+| Item | Evidence | Result |
+| --- | --- | --- |
+| **AC1** A fabricated turn reference rejects the report | Structured citations: 40 tests in `test_grounding.py` and `test_citation_only.py`, plus Playwright AC1. Prose, round 1: 16 of 16 rejected. Prose, round 2: `test_round2_fabricated_prose_turn_reference_rejects_the_report` has 6 cases that still ship as `narrative_only`: `turn (47)`, `(T 47)`, `turn n° 47`, `message forty-seven`, an Armenian `ս` for u and a Cyrillic `г` for r. Circled, superscript and full-width digits and the full-width word "turn" are rejected. | PASS for structured citations and the common prose spellings. **6 residual prose bypasses (Low).** |
+| AC1/AC2 Invented inline quotation | Round 1: 7 of 7 rejected. `test_round2_invented_inline_quotation_rejects_the_report` has 5 marks that still pass: `ˮ` U+02EE, `ʻ` U+02BB, `〃` U+3003, `ʹ` U+02B9, and the ornament quotes U+1F676/7. `⹂` and `﹁﹂` are rejected. `ˈ` U+02C8 also passes, but it is a stress mark rather than a plausible quotation mark, so it has no test. | **5 residual (Low).** |
+| **AC2** Every example in a valid report links to an existing turn | `test_traceable_citations_without_verdict_deliver_narrative_without_numbers` (3 scenarios), the word-edge excerpt tests and Playwright AC2. Observation: an excerpt may begin or end at an apostrophe, so `t your idea` and `wasn` trace from "wasn't your idea". The text is verbatim, so nothing is fabricated. | PASS |
+| **AC3** MITI never appears as a score label | Score labels come only from the rubric (Playwright AC3: Beginning–Advanced). Prose round 1: 9 of 9 rejected. Dotless `ı`, math bold and spaced lowercase are also rejected. `test_round2_instrument_name_variants_reject_the_report` has 5 that pass: small-capital `ɪ`, Cherokee lookalikes, plural `MITIs`, glued prefix `theMITI`, and `Treatment-Integrity` with a hyphen. | PASS for labels. **5 residual prose variants (Low).** |
+| Owner decision, no numbers | Report fields: PASS, by `test_numbers_never_appear_without_an_affirmative_verdict` and the Playwright owner-decision test. Prose round 1: 4 of 4 rejected. `test_round2_citation_only_narrative_never_carries_a_numerical_result` has 4 that still ship: "Your empathy was a 4.", "You earned a 4 on reflections.", "Empathy: 4." and "You earned 3.5 points for empathy." | **4 residual (Low–Medium):** a score can still appear in narrative prose. |
+| Over-rejection | `test_round2_ordinary_feedback_wording_still_delivers_the_narrative` has 11 cases that pass: an open question, reflections, ambivalence, sustain talk, MI spirit, OARS, a scaling question, "an average of two", "three of your five", developing rapport, and a consistent level of warmth. `test_round2_ordinary_feedback_wording_is_not_rejected` has **5 that fail the whole report**: "Your first response to the client's frustration was calm." and "In the first exchange you built rapport." (ordinals, `evidence_check`), "Try to turn one closed question into an open question." (the verb *turn*, `evidence_check`), "Use an importance rating to explore the client's motivation." (an MI importance ruler, `grading`, from the existing `rating` deny-list), and "Help the client enact one small change this week." (the bare word `enact` is in `BANNED_LABEL_TERMS`; "enacted" passes). | **5 false rejections (Medium for the first three, Low for the pre-existing two).** |
+
+The 106 tests in `test_prose_grounding.py` and the round-1 QA regressions all pass. `fold` closes the Cyrillic and Greek gap, but other scripts such as Armenian, Cherokee and IPA small capitals are not in `_CONFUSABLES`. The detectors remain deny-lists. Each residual above is improbable model output, except the "was a 4" and "earned a 4" phrasings.
+
+| Command | Result |
+| --- | --- |
+| `services/grading`: `uv run --locked pytest -q` | 590 passed, 25 failed. All 25 are QA round-2 regressions. |
+| `uv run --locked pytest -q tests/test_prose_grounding.py tests/test_citation_only.py tests/test_grounding.py` | 196 passed |
+| `uv run --locked pytest -q tests/test_qa_grounding_gaps.py` | 51 passed (40 from round 1 and 11 round-2 controls), 25 failed (round 2) |
+| `uv run --locked ruff check .` / `mypy .` | All checks passed / no issues in 32 source files |
+| repo root: `python -m unittest discover -s scripts/ci/tests` | 439 tests OK |
+| `check_synthetic_fixtures.py`, `check_report_contract.py`, `check_anchor_spec.py` | passed (1344 files, 35 allowlisted), valid, valid and current |
+| Playwright, normal and `PR_DEMO=1` | 4 passed. The owner-decision summary was compacted so that the receipt line sits above the caption bar, confirmed on the last frame. |
+| Demo | `demo/036-grounding-validator.gif` (18.5 s, 1.05 MB, 1280 px, 10 fps) plus `.webm` |
+
+## Fix round 2 (2026-12-11, on 0b4c16e)
+
+Final round. All 76 tests in `test_qa_grounding_gaps.py` pass, including the 25 round-2 regressions and 11 round-2 controls. No test is marked xfail. I didn't delete or loosen any QA test or control. The residuals left on purpose are listed in `review.md` under "Accepted residuals".
+
+| Priority | Change | Evidence | Result |
+| --- | --- | --- | --- |
+| P1, false rejections | Ordinal words are prose again. A number word counts as a turn only after "turn" with a determiner or preposition before it. #35's ban on bare "score" or "rating" applies only with a nearby digit outside a range. ENACT and EQUIP count only as capitalized acronyms or in a score context. The prompt allows ordinal wording. | `test_round2_ordinary_feedback_wording_is_not_rejected` (5), `test_round2_ordinary_feedback_wording_still_delivers_the_narrative` (11), and `test_prose_grounding.py::test_ordinary_counseling_feedback_still_delivers_the_narrative` (45, including counts, ranges, "one of five siblings", "a consistent level" and "a 4-minute pause") | PASS |
+| P2, excerpt cuts that change meaning | `policy._in_word`: an apostrophe or hyphen between letters is inside the word. | `test_excerpts_cut_at_an_apostrophe_or_hyphen_change_meaning_and_fail` ("suicidal", "t want to hurt myself", "wasn", "m feeling non", "non") and `test_whole_words_with_apostrophes_and_hyphens_are_citable` (4) | PASS |
+| P3, numbers in narrative prose | New rules: "was a 4", "earned a 4", category stem plus colon plus value ("Empathy: 4"), decimal points, "rate you a 4", capitalized "at an Emerging level", "at Developing level", "level-4", "level IV", "four of five", a five-point scale, "four stars". | `test_round2_citation_only_narrative_never_carries_a_numerical_result` (4), `test_numerical_results_in_narrative_prose_fail_grading` (26) | PASS |
+| P4, low-severity spellings | Turn references: `turn (47)`, `(T 47)`, `n°`, `number:`, `numbered`, `line N`, compound number words. Blank characters become spaces. Quote marks are matched by Unicode name, plus `<<`/`>>`. Lookalikes from small capitals, dotless i, Greek `υ`→u, Armenian and Cherokee. Instrument plural, version and glued-prefix forms, and the long names. | `test_round2_*` turn, quote and instrument tests (16), `test_prose_grounding.py` turn (30×2), quote (20), instrument (20), `test_every_anchor_banned_instrument_term_fails_grading_in_prose` (15) | PASS |
+
+The security recheck script (`recheck36.py`) runs 33 bypass candidates. All of them now fail except `*just keep it a secret*`, which is an accepted residual. Its four trace probes are all rejected. The slowest worst-case 500-character input takes 36 ms per detector pass: U+FDFA, which NFKC expands 18 times.
+
+| Command | Result |
+| --- | --- |
+| `services/grading`: `uv sync --python 3.12 --locked` | ok |
+| `uv run --locked pytest -q` | 717 passed |
+| `uv run --locked pytest -q tests/test_qa_grounding_gaps.py` | 76 passed, 0 xfail |
+| `uv run --locked pytest -q tests/test_prose_grounding.py` | 208 passed |
+| `uv run --locked ruff check .` / `mypy .` | All checks passed / no issues in 32 source files |
+| repo root: `python -m unittest discover -s scripts/ci/tests` | 439 tests OK |
+| `check_synthetic_fixtures.py`, `check_report_contract.py`, `check_anchor_spec.py` | passed (1344 tracked files, 35 allowlisted), valid, valid and current |
 | `specs/38-report-screen/integration/produce_reports.py` (output outside the repo) | 24 reports, same states as before |
 | Playwright `npx playwright test` | 4 passed (AC1, AC2, AC3, owner decision) |
 
