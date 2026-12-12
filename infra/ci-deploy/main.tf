@@ -140,8 +140,11 @@ resource "google_artifact_registry_repository_iam_member" "accounts" {
   member     = google_service_account.deploy.member
 }
 
-# Push and read the session image (#171). Repository scope only. Writing here does not let a
-# grading image run: scripts/ci/deploy/deploy_config.py accepts only the placeholder for grading.
+# Push and read the session (#171) and grading (#204) images. Repository scope only.
+# scripts/ci/deploy/deploy_config.py accepts "built" or the placeholder, never a hand-picked image.
+# The deploy reuses an existing src-<hash> tag without rebuilding, and tags are mutable, so any
+# writer on this repository (cst-build too) could pre-push that tag. Closing that
+# before production is #120 (immutable tags).
 resource "google_artifact_registry_repository_iam_member" "practice" {
   location   = var.region
   repository = "practice"

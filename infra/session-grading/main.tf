@@ -182,15 +182,18 @@ resource "google_project_iam_custom_role" "session" {
   description = "Check token revocation and read the owner's deletion marker and access record."
   permissions = ["firebaseauth.users.get", "datastore.databases.get", "datastore.entities.get"]
 }
-# Grading creates score documents and point-reads (get) so #40 can check the
-# deletion marker inside the score-write transaction. No list, update or delete.
-# Firestore IAM is project-wide (it cannot be scoped to students/{uid}/scores),
-# so the grading code must write only that path and use create(), not set().
+# Retired, unbound since #204 (security finding S12, owner decision 2026-12-12). Its project-wide
+# datastore.entities.create let a grading bug write a deletion marker, and grading has no Firestore
+# client, so cst-grading now holds no datastore.* permission at all. The role stays because a
+# deleted custom role ID can't be reused for weeks. DISABLED makes any binding to it inert, and the
+# API needs at least one permission, so it keeps only the harmless databases.get. The #40 score
+# writer adds its own narrow, conditional grant; never re-bind this role.
 resource "google_project_iam_custom_role" "grading" {
   role_id     = "cstGrading"
-  title       = "CaseStudy grading score writer"
-  description = "Create new score records and read the deletion marker; nothing else in Firestore."
-  permissions = ["datastore.databases.get", "datastore.entities.get", "datastore.entities.create"]
+  title       = "CaseStudy grading (retired)"
+  description = "Retired and unbound (#204, S12). Grading holds no Firestore permission."
+  stage       = "DISABLED"
+  permissions = ["datastore.databases.get"]
 }
 resource "google_project_iam_member" "agent_platform" {
   for_each = google_service_account.identity
@@ -212,10 +215,11 @@ resource "google_project_iam_member" "speech_recognize" {
   role    = google_project_iam_custom_role.speech_recognize.name
   member  = "serviceAccount:${google_service_account.identity["session"].email}"
 }
+# Session only. The key stays "session", so its binding's address does not change. Grading's
+# binding was removed by #204 (S12): cst-grading holds no Firestore permission.
 resource "google_project_iam_member" "runtime" {
   for_each = {
     session = google_project_iam_custom_role.session.name
-    grading = google_project_iam_custom_role.grading.name
   }
   project = var.project_id
   role    = each.value

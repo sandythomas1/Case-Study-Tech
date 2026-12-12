@@ -65,7 +65,10 @@ workflow (`infra/ci-deploy/main.tf`):
 The action writes a credential configuration file (`gha-creds-*.json`) to the workspace root and
 points gcloud at it. It holds no key, but it does hold the job's OIDC request credential, which
 can mint new OIDC tokens until the job ends. So treat it as a secret for the job's lifetime. It is
-outside the only docker build context (`services/accounts`), so no image can contain it. No step
+outside the `services/accounts` and `services/session` build contexts. Grading builds from the
+repository root (#204), so the file is inside that directory, but `services/grading/Dockerfile.dockerignore`
+is an allowlist (`*` first, and `**/gha-creds-*.json` excluded by name) and the step forces BuildKit,
+which reads it. The Dockerfile copies named paths only, so no image can contain the file. No step
 prints or uploads it, and the action's post step deletes it when the job ends.
 
 ## Network egress

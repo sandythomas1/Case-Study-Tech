@@ -68,11 +68,9 @@ wired to it before then.
   IAM is the first gate; this is the second. After a failed certificate fetch the service waits 60 s
   before fetching again, serving the last good set meanwhile (within the 6 h grace) or refusing at
   once, so requests during an outage never queue behind the 5 s fetch timeout.
-- **Grading record access (accepted):** this service's identity, `cst-grading`, already holds a
-  project-wide `datastore.entities.create` from its existing `cstGrading` role (for #40 score writes), which also reaches the
-  named `grading-records` database. The service has no code that writes there. The only harm a
-  compromised grader could do is create a record early, which makes `/end` answer `already_ended`
-  for that session (a denial of grading, not a disclosure). This is accepted for #68.
+- **No Firestore access (#204, S12):** this service's identity, `cst-grading`, holds no `datastore.*`
+  permission, so it can't write a deletion marker, a score or a `grading-records` claim. The service
+  has no Firestore client. The #40 score writer adds its own narrow, conditional grant.
 - **Responses** (every error body is `{"detail": "<code>"}`, every response `Cache-Control: no-store`):
 
 | Status | Body | When |

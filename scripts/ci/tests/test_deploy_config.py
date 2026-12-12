@@ -62,21 +62,32 @@ class ParseTest(unittest.TestCase):
             "us-central1-docker.pkg.dev/casestudy-tech-dev-2e03d0/practice/session",
         )
 
+    def test_valid_config_derives_the_grading_repository(self) -> None:
+        # #204: CI builds services/grading into the same practice repository as session.
+        self.assertEqual(
+            deploy_config.parse(VALID).grading_repository,
+            "us-central1-docker.pkg.dev/casestudy-tech-dev-2e03d0/practice/grading",
+        )
+
     def test_the_real_development_file_is_valid(self) -> None:
         config = deploy_config.load(_ROOT / "infra" / "environments" / "development.json")
         self.assertEqual(config.project_id, "casestudy-tech-dev-2e03d0")
-        # #171: session runs the image CI builds; grading waits for S12 (#104).
-        self.assertEqual(config.session_image, deploy_config.SESSION_BUILT)
-        self.assertTrue(config.grading_image.startswith(deploy_config.PLACEHOLDER_REPOSITORY))
+        # #171 and #204: both practice services run the images CI builds. Grading was flipped to
+        # "built" only after the owner's S12 apply and check 10 (2026-12-12).
+        self.assertEqual(config.session_image, deploy_config.BUILT)
+        self.assertEqual(config.grading_image, deploy_config.BUILT)
 
-    def test_session_may_use_the_ci_built_image_and_grading_may_not(self) -> None:
-        self.assertEqual(deploy_config.parse(with_value("sessionImage", "built")).session_image, "built")
-        for value in ("built", "BUILT", " built", "built\n"):
-            with self.subTest(value=value), self.assertRaises(deploy_config.ConfigError):
-                deploy_config.parse(with_value("gradingImage", value))
-        for value in ("BUILT", " built", "built\n", "built; echo pwned", "builtx"):
-            with self.subTest(value=value), self.assertRaises(deploy_config.ConfigError):
-                deploy_config.parse(with_value("sessionImage", value))
+    def test_both_practice_services_accept_the_ci_built_image_or_the_placeholder(self) -> None:
+        for field, attribute in (("sessionImage", "session_image"), ("gradingImage", "grading_image")):
+            with self.subTest(field=field):
+                self.assertEqual(getattr(deploy_config.parse(with_value(field, "built")), attribute), "built")
+                self.assertEqual(getattr(deploy_config.parse(with_value(field, HELLO)), attribute), HELLO)
+
+    def test_only_the_exact_word_built_selects_the_ci_built_image(self) -> None:
+        for value in ("BUILT", "Built", " built", "built\n", "built; echo pwned", "builtx", ""):
+            for field in ("sessionImage", "gradingImage"):
+                with self.subTest(value=value, field=field), self.assertRaises(deploy_config.ConfigError):
+                    deploy_config.parse(with_value(field, value))
 
     def test_rejected_images(self) -> None:
         cases = {
@@ -85,10 +96,12 @@ class ParseTest(unittest.TestCase):
             "another registry": "docker.io/library/nginx@sha256:" + "a" * 64,
             "another project": "us-central1-docker.pkg.dev/other-project-123/practice/session@sha256:"
             + "a" * 64,
-            # A pinned real image is never accepted: session uses "built" (#171), grading waits
-            # for S12 (#104).
-            "this project's practice image": "us-central1-docker.pkg.dev/casestudy-tech-dev-2e03d0/"
+            # A hand-pinned real image is never accepted: each service uses "built" (#171, #204),
+            # so only an image this deploy built from reviewed source can run.
+            "this project's session image": "us-central1-docker.pkg.dev/casestudy-tech-dev-2e03d0/"
             "practice/session@sha256:" + "b" * 64,
+            "this project's grading image": "us-central1-docker.pkg.dev/casestudy-tech-dev-2e03d0/"
+            "practice/grading@sha256:" + "b" * 64,
             "shell metacharacters": HELLO + "; echo pwned",
             "newline injection": HELLO + "\nproject_id=evil",
         }
@@ -145,10 +158,14 @@ class MainTest(unittest.TestCase):
         self.assertEqual(code, 0)
         lines = dict(line.split("=", 1) for line in out.splitlines())
         self.assertEqual(lines["session_image"], HELLO)
-        self.assertEqual(len(lines), 11)
+        self.assertEqual(len(lines), 12)
         self.assertEqual(
             lines["session_repository"],
             "us-central1-docker.pkg.dev/casestudy-tech-dev-2e03d0/practice/session",
+        )
+        self.assertEqual(
+            lines["grading_repository"],
+            "us-central1-docker.pkg.dev/casestudy-tech-dev-2e03d0/practice/grading",
         )
 
     def test_invalid_file_prints_nothing_to_stdout(self) -> None:
