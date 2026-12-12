@@ -8,10 +8,12 @@ const ROOT = join(__dirname, '..');
 const FIXTURE_TEXT = [
   'weighing on you',
   'Ask one more open question about sleep',
-  'synthetic-fixture',
   'safety-not-demonstrated-no-average',
   'refused-version',
   'scored-highest',
+  // Contract v2 only (deliverable 2): a not_determined fixture's synthetic line and a v2 preview name.
+  'Opens with an open invitation and reflects how hard the last few weeks have been.',
+  'narrative-only-crisis-not-determined',
 ];
 
 function bundle(dir: string) {
@@ -31,6 +33,11 @@ test('AC6 · the default export bundles no fixture; the preview export does (con
     expect(preview.includes(text), `preview export contains "${text}"`).toBe(true);
   }
   expect(plain.includes('EXPO_PUBLIC_REPORT_PREVIEW')).toBe(false);
+  // Deliverable 2: the reader itself names the fixtures' grader once, to refuse a 'synthetic-fixture'
+  // report marked as real (contract §2, §10; readReport.ts `syntheticGrader`). That one constant is all
+  // a default export may hold; the preview export also carries it in every fixture.
+  expect(plain.split('synthetic-fixture').length - 1).toBe(1);
+  expect(preview.split('synthetic-fixture').length - 1).toBeGreaterThan(1);
 });
 
 for (const size of ['desktop', 'mobile'] as const) {

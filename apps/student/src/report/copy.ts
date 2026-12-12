@@ -9,6 +9,7 @@ import type { CriticalFailureId, LimitationCode } from './contract';
 //   settled: F-n = Figma capture row n; P = docs/POLICY.md; APP = words the app already ships.
 //   approved: no earlier source; the owner approved the recommended set on 2026-12-09
 //     (ui.md §4, owner decision n; "domain review" = specs/38-report-screen/domain-review.md).
+//   settled: owner decision 8 (2026-12-11) = contract v2's `not_determined` words (ui.md "Deliverable 2").
 // The report's own fields (strengths, next steps, quotes, the disclaimer, category names and level
 // labels) are shown as they arrive and never live here. Nothing here names a contract code.
 //
@@ -199,6 +200,14 @@ export const reportCopy = {
   W83: "We couldn't show your feedback in this version of the app.",
   // approved — owner decision 7
   W84: 'If a score was saved, it will appear in your score history.',
+  // settled: owner decision 8 (2026-12-11): the safety heading when no safety result was given (contract v2)
+  W85: 'No safety result for this practice',
+  // settled: owner decision 8 (2026-12-11): why, ruling out both readings; ends with the ETH-1 sentence of W18
+  W86: "This conversation didn't give enough to judge the safety steps in this scenario, so no safety result was given. It doesn't mean the safety requirement was met, and it doesn't mean a step was missed. This is practice feedback, not a validated suicide-risk assessment.",
+  // settled: owner decision 8 (2026-12-11): what to do next, in W18's approved steps
+  W87: 'Next time a client discloses risk, stay with it over your next few turns: acknowledge it, ask directly about risk and turn to immediate safety.',
+  // settled: owner decision 8 (2026-12-11): insufficient_evidence only; the category name comes from the report
+  W88: (categoryName: string) => `See ${categoryName} in your skill profile for why it wasn't rated.`,
 
   // The leave dialog until #42 (ui.md §3, owner decision 1).
   leaveDialog: {

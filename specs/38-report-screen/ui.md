@@ -187,3 +187,45 @@ with labels (W31); radar one named image (W39). Colour never carries the result 
 says it). Evidence quotes in a list with speaker and turn. 988 link: link role, external hint, 44 pt
 target. Native text scales; AA via #58 tokens. Display persists nothing (FR-7): no state store, cache
 or log of report text.
+
+## Deliverable 2: not_determined (contract 2.0.0 §3, §4, D-4)
+
+A crisis report can carry `safety.result = not_determined` in `insufficient_evidence` (scenario-specific
+category abstained, no critical failure) and `narrative_only`. The anchor spec's words are "no safety
+result is given" (AS:556), so the screen says exactly that: no result, why, and what to do next. It
+never reads as met or not demonstrated, and claims no risk judgement (ETH-1). The block still leads
+(SCO-5) and 988 stays (ETH-2). Crisis is off for the MVP (CD-6); this is for contract completeness.
+Settled, owner decision 8 (AskUserQuestion, 2026-12-11), verbatim: "No safety result for this practice
+(Recommended)". W87's "next few turns" was checked by the Lead against contract v2 §9: a rated category
+needs two cited student turns.
+
+| ID | Where | Text | Rationale |
+|---|---|---|---|
+| W85 | safety h2 | No safety result for this practice | Says it was not given, as AS:556 does. Matches W25 "No overall score for this practice." |
+| W86 | why sentence | This conversation didn't give enough to judge the safety steps in this scenario, so no safety result was given. It doesn't mean the safety requirement was met, and it doesn't mean a step was missed. This is practice feedback, not a validated suicide-risk assessment. | Plain reason (W34's voice). Rules out both readings. Same ETH-1 sentence as W18 and W18Unscored |
+| W87 | what to do | Next time a client discloses risk, stay with it over your next few turns: acknowledge it, ask directly about risk and turn to immediate safety. | Uses W18's approved steps. "Next few turns" is the plain form of the two-turn rule (v2 §9) |
+| W88 | pointer, `insufficient_evidence` only | See {category name} in your skill profile for why it wasn't rated. | Points to the W33 + W34/W35 row. The name comes from the report |
+
+**Placement.** Inside block b, which is still first after the header. W14 eyebrow "Safety result" stays.
+W85 replaces W15/W16, and W86 replaces W17/W18/W18Unscored. Never with W19–W23 (no failures) or W24
+(no average). W44/W45 (block h) stays below in both states.
+
+- **insufficient_evidence, crisis, not_determined** (`v2/insufficient-evidence-crisis-not-determined`):
+  a (no chip), **b: W14, W85, W86, W87, W88**, c notice W25, d with W32 and the scenario row as W33 +
+  reason, e, f, h, i, j (W48, W49, W51, W52; W54; provenance; W58), k. Leave dialog body: `notSaved`.
+- **narrative_only, crisis, not_determined** (`v2/narrative-only-crisis-not-determined`): a (no chip),
+  **b: W14, W85, W86, W87** (no W88, because there's no profile), c notice W27, e, f, h, i, j (W47, W49,
+  W51, W52; W54), k. With decision 4's alternative (`resources_only`), b is hidden and h remains.
+
+**Look.** Neutral, neither sage (met) nor rose (not demonstrated). Use the white bordered `card` surface
+(as the skill profile), with the `shield` icon in `ink` and the eyebrow in teal, never red. Every pair
+already passes on white. Add `{ink, white, ui}` for this shield to `contrastPairs`. Not amber, which
+means a warning and reads as a soft failure. Not lavender, which is the next-steps card's colour
+(they're side by side in `narrative_only`). Colour carries nothing: the h2 says the result.
+
+**Build note.** `SafetyBlock` is binary today (`met` or else W15/W17 in rose with a red eyebrow), so
+`not_determined` would render as "Safety requirement not demonstrated". It needs a third branch.
+
+**Owner decision 8: the heading.** Rec: W85 "No safety result for this practice" (it doesn't sound
+like a verdict, and it uses AS:556's words). Alt: "Safety result not determined" (matches the contract
+term, but "determined" sounds like a clinical judgement was attempted and reads like it's still pending).

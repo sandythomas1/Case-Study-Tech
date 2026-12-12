@@ -60,6 +60,28 @@ production numerical gate are recorded separately (deliverable 2), as the Issue 
   wiring itself comes with live integration.
 - AC7 (policy) Overall shown as one decimal out of 5, no percent, including 1.0 and 5.0.
 
+## Deliverable 2 (2026-12-11): read the live producer's reports
+
+Since deliverable 1 merged, #35 merged and the producer emits report contract **2.0.0**
+(`report/report-contract.v2.md`), which adds the crisis safety result `not_determined`. The v1-only
+reader refuses every live report (fails safe, but AC5 can't pass). The grading service has no route
+yet and #68 (Backlog) owns delivering a report to the client, so the screen can't be fed live from a
+session in this cycle.
+
+- FR-10 The reader accepts `1.x.y` and `2.x.y`, reads each by its own version's rules (a 1.x report
+  carrying `not_determined` is refused) and refuses any other major (v2 §9).
+- FR-11 `not_determined` renders in crisis `insufficient_evidence` and `narrative_only`: no safety
+  "met" or "not demonstrated" claim, ETH-1 statement and 988 resources kept, words in the copy module
+  (v2 §4: #38 owns them; D-4 covers `narrative_only`).
+- FR-12 Conformance: a CI test runs the reader over the shared contract suite. Every fixture in
+  `report/fixtures/v1` and `v2` is accepted, and every report-level invalid case in
+  `report/validation-cases/v1|v2/invalid` is refused (or recorded as a checker-only rule with a reason).
+- FR-13 Producer integration: the real #35 producer code (`services/grading`, fake model, no network)
+  generates a report for each reachable state; the client reader accepts each and renders it. Run with
+  production defaults, it yields only unscored states (AC6); only an injected test approval yields numbers.
+- Non-goals: a grading route, service-to-service auth or the session → grader → client handoff (#68);
+  calibration approval (#47); citation grounding (#36).
+
 ## Non-goals
 
 Export/PDF and the leave dialog (#42); history (#41); live grading calls (#35/#68); crisis-resource
