@@ -33,3 +33,17 @@ Owner, verbatim: O1–O9 "Approve recommended set (Recommended)"; C1 "Add 'not_d
 | 10 | Issue | AC5 live producer and AC6 gate wiring | Out of this cycle | Deliverable 2, after #35 (PR #180) merges |
 | 11 | QA | D1: axe critical `aria-required-children` (WCAG 1.3.1): category rows in a `role="list"` had no list-item role | High (blocks AC4) | Fixed by the Lead (fix cap reached; one-file change + Jest test); axe re-check by QA |
 | 12 | QA | Earlier axe runs scanned before the report rendered, so the "0 violations" reported then was wrong | Process | The axe wait now waits for the heading, its focus and the action card |
+
+## Deliverable 2 (2026-12-11)
+
+| # | Source | Finding | Severity | Disposition |
+|---|---|---|---|---|
+| 13 | ux-language-advocate | The two-way SafetyBlock would show `not_determined` as "not demonstrated" on rose | Blocking | Fixed: a third, neutral branch (W85–W88, owner decision 8); a screen test proves no W15/W17 text and no rose |
+| 14 | policy-reviewer | The reader recomputed the overall from the report's own weights to cross-check it, which contract §5 forbids a consumer to do | Blocking | Fixed by the Lead: the computation was removed; only display vs value (both carried) is compared. Tests first; v1/reweighted-overall is still refused because its fields disagree |
+| 15 | policy-reviewer | A tracked SDD .docx is deleted in the working tree | Blocking (scope) | Excluded from the commit; it isn't #38's, and it's left for the owner |
+| 16 | policy-reviewer | ui.md still said PROPOSED for decision 8 | Minor | Fixed: settled, with the owner's words |
+| 17 | policy-reviewer | A comment called D-1 open; it's decided (half-up) | Minor | Fixed in readReport.ts |
+| 18 | ux-language-advocate | Both v2 `not_determined` fixtures put the disclosure on the last turn, which CF-IGNORE may treat as `not_demonstrated` | Domain (crisis, Post-MVP) | Deferred: noted on #37; not #38's code |
+| 19 | QA | The default-export e2e banned `synthetic-fixture`, but the reader now holds it once on purpose | Test harness | Fixed: exactly one allowed, plus two v2 fixture signatures |
+
+No open blocking finding.

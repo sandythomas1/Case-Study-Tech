@@ -31,6 +31,11 @@ export type Phase =
   | { name: 'time-up' }
   | { name: 'ending'; resume: Resumable }
   | { name: 'ended'; endedBy: EndedBy; reason: EndReason }
+  // The session was graded (#68). Everything said is dropped; the report, as it arrived, waits only
+  // until the screen hands it to the report screen (R5, REP-1).
+  | { name: 'reported'; document: unknown }
+  // The session was sent for grading and no report came back, so the report screen says so (R7).
+  | { name: 'grading-failed' }
   // The attempt can't continue and is unscored.
   | { name: 'lost' }
   // The safeguards ended the session for conduct (#33, SAF-1, SAF-2). Nothing is held, so it can't
@@ -110,11 +115,13 @@ export const canEdit = (conversation: Conversation) => is(conversation, 'active'
 export const canSend = (conversation: Conversation) =>
   canEdit(conversation) && prepareMessage(conversation.draft) !== undefined;
 
-export const canEnd = (conversation: Conversation) =>
-  is(conversation, 'active', 'sending', 'retry', 'turn-limit', 'time-up');
-
 // A typed or spoken turn is on its way to the client.
 const inFlight = (conversation: Conversation) => conversation.pending !== undefined || conversation.voiceTurn;
+
+// Never while a turn is on its way, even once the time ran out, so an end can't race a turn the
+// safeguards might end for conduct (#68, owner decision R9). `retry` holds its text but sends nothing.
+export const canEnd = (conversation: Conversation) =>
+  is(conversation, 'active', 'retry', 'turn-limit') || (is(conversation, 'time-up') && !inFlight(conversation));
 
 // The time ran out and no turn is still in flight, so the app should end the session now. Not after
 // a failed end: the student tries again from the screen, so a failing end never repeats on its own.
@@ -253,22 +260,22 @@ function timeUp(conversation: Conversation): Conversation {
   return { ...conversation, phase: { name: 'time-up' }, pending: undefined, voiceTurn: false, draft: '', notice: undefined };
 }
 
+// No turn is in flight (see canEnd). If the end fails, a message that didn't go through is still
+// there to send again.
 function end(conversation: Conversation): Conversation {
   if (!canEnd(conversation)) return conversation;
-  const { name } = conversation.phase;
-  // A send still in flight is dropped; if the end fails, its text is there to send again. A spoken
-  // turn has no text to send again, so the student goes back to their turn.
-  const dropped: Resumable = conversation.voiceTurn ? 'active' : 'retry';
-  const resume: Resumable = name === 'sending' ? dropped : (name as Resumable);
-  const pending = resume === 'retry' ? conversation.pending : undefined;
-  return { ...conversation, phase: { name: 'ending', resume }, pending, voiceTurn: false, notice: undefined };
+  const resume = conversation.phase.name as Resumable;
+  return { ...conversation, phase: { name: 'ending', resume }, notice: undefined };
 }
 
 function ended(conversation: Conversation, result: EndResult): Conversation {
   if (result.kind === 'left') return cleared(conversation, { name: 'left' });
   if (conversation.phase.name !== 'ending') return conversation;
   switch (result.kind) {
+    case 'reported':
+      return cleared(conversation, { name: 'reported', document: result.document });
     case 'ended':
+      if (result.reason === 'grading_failed') return cleared(conversation, { name: 'grading-failed' });
       return cleared(conversation, { name: 'ended', endedBy: result.endedBy, reason: result.reason });
     case 'lost':
       return cleared(conversation, { name: 'lost' });

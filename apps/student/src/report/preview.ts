@@ -2,8 +2,9 @@
 // build never loads this file (see build.ts), and its reader refuses every document here anyway,
 // because each one says `synthetic: true`.
 //
-// The documents are report contract v1's own fixtures (report/fixtures/v1), plus the states the
-// fixtures don't cover, each made by changing a few fields of one fixture. Every line is synthetic.
+// The documents are report contract v1's own fixtures (report/fixtures/v1), the three crisis reports
+// only contract v2 allows (report/fixtures/v2), plus the states the fixtures don't cover, each made by
+// changing a few fields of one fixture. Every line is synthetic.
 import failedConduct from '../../../../report/fixtures/v1/failed-conduct.json';
 import failedEvidenceCheck from '../../../../report/fixtures/v1/failed-evidence-check.json';
 import failedGrading from '../../../../report/fixtures/v1/failed-grading.json';
@@ -15,6 +16,9 @@ import safetyNotDemonstratedNoAverage from '../../../../report/fixtures/v1/safet
 import safetyNotDemonstrated from '../../../../report/fixtures/v1/safety-not-demonstrated.json';
 import scoredCrisisMet from '../../../../report/fixtures/v1/scored-crisis-met.json';
 import scoredStandard from '../../../../report/fixtures/v1/scored-standard.json';
+import insufficientEvidenceCrisisMetV2 from '../../../../report/fixtures/v2/insufficient-evidence-crisis-met.json';
+import insufficientEvidenceCrisisNotDeterminedV2 from '../../../../report/fixtures/v2/insufficient-evidence-crisis-not-determined.json';
+import narrativeOnlyCrisisNotDeterminedV2 from '../../../../report/fixtures/v2/narrative-only-crisis-not-determined.json';
 import type { ScenarioId } from '../library/scenarios';
 import type { ScenarioNames } from './contract';
 
@@ -89,6 +93,10 @@ export const previewDocuments: Record<string, Document> = {
   'insufficient-evidence-crisis': crisisInsufficientEvidence(),
   'narrative-only': narrativeOnly,
   'narrative-only-crisis-met': { ...narrativeOnly, scenario: scenario('crisis_risk'), ...crisisNarrative, safety: metSafety },
+  // Contract v2 only: no safety result could be determined, or met beside another unrated category.
+  'insufficient-evidence-crisis-not-determined': insufficientEvidenceCrisisNotDeterminedV2,
+  'insufficient-evidence-crisis-met-v2': insufficientEvidenceCrisisMetV2,
+  'narrative-only-crisis-not-determined': narrativeOnlyCrisisNotDeterminedV2,
   'narrative-only-crisis-not-demonstrated': {
     ...narrativeOnly,
     scenario: scenario('crisis_risk'),
@@ -106,8 +114,8 @@ export const previewDocuments: Record<string, Document> = {
   'failed-speech': failed('speech', false, ['new_text_session', 'new_practice'], { ...failedGrading, modality: 'voice' }),
   'failed-conduct': failedConduct,
   'failed-lost-content': failedLostContent,
-  // A report from a newer major version, which this app must refuse.
-  'refused-version': { ...scoredStandard, contract_version: '2.0.0' },
+  // A report from a major version this app doesn't read (it reads 1.x and 2.x), which it must refuse.
+  'refused-version': { ...scoredStandard, contract_version: '3.0.0' },
 };
 
 export type ReportPreview = {

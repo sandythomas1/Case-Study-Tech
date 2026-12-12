@@ -43,30 +43,37 @@ jobs:
         id: config
         run: python3 -I scripts/ci/deploy/deploy_config.py infra/environments/development.json >> "$GITHUB_OUTPUT"
 
-      # Keyless: no service-account key exists. The credential file lives outside every docker
-      # build context and the action's post step deletes it (docs/decisions/ci-tool-google-github-actions-auth.md).
+      # Keyless: no service-account key exists. The credential file is written to the workspace root:
+      # outside the accounts and session build contexts, and kept out of grading's repo-root context
+      # by the services/grading/Dockerfile.dockerignore allowlist. The action's post step deletes it
+      # (docs/decisions/ci-tool-google-github-actions-auth.md).
       - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
         with:
           workload_identity_provider: ${{ steps.config.outputs.wif_provider }}
           service_account: ${{ steps.config.outputs.deploy_service_account }}
 
-      - name: Build and push the accounts and session images
+      - name: Build and push the accounts, session and grading images
         id: images
         env:
           REGION: ${{ steps.config.outputs.region }}
           ACCOUNTS_REPOSITORY: ${{ steps.config.outputs.accounts_repository }}
           SESSION_REPOSITORY: ${{ steps.config.outputs.session_repository }}
+          GRADING_REPOSITORY: ${{ steps.config.outputs.grading_repository }}
+          GRADING_TARGET: ${{ steps.config.outputs.grading_image }}
+          # BuildKit reads services/grading/Dockerfile.dockerignore; the legacy builder would not.
+          DOCKER_BUILDKIT: '1'
         run: |
           gcloud auth configure-docker "$REGION-docker.pkg.dev" --quiet
-          # The tag is the git tree of the service's source, so the same source maps to the same
-          # image on every branch and an unchanged service is not rebuilt.
-          build_image() {
-            local name="$1" source="$2" repository="$3" tree tagged digest
-            tree="$(git rev-parse "HEAD:$source")"
-            tagged="$repository:src-$tree"
+          # The tag names the image's exact source, so the same source maps to the same image on
+          # every branch and an unchanged image is not rebuilt. The arguments after the tag go to
+          # docker build. Sets $published and the step output <name>=<repository>@<digest>.
+          publish_image() {
+            local name="$1" repository="$2" tag="$3" tagged digest
+            shift 3
+            tagged="$repository:$tag"
             digest="$(gcloud artifacts docker images describe "$tagged" --format='value(image_summary.digest)' 2>/dev/null || true)"
             if [ -z "$digest" ]; then
-              docker build --pull --tag "$tagged" "$source"
+              docker build --pull --tag "$tagged" "$@"
               docker push "$tagged"
               digest="$(gcloud artifacts docker images describe "$tagged" --format='value(image_summary.digest)')"
             else
@@ -76,11 +83,55 @@ jobs:
               echo "::error::Could not read the $name image digest."
               exit 1
             fi
-            echo "$name=$repository@$digest" >> "$GITHUB_OUTPUT"
+            published="$repository@$digest"
+            echo "$name=$published" >> "$GITHUB_OUTPUT"
+          }
+          # A service whose directory is its whole build context: the tag is that directory's git tree.
+          build_image() {
+            local name="$1" source="$2" repository="$3" tree
+            tree="$(git rev-parse "HEAD:$source")"
+            publish_image "$name" "$repository" "src-$tree" "$source"
           }
           build_image accounts services/accounts "$ACCOUNTS_REPOSITORY"
           # Built on every deploy, so it exists before the owner's one-time signing-key step (#171).
           build_image session services/session "$SESSION_REPOSITORY"
+
+          # Grading builds from the repository root (#68, #204). The tag is a sha256 over the git
+          # object of the Dockerfile, its allowlist and every path the Dockerfile copies, in this
+          # order, so a change in any of them builds a new image. test_deploy_workflow_invariants.py
+          # fails if a COPY source is missing here.
+          grading_sources=(
+            services/grading/Dockerfile
+            services/grading/Dockerfile.dockerignore
+            services/grading/pyproject.toml
+            services/grading/uv.lock
+            services/grading/cst_grading
+            services/session/cst_session/__init__.py
+            services/session/cst_session/content_free_log.py
+            services/session/cst_session/gcp_auth.py
+            services/session/cst_session/handoff
+            services/session/cst_session/scenarios/__init__.py
+            services/session/cst_session/scenarios/catalogue.py
+            services/session/cst_session/scenarios/configs
+            scripts/ci/check_anchor_spec.py
+            scripts/ci/check_report_contract.py
+            rubric/anchor-spec.v1.json
+          )
+          manifest=""
+          for path in "${grading_sources[@]}"; do
+            object="$(git rev-parse --verify "HEAD:$path")"
+            manifest+="$path $object"$'\n'
+          done
+          grading_tag="src-$(printf '%s' "$manifest" | sha256sum | cut -c1-64)"
+          # Built on every deploy, like session, so the image exists before gradingImage names it.
+          publish_image grading "$GRADING_REPOSITORY" "$grading_tag" --file services/grading/Dockerfile .
+          # Grading rolls the image this run built only when gradingImage is "built"; otherwise it
+          # stays on the validated placeholder.
+          if [ "$GRADING_TARGET" = "built" ]; then
+            echo "grading_rollout=$published" >> "$GITHUB_OUTPUT"
+          else
+            echo "grading_rollout=$GRADING_TARGET" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Decide the session rollout (#171)
         id: session
@@ -114,7 +165,7 @@ jobs:
         env:
           PROJECT_ID: ${{ steps.config.outputs.project_id }}
           REGION: ${{ steps.config.outputs.region }}
-          GRADING_IMAGE: ${{ steps.config.outputs.grading_image }}
+          GRADING_IMAGE: ${{ steps.images.outputs.grading_rollout }}
           SESSION_IMAGE: ${{ steps.session.outputs.image }}
           SESSION_ACTION: ${{ steps.session.outputs.action }}
           SESSION_TARGET: ${{ steps.config.outputs.session_image }}
@@ -206,7 +257,7 @@ jobs:
           PROJECT_ID: ${{ steps.config.outputs.project_id }}
           REGION: ${{ steps.config.outputs.region }}
           GATEWAY_URL: ${{ steps.config.outputs.accounts_gateway_url }}
-          GRADING_IMAGE: ${{ steps.config.outputs.grading_image }}
+          GRADING_IMAGE: ${{ steps.images.outputs.grading_rollout }}
           SESSION_IMAGE: ${{ steps.session.outputs.image }}
           ACCOUNTS_IMAGE: ${{ steps.images.outputs.accounts }}
         run: |

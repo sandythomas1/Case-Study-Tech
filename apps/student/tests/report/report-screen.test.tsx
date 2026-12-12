@@ -337,6 +337,89 @@ describe("a crisis report", () => {
   );
 });
 
+// Contract v2 (FR-11, ui.md "Deliverable 2"): a crisis report whose safety result could not be
+// determined says so, first, on a neutral card. It never reads as met or as not demonstrated.
+describe("a crisis report with no safety result (not_determined)", () => {
+  const hidden = { includeHiddenElements: true } as const;
+  const verdicts = [copy.W15, copy.W16, copy.W17, copy.W18, copy.W18Unscored, copy.W19];
+
+  function expectNoVerdict() {
+    const texts = allTexts();
+    expect(verdicts.filter((text) => texts.includes(text))).toEqual([]);
+    const safety = screen.getByTestId("report-safety");
+    expect(safety).not.toHaveStyle({ backgroundColor: palette.rose });
+    expect(safety).not.toHaveStyle({ backgroundColor: palette.sage });
+    expect(safety).toHaveStyle({ backgroundColor: palette.white });
+    expect(within(safety).getByText(copy.W14)).toHaveStyle({ color: palette.teal });
+    expect(screen.getByRole("heading", { name: copy.W85 })).toHaveStyle({ color: palette.ink });
+    expect(within(safety).getByTestId("icon-shield", hidden).props.stroke).toBe(palette.ink);
+  }
+
+  it("insufficient evidence: says no safety result was given and why, points to the unrated row, then the notice", async () => {
+    await openReport("insufficient-evidence-crisis-not-determined");
+    expect(headingNames()).toEqual([
+      copy.W2,
+      copy.W85,
+      copy.W29,
+      copy.W41,
+      copy.W42,
+      copy.W44,
+      copy.W46,
+      copy.W59,
+    ]);
+    const safety = screen.getByTestId("report-safety");
+    const pointer = copy.W88("Scenario-specific competence");
+    for (const text of [copy.W86, copy.W87, pointer]) expect(within(safety).getByText(text)).toBeVisible();
+    const texts = allTexts();
+    const order = [copy.W14, copy.W85, copy.W86, copy.W87, pointer, copy.W25].map((text) => texts.indexOf(text));
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+    expect(order[0]).toBeGreaterThan(-1);
+    expect(screen.getByText(copy.W32)).toBeVisible();
+    expect(screen.getByRole("link", { name: copy.W45.link })).toBeVisible();
+    expect(screen.getByText(copy.W54)).toBeVisible();
+    expect(screen.getByText(copy.W58)).toBeVisible();
+    expectNoVerdict();
+    expectNoNumbers();
+  });
+
+  it("narrative only: the same block without the pointer, then the written-feedback notice", async () => {
+    await openReport("narrative-only-crisis-not-determined");
+    expect(headingNames()).toEqual([
+      copy.W2,
+      copy.W85,
+      copy.W41,
+      copy.W42,
+      copy.W44,
+      copy.W46,
+      copy.W59,
+    ]);
+    const texts = allTexts();
+    const order = [copy.W14, copy.W85, copy.W86, copy.W87, copy.W27].map((text) => texts.indexOf(text));
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+    expect(order[0]).toBeGreaterThan(-1);
+    expect(texts.filter((text) => text.includes("in your skill profile"))).toEqual([]);
+    expect(screen.getByRole("link", { name: copy.W45.link })).toBeVisible();
+    expect(screen.getByText(copy.W54)).toBeVisible();
+    expect(screen.getByText(copy.W58)).toBeVisible();
+    expectNoVerdict();
+    expectNoNumbers();
+  });
+
+  it("asks before leaving with the no-score body", async () => {
+    await openReport("insufficient-evidence-crisis-not-determined");
+    await fireEvent.press(screen.getByRole("button", { name: copy.W62 }));
+    expect(screen.getByText(copy.leaveDialog.body.notSaved)).toBeVisible();
+  });
+
+  it("a 2.x met beside another unrated category still says met, in the plain sentence", async () => {
+    await openReport("insufficient-evidence-crisis-met-v2");
+    expect(headingNames().slice(0, 3)).toEqual([copy.W2, copy.W16, copy.W29]);
+    expect(screen.getByText(copy.W18Unscored)).toBeVisible();
+    expect(screen.queryByText(copy.W85)).toBeNull();
+    expectNoNumbers();
+  });
+});
+
 describe("a report with no overall", () => {
   it("insufficient evidence: says why, shows no levels or radar, and names each unrated reason", async () => {
     await openReport("insufficient-evidence");

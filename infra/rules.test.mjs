@@ -16,7 +16,9 @@ const UNAPPROVED = {
   listed: { state: ['approved'] },
 };
 before(async () => {
-  env = await initializeTestEnvironment({ projectId: 'demo-casestudy-tech', firestore: { host: '127.0.0.1', port: 8085, rules: await readFile(new URL('./firestore.rules', import.meta.url), 'utf8') } });
+  // firebase emulators:exec sets FIRESTORE_EMULATOR_HOST; the fallback is the port in firebase.json.
+  const [host, port] = (process.env.FIRESTORE_EMULATOR_HOST ?? '127.0.0.1:8085').split(':');
+  env = await initializeTestEnvironment({ projectId: 'demo-casestudy-tech', firestore: { host, port: Number(port), rules: await readFile(new URL('./firestore.rules', import.meta.url), 'utf8') } });
   await env.withSecurityRulesDisabled(async (context) => {
     await setDoc(doc(context.firestore(), 'students/a/scores/one'), { overall: 4 });
     await setDoc(doc(context.firestore(), 'students/b/scores/one'), { overall: 2 });

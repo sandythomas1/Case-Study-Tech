@@ -29,7 +29,7 @@ const titles: Record<FailureReason, string> = {
   lost_content: copy.W80,
 };
 
-export function failureView(report: FailedReport): FailureView {
+export function failureView(report: Pick<FailedReport, 'failure' | 'actions'>): FailureView {
   const { reason, conversation_available: available } = report.failure;
   const actions = report.actions.filter((code): code is FailureAction => (failureActions as readonly string[]).includes(code));
   const retry = actions.includes('retry_grading');
@@ -59,3 +59,12 @@ export const refusedView: FailureView = {
   actions: ['new_practice'],
   tone: 'amber',
 };
+
+// Grading failed before any report reached the app: the session service answered grading_failed
+// (a timeout, a provider error or a refused answer on the way, #68 R7). It is the card the grader's
+// own failure report draws (services/grading reporting.py failure_report): grading failed, the
+// conversation was cleared, no score was saved, and only a new practice is offered.
+export const gradingFailedView: FailureView = failureView({
+  failure: { reason: 'grading', conversation_available: false },
+  actions: ['new_practice'],
+});

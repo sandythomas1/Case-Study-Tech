@@ -8,16 +8,22 @@ import type { ScenarioId } from '../library/scenarios';
 
 // The server spends up to 20 seconds on a turn (conduct check plus persona reply), so a turn waits longer than the default 15.
 export const TURN_TIMEOUT_MS = 25_000;
+// Ending a session now grades it (#68), and the gateway waits up to 190 seconds for that, so the end
+// waits a little longer than the gateway. An end is never sent again on its own: the server claims
+// the session before grading, so a second end could only ever be told the session already ended.
+export const END_TIMEOUT_MS = 200_000;
 
 // Transcript storage D4 requires a per-session "don't save" notice before a transcript may be
 // saved. That notice has no owner Issue yet, so every session is started with saving off (R1).
 const SAVE_TRANSCRIPT = false;
 
 export type EndedBy = 'student' | 'time_limit';
-// Why the session went unscored. `unknown` stands for a reason this version doesn't know yet: the
-// session still ended unscored, so the screen says so in general words.
-export type EndReason = 'grading_unavailable' | 'empty_session' | 'not_gradable' | 'unknown';
-const knownReasons = ['grading_unavailable', 'empty_session', 'not_gradable'] as const;
+// Why the session went unscored. `already_ended`: an earlier end or a conduct ending already closed
+// it, so it is never graded (#68, R3). `grading_failed`: it was sent for grading and no report came
+// back (R7). `unknown` stands for a reason this version doesn't know yet: the session still ended
+// unscored, so the screen says so in general words.
+export type EndReason = 'grading_unavailable' | 'empty_session' | 'not_gradable' | 'already_ended' | 'grading_failed' | 'unknown';
+const knownReasons = ['grading_unavailable', 'empty_session', 'not_gradable', 'already_ended', 'grading_failed'] as const;
 
 // `left` in every result means the sign-in or access screens took over (an expired sign-in, an
 // account being deleted, or access no longer approved). The session moves the student on.
@@ -43,8 +49,11 @@ export type TurnResult =
   | { kind: 'retryable' }
   | { kind: 'left' };
 
+// `reported`: the session was graded and `document` is the feedback report exactly as it arrived.
+// Only the report screen's reader judges it (#38), so it stays `unknown` until then (#68, R5).
 // `failed` keeps the state, so ending can be tried again. `lost` means it can't be ended.
 export type EndResult =
+  | { kind: 'reported'; document: unknown }
   | { kind: 'ended'; endedBy: EndedBy; reason: EndReason }
   | { kind: 'lost' }
   | { kind: 'failed' }
@@ -90,12 +99,17 @@ function parseTurn(body: unknown): TurnResult | undefined {
   return { kind: 'reply', reply, state, remainingMs: remaining, warning: conduct === 'warning' };
 }
 
+const endedBy = (fields: Fields) => oneOf<EndedBy>(['student', 'time_limit'], fields.ended_by);
+
+// A graded end carries the report; an unscored one carries why. Anything else is malformed.
 function parseEnded(body: unknown): EndResult | undefined {
+  const reported = exactly(body, ['outcome', 'ended_by', 'report']);
+  if (reported) return reported.outcome === 'report' && endedBy(reported) ? { kind: 'reported', document: reported.report } : undefined;
   const fields = exactly(body, ['outcome', 'reason', 'ended_by']);
   if (!fields || fields.outcome !== 'unscored') return undefined;
-  const endedBy = oneOf<EndedBy>(['student', 'time_limit'], fields.ended_by);
-  if (!isText(fields.reason) || !endedBy) return undefined;
-  return { kind: 'ended', endedBy, reason: oneOf(knownReasons, fields.reason) ?? 'unknown' };
+  const by = endedBy(fields);
+  if (!isText(fields.reason) || !by) return undefined;
+  return { kind: 'ended', endedBy: by, reason: oneOf(knownReasons, fields.reason) ?? 'unknown' };
 }
 
 const failedWith = (error: unknown, status: number, code?: string) =>
@@ -177,7 +191,15 @@ export function sendTurn(session: ProtectedSession, state: string, text: string)
   );
 }
 
-// Ends the session with the held `state`. The outcome is always unscored until #68.
+// Ends the session with the held `state`: graded with a report, or unscored with a reason (#68).
+// A malformed answer is `failed`, so the student may try the end again; the server then says the
+// session already ended rather than grading it twice.
 export function endSession(session: ProtectedSession, state: string): Promise<EndResult> {
-  return call(session, { path: '/v1/sessions/end', body: { state } }, parseEnded, endFailure, { kind: 'failed' });
+  return call(
+    session,
+    { path: '/v1/sessions/end', body: { state }, timeoutMs: END_TIMEOUT_MS },
+    parseEnded,
+    endFailure,
+    { kind: 'failed' },
+  );
 }

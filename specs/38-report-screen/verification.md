@@ -213,3 +213,91 @@ python C:/Users/sandy/.claude/skills/pr-demo/scripts/to_gif.py <repo>/specs/38-r
 ```
 
 Always export with `--clear`. `EXPO_PUBLIC_*` values are inlined at build time.
+
+## Deliverable 2: producer integration (T23, FR-13)
+
+Run on 2026-12-11 by the implementer with `integration/README.md`: the real #35 producer with the
+test fakes, no network, reports written outside the repository and deleted after. Client side: the
+deploy-build reader (synthetic refused) on the real `/library/report` route.
+
+| Report | State / safety | Reader | Numbers shown |
+|---|---|---|---|
+| production-defaults/01-routine-all-rated | narrative_only | accepted | no |
+| production-defaults/02-resistant-all-rated | narrative_only | accepted | no |
+| production-defaults/03-routine-one-abstained | narrative_only | accepted | no |
+| production-defaults/04-crisis-met | narrative_only / met | accepted | no |
+| production-defaults/05-crisis-met-other-abstained | narrative_only / met | accepted | no |
+| production-defaults/06-crisis-not-demonstrated | narrative_only / not_demonstrated | accepted | no |
+| production-defaults/07-crisis-not-demonstrated-other-abstained | narrative_only / not_demonstrated | accepted | no |
+| production-defaults/08-crisis-not-determined | narrative_only / not_determined | accepted | no |
+| production-defaults/09-crisis-no-assessor | failed (grading) | accepted | no |
+| production-defaults/10-crisis-verdict-disagreement | failed (grading) | accepted | no |
+| production-defaults/11-routine-fabricated-quote | failed (evidence_check) | accepted | no |
+| production-defaults/12-routine-grader-timeout | failed (timeout) | accepted | no |
+| test-approval/01-routine-all-rated | scored | accepted | yes |
+| test-approval/02-resistant-all-rated | scored | accepted | yes |
+| test-approval/03-routine-one-abstained | insufficient_evidence | accepted | no |
+| test-approval/04-crisis-met | scored / met | accepted | yes |
+| test-approval/05-crisis-met-other-abstained | insufficient_evidence / met | accepted | no |
+| test-approval/06-crisis-not-demonstrated | safety_not_demonstrated / not_demonstrated | accepted | yes |
+| test-approval/07-crisis-not-demonstrated-other-abstained | safety_not_demonstrated / not_demonstrated | accepted | no |
+| test-approval/08-crisis-not-determined | insufficient_evidence / not_determined | accepted | no |
+| test-approval/09-crisis-no-assessor | failed (grading) | accepted | no |
+| test-approval/10-crisis-verdict-disagreement | failed (grading) | accepted | no |
+| test-approval/11-routine-fabricated-quote | failed (evidence_check) | accepted | no |
+| test-approval/12-routine-grader-timeout | failed (timeout) | accepted | no |
+
+Jest: 25 passed (24 reports + the run check). Under production defaults no report carries a number
+(AC6); numbers appear only with the injected test approval, and exactly when the report has an overall.
+
+## Deliverable 2: QA (T24, AC5, AC6, FR-11)
+
+QA, 2026-12-11, on branch `feature/38-report-live`, after the reader change that compares only an
+overall's `display` against its `value` (no recompute from the weights, contract §5). Every check below ran
+on that code, and the web exports were rebuilt after it.
+
+| AC | Proven by | Command | Result | Evidence |
+|---|---|---|---|---|
+| AC5: the live producer passes the versioned contract checks, and fixtures aren't production assessments | QA re-ran `integration/README.md`: 24 reports from the real #35 producer (fake model, no network), all `contract_version` 2.0.0, `synthetic: false`, grader `gemini-4-argon` on every graded report (never `synthetic-fixture`; failed reports carry no grader). The deploy build's reader (`allowSynthetic: false`) accepted all 24 and the real `/library/report` route drew each one. The table matches T23 row for row. Contract suite: `contract-conformance.test.ts` (every v1/v2 fixture accepted, every report-level invalid case refused). Fixtures can't reach a deploy build: `38-default-export.spec.ts` finds no fixture text in the default export (v1 and v2 signatures, positive control in the preview export), and `report-export.test.ts` checks the same. | `produce_reports.py <tmp>` then `npx jest --selectProjects native --testPathPatterns producer-integration`; `npm test`; `DIST=dist-default npx playwright test e2e/38-default-export.spec.ts` | PASS | 25/25 Jest; 3/3 Playwright; the `AC5` test in `e2e/38-report-live.spec.ts` asserts all of the above from a fresh run; demo 12–17 s |
+| AC6: production numerical display stays off until the #47 gates pass. #47 is deferred to Post-MVP, so the default is written feedback only | Under `production-defaults` (rubric not approved, empty #47 registry), all 12 reports are `narrative_only` or `failed`, and none shows a number. QA strengthened `producer-integration.test.tsx` so that a report with no overall also shows no level label, no "rated 1–5" caption, and no "out of n" or "level n" accessible name. A positive control checks that scored reports do show those. Only the injected `test-approval` run yields numbers: 4 of 12 (01, 02, 04, 06), exactly the reports that carry an `overall`. The v2 previews (`38-report-v2.spec.ts`) show no number, ring, average or level on any of the three states. A default build ignores `?preview=` and shows "No feedback report is open." | same commands; `npx playwright test e2e/38-report-v2.spec.ts` | PASS | the table above (T23) plus the two `AC6` tests in `e2e/38-report-live.spec.ts`; demo 17–25 s |
+| FR-11 (supports AC6): `not_determined` renders with no verdict | `38-report-v2.spec.ts`, 1280 and 390 px, on `insufficient-evidence-crisis-not-determined` and `narrative-only-crisis-not-determined`: the first h2 on the page and the first heading in the safety block is "No safety result for this practice". The safety h2 comes before the no-overall line and the 988 resources in DOM and accessibility-tree order. There is no "Safety requirement met" or "not demonstrated" heading or text, and no W17/W18/W18Unscored/W19. W86 (both readings ruled out, plus the ETH-1 sentence) and W87 are present. W88 appears only with a skill profile. The 988 link, disclaimer and ETH-1 boundary are present, and "No score was saved" is shown. `insufficient-evidence-crisis-met-v2`: "Safety requirement met" first, with the unscored met sentence only, no levels and no overall. | `SHOTS_DIR=<repo>/specs/38-report-screen/screenshots npx playwright test e2e/38-report-v2.spec.ts` | PASS | 12/12 (6 state checks + 6 axe); screenshots below |
+
+**Axe** (WCAG 2.0–2.2 A/AA plus best practice) on the three v2 previews at both widths: 0 violations apart
+from `region` (moderate, content outside a landmark), the app-shell rule excluded since deliverable 1 and
+tracked in #75.
+
+**Screenshots** (opened and checked, `specs/38-report-screen/screenshots/`):
+`not-determined-insufficient-evidence-{desktop,mobile}.png`, `not-determined-narrative-only-{desktop,mobile}.png`,
+`insufficient-evidence-crisis-met-v2-{desktop,mobile}.png`. The not_determined card is neutral white with an
+ink shield and its heading first. The met-v2 card is sage. Neither shows a number, and both show the 988 card.
+
+**Demo:** `specs/38-report-screen/demo/38-report-live.gif` (24.6 s, 5.55 MB, 1280 px, 10 fps) and
+`38-report-live.webm`, from `e2e/38-report-live.spec.ts`. Content:
+- 0–11 s: the three v2 states (FR-11).
+- 12–17 s: the AC5 transcript: producer → reader, 24 accepted, Jest 25/25.
+- 17–25 s: the two AC6 tables (production defaults: numbers "no" for all 12; test approval: "yes" for 4).
+
+The transcript is the test's real output, and the output folder shows as `<out-dir>`. QA opened the frames
+at 2, 6, 10, 16.5, 20.5 and 24 s: synthetic data only, no local paths, no tokens, no error overlays.
+**Not published.**
+
+**Checks run (QA, after the reader change):**
+- `npm test` (apps/student, `--runInBand`): 83 suites passed and 1 skipped; 2087 tests passed and 2 skipped.
+- `npx jest --runInBand --testPathPatterns tests/report`: 7 suites passed and 1 skipped; 308 passed and 2 skipped (the skipped ones are the integration test without `REPORT_INTEGRATION_DIR`).
+  - A parallel (non-`--runInBand`) run once hit three 5 s first-test timeouts on a cold transform cache.
+  - Those tests passed on re-run, and the project command is `--runInBand`.
+- `npm run lint` and `npm run typecheck`: clean.
+- Producer integration: 25/25.
+- Playwright on fresh exports:
+  - `38-report-v2` 12/12
+  - `38-report-live` 4/4
+  - `38-default-export` 3/3
+  - `38-report-screen` (deliverable 1 regression) 66/66
+
+**Harness changes by QA:**
+- `38-default-export.spec.ts` was stale against deliverable 2. The reader now holds `synthetic-fixture` once, by design (it refuses a fixture grader's report that is marked real, contract §2 and §10). The check now allows exactly that one occurrence in the default export and adds two v2 fixture signatures.
+- `support/report.ts` takes a `SHOTS_DIR` override.
+- `producer-integration.test.tsx` has the stronger no-levels check and its positive control.
+
+**Not covered:** native iOS/Android captures of the v2 states (web only here), and a live session → grader →
+client handoff (#68).

@@ -2,6 +2,7 @@ import { act } from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import SessionRoute from '../../src/app/(student)/library/session';
 import { ApiError } from '../../src/auth/transport';
+import { clearReport, handReport, handedReport } from '../../src/report/handoff';
 import { sessionCopy } from '../../src/session/copy';
 import { clearStartRequest, readStartRequest, setStartRequest } from '../../src/session/startRequest';
 import { MARKERS, leaks } from '../support/auditMarkers';
@@ -114,6 +115,7 @@ beforeEach(async () => {
   api.mockImplementation(async (path: string) => answer(path));
   await session.signOut();
   clearStartRequest();
+  clearReport();
   routerMock.calls.length = 0;
   routerMock.guard.onBack = undefined;
   localStorage.clear();
@@ -275,6 +277,37 @@ describe('nothing said is kept in the browser after a session (T7)', () => {
       stored = page();
     });
     expect(leaks({ storedPage: stored })).toEqual([]);
+    await sweep();
+  });
+
+  it('when the page is put away, it drops a report not yet opened (#68, REP-1)', async () => {
+    script = { '/v1/sessions': [started()], '/v1/sessions/turns': [replied()] };
+    await holdAConversation();
+    handReport({ kind: 'report', document: { strengths: [{ text: MARKERS.reply }] } });
+    await act(async () => {
+      window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }));
+    });
+    expect(handedReport()).toBeUndefined();
+    await sweep();
+  });
+
+  it('when it ends graded, the report goes to the report screen in memory only (#68, REP-1)', async () => {
+    const report = { contract: 'cst.report', strengths: [{ text: MARKERS.reply }] };
+    script = {
+      '/v1/sessions': [started()],
+      '/v1/sessions/turns': [replied()],
+      '/v1/sessions/end': [{ outcome: 'report', ended_by: 'student', report }],
+    };
+    await holdAConversation();
+    await click(sessionCopy.end.label);
+    const dialog = document.querySelector(`[role="dialog"][aria-label="${sessionCopy.confirmEnd.title}"]`);
+    const confirm = Array.from(dialog?.querySelectorAll<HTMLElement>('[role="button"], button') ?? []).find(
+      (button) => button.textContent === sessionCopy.confirmEnd.confirm,
+    );
+    await act(async () => confirm?.click());
+    await settle();
+    expect(routerMock.calls).toContainEqual(['replace', '/library/report']);
+    expect(handedReport()).toEqual({ kind: 'report', document: report, scenario: undefined });
     await sweep();
   });
 

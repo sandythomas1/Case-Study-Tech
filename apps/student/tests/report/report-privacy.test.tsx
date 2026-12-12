@@ -70,10 +70,10 @@ describe('the copy module (FR-9)', () => {
   };
   const source = readFileSync(join(reportDir, 'copy.ts'), 'utf8');
 
-  it('holds every W-number from ui.md §2 except W11 (the ring is never named on its own)', () => {
+  it('holds every W-number from ui.md §2 and "Deliverable 2" except W11 (the ring is never named on its own)', () => {
     const keys = Object.keys(reportCopy);
     const covered = new Set([...keys, ...Object.entries(grouped).flatMap(([key, ids]) => (keys.includes(key) ? ids : []))]);
-    const expected = Array.from({ length: 84 }, (_, index) => `W${index + 1}`).filter((id) => id !== 'W11');
+    const expected = Array.from({ length: 88 }, (_, index) => `W${index + 1}`).filter((id) => id !== 'W11');
     expect(expected.filter((id) => !covered.has(id))).toEqual([]);
     expect(covered.has('W11')).toBe(false);
     Object.values(grouped).flat().forEach((id) => expect(source).toContain(`// ${id}`));

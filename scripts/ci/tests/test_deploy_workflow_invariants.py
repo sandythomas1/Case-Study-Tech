@@ -20,10 +20,36 @@ _ROOT = Path(__file__).resolve().parents[3]
 _WORKFLOW = _ROOT / ".github" / "workflows" / "deploy.yml"
 _CI_DEPLOY = _ROOT / "infra" / "ci-deploy" / "main.tf"
 _ENVIRONMENT = _ROOT / "infra" / "environments" / "development.json"
+_GRADING_DOCKERFILE = _ROOT / "services" / "grading" / "Dockerfile"
 
 
 def _lines(path: Path) -> list[str]:
     return path.read_text(encoding="utf-8").splitlines()
+
+
+def _dockerfile_context_sources(path: Path) -> list[str]:
+    """The build-context paths a Dockerfile's COPY/ADD lines read (not COPY --from=<stage>)."""
+    instructions = path.read_text(encoding="utf-8").replace("\\\n", " ").splitlines()
+    sources: list[str] = []
+    for line in instructions:
+        words = line.split()
+        if not words or words[0].upper() not in {"COPY", "ADD"}:
+            continue
+        arguments = words[1:]
+        if any(word.startswith("--from") for word in arguments):
+            continue
+        paths = [word for word in arguments if not word.startswith("--")]
+        # The JSON form would need its own parser; fail instead of reading it wrong.
+        assert paths and not paths[0].startswith("["), f"unparsed instruction: {line}"
+        sources += paths[:-1]
+    return sources
+
+
+def _bash_array(text: str, name: str) -> list[str]:
+    """The words of a multi-line bash array assignment `name=( ... )`."""
+    match = re.search(rf"(?ms)^\s*{name}=\(\s*$(.*?)^\s*\)\s*$", text)
+    assert match is not None, f"{name}=( ... ) is missing"
+    return match.group(1).split()
 
 
 def _top_level_block(lines: list[str], key: str) -> list[str]:
@@ -188,6 +214,62 @@ class WorkflowInvariantsTest(unittest.TestCase):
         self.assertLess(fresh, recheck)
         self.assertLess(recheck, stop)
         self.assertIn("exit 1", development[stop:roll])
+
+    def test_grading_is_built_from_the_repository_root_with_its_own_dockerfile(self) -> None:
+        # #204 R1: the context is the repo root and Dockerfile.dockerignore (BuildKit) is the allowlist.
+        development = _uncommented(self.jobs["development"])
+        self.assertEqual(development.count("publish_image grading "), 1)
+        self.assertIn(
+            'publish_image grading "$GRADING_REPOSITORY" "$grading_tag" --file services/grading/Dockerfile .',
+            development,
+        )
+        self.assertIn("GRADING_REPOSITORY: ${{ steps.config.outputs.grading_repository }}", development)
+        self.assertIn("DOCKER_BUILDKIT: '1'", development)
+        self.assertIn('docker build --pull --tag "$tagged" "$@"', development)
+
+    def test_grading_tag_covers_the_dockerfile_and_every_path_it_copies(self) -> None:
+        # #204 R1: a change in any copied path must build a new image, so a COPY added to the
+        # Dockerfile without a matching entry here fails CI instead of reusing a stale image.
+        development = _uncommented(self.jobs["development"])
+        tagged = _bash_array(development, "grading_sources")
+        copied = _dockerfile_context_sources(_GRADING_DOCKERFILE)
+        self.assertTrue(copied)
+        self.assertEqual(
+            tagged,
+            ["services/grading/Dockerfile", "services/grading/Dockerfile.dockerignore", *copied],
+        )
+        for path in tagged:
+            with self.subTest(path=path):
+                self.assertTrue((_ROOT / path).exists(), path)
+        self.assertIn('for path in "${grading_sources[@]}"; do', development)
+        self.assertIn('object="$(git rev-parse --verify "HEAD:$path")"', development)
+        self.assertIn(
+            'grading_tag="src-$(printf \'%s\' "$manifest" | sha256sum | cut -c1-64)"', development
+        )
+
+    def test_grading_rolls_the_built_image_only_when_the_config_says_built(self) -> None:
+        # #204 R2 and R5: the rollout and the health check use the same decided image.
+        development = _uncommented(self.jobs["development"])
+        self.assertEqual(development.count("steps.config.outputs.grading_image"), 1)
+        self.assertIn("GRADING_TARGET: ${{ steps.config.outputs.grading_image }}", development)
+        self.assertEqual(development.count("GRADING_IMAGE: ${{ steps.images.outputs.grading_rollout }}"), 2)
+        decision = development[development.index('if [ "$GRADING_TARGET" = "built" ]; then') :]
+        end = re.search(r"(?m)^\s*fi\s*$", decision)
+        assert end is not None
+        decision = decision[: end.start()]
+        built, placeholder = decision.split("else")
+        self.assertIn('echo "grading_rollout=$published"', built)
+        self.assertIn('echo "grading_rollout=$GRADING_TARGET"', placeholder)
+        self.assertIn('--service "grading=$work/grading.json=$GRADING_IMAGE"', development)
+
+    def test_grading_rolls_before_session(self) -> None:
+        # Callee first: session calls grading.
+        development = _uncommented(self.jobs["development"])
+        self.assertEqual(development.count('roll_service grading "$GRADING_IMAGE"'), 1)
+        self.assertLess(
+            development.index('roll_service grading "$GRADING_IMAGE"'),
+            development.index('if [ "$SESSION_ACTION" = "wait" ]; then'),
+        )
 
     def test_the_deploy_never_wires_or_reads_a_secret(self) -> None:
         # The signing key reaches the session service only through the owner's runbook and

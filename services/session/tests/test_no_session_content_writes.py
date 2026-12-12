@@ -10,7 +10,11 @@ the running service.
   ``document``, ``batch``, ``transaction`` or ``bulk_writer`` on any client,
   so a client injected into another module is caught too. In the session
   service the listed modules may not call any write method at all: it only
-  point-reads the access record and deletion marker. The accounts service
+  point-reads the access record and deletion marker. The one exception is a
+  create-only module (``CREATE_ONLY_MODULES``), the content-free grading
+  record (#68, POLICY DAT-2): its only write is ``create()``, on its one
+  pinned collection, with a dict literal of exactly its fixed field names.
+  The accounts service
   writes its own account records, so there every ``collection(...)`` and
   ``collection_group(...)`` name must be one of its account collections, a
   ``document(...)`` must hang off one of them, and its id may not hold a
@@ -39,7 +43,8 @@ service and picks its lists by service directory name.
 
 import ast
 import tomllib
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
+from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
@@ -60,9 +65,36 @@ FIRESTORE_IMPORT_ALLOW_LIST: dict[str, dict[str, str]] = {
         "cst_accounts/store.py": "Reads and writes the account records only.",
     },
     "session": {
-        "cst_session/main.py": "Builds the client and hands it to the access reader.",
+        "cst_session/main.py": (
+            "Builds the clients for the access reader and the grading record."
+            " Never writes."
+        ),
         "cst_session/identity/store.py": (
             "Point-reads the access record and the deletion marker. Never writes."
+        ),
+        "cst_session/grading_record.py": (
+            "Creates the content-free grading record (#68): create() only, on"
+            " claims/{session_id} in the grading-records database, with the"
+            " created_at and expires_at fields only."
+        ),
+    },
+}
+
+
+@dataclass(frozen=True)
+class CreateOnly:
+    """A module whose only Firestore write is ``create()`` with fixed fields."""
+
+    collection: str
+    fields: frozenset[str]
+
+
+# Modules that may create documents and do nothing else, per service. Each is
+# also in FIRESTORE_IMPORT_ALLOW_LIST. None of them holds session content.
+CREATE_ONLY_MODULES: dict[str, dict[str, CreateOnly]] = {
+    "session": {
+        "cst_session/grading_record.py": CreateOnly(
+            collection="claims", fields=frozenset({"created_at", "expires_at"})
         ),
     },
 }
@@ -172,6 +204,7 @@ def firestore_violations(
     allowed: dict[str, str],
     collections: frozenset[str] | None,
     may_write: bool | None = None,
+    create_only: Mapping[str, CreateOnly] | None = None,
 ) -> list[str]:
     """Firestore use outside ``allowed``, and writes or unknown paths inside it.
 
@@ -180,7 +213,7 @@ def firestore_violations(
     that was injected rather than imported. Inside it, ``collections`` pins the
     collection names (None leaves them unpinned), and a service that may not
     write is refused every write. ``may_write`` defaults to whether names are
-    pinned.
+    pinned. A module in ``create_only`` is held to its own rule instead.
     """
     if may_write is None:
         may_write = collections is not None
@@ -200,8 +233,65 @@ def firestore_violations(
                 and called_name(node) in FIRESTORE_ACCESS_CALLS
             ]
             continue
+        if create_only and relative in create_only:
+            found += _create_only_violations(relative, tree, create_only[relative])
+            continue
         found += _inside_violations(relative, tree, collections, may_write)
     return found
+
+
+def _create_only_violations(
+    relative: str, tree: ast.Module, rule: CreateOnly
+) -> list[str]:
+    """Any write but ``create()``, another collection, or other field names."""
+    found = _inside_violations(relative, tree, frozenset({rule.collection}), True)
+    constants = _module_constants(tree)
+    creates = 0
+    for node in ast.walk(tree):
+        if _write_decorator(node):
+            found.append(f"{relative}:{getattr(node, 'lineno', 0)} opens a transaction")
+        if not isinstance(node, ast.Call):
+            continue
+        name = called_name(node)
+        if name in FIRESTORE_WRITE_METHODS and name != "create":
+            found.append(f"{relative}:{node.lineno} calls .{name}()")
+        if name == "create":
+            creates += 1
+            keys = _literal_keys(node, constants)
+            if keys != rule.fields:
+                found.append(f"{relative}:{node.lineno} creates fields {keys!r}")
+            if not _on_a_pinned_document(node):
+                found.append(f"{relative}:{node.lineno} creates outside a collection")
+    if creates == 0:
+        found.append(f"{relative} has no create() call")
+    return found
+
+
+def _literal_keys(node: ast.Call, constants: dict[str, object]) -> object:
+    """The field names of a ``create({...})`` dict literal, else ``None``."""
+    if len(node.args) != 1 or not isinstance(node.args[0], ast.Dict):
+        return None
+    keys = [
+        _literal(key, constants) if key is not None else None
+        for key in node.args[0].keys
+    ]
+    if not all(isinstance(key, str) for key in keys):
+        return None
+    return frozenset(keys)
+
+
+def _on_a_pinned_document(node: ast.Call) -> bool:
+    """``collection(...).document(...).create(...)``, and nothing else."""
+    if not isinstance(node.func, ast.Attribute):
+        return False
+    document = node.func.value
+    return (
+        isinstance(document, ast.Call)
+        and called_name(document) == "document"
+        and isinstance(document.func, ast.Attribute)
+        and isinstance(document.func.value, ast.Call)
+        and called_name(document.func.value) == "collection"
+    )
 
 
 def _inside_violations(
@@ -258,6 +348,13 @@ def _module_constants(tree: ast.Module) -> dict[str, object]:
             and isinstance(node.value, ast.Constant)
         ):
             constants[node.targets[0].id] = node.value.value
+        elif (
+            isinstance(node, ast.AnnAssign)
+            and isinstance(node.target, ast.Name)
+            and isinstance(node.value, ast.Constant)
+        ):
+            # NAME: Final = "value"
+            constants[node.target.id] = node.value.value
     return constants
 
 
@@ -331,8 +428,15 @@ def test_only_the_listed_modules_use_firestore_and_the_session_never_writes() ->
 
     pinned = WRITING_SERVICES.get(SERVICE) or READING_SERVICES.get(SERVICE)
     may_write = SERVICE in WRITING_SERVICES
+    create_only = CREATE_ONLY_MODULES.get(SERVICE, {})
 
-    assert firestore_violations(SERVICE_ROOT, allowed, pinned, may_write) == []
+    found = firestore_violations(SERVICE_ROOT, allowed, pinned, may_write, create_only)
+    assert found == []
+
+
+def test_every_create_only_module_is_also_on_the_import_list() -> None:
+    for service, modules in CREATE_ONLY_MODULES.items():
+        assert set(modules) <= set(FIRESTORE_IMPORT_ALLOW_LIST[service]), service
 
 
 def test_every_service_pins_its_collection_names() -> None:
@@ -573,3 +677,67 @@ def test_a_reading_service_may_only_read_its_collections(
         tmp_path, {module: "reason"}, collections, may_write=False
     )
     assert (found == []) is clean, found
+
+
+CREATES = (
+    READS_ONLY
+    + "def keep(client, sid, at):\n"
+    + "    client.collection('claims').document(sid).create({})\n"
+)
+FIXED = "create({'created_at': 1, 'at': at})"
+CREATE_RULE = CreateOnly(collection="claims", fields=frozenset({"created_at", "at"}))
+
+
+@pytest.mark.parametrize(
+    ("body", "clean"),
+    [
+        ("{'created_at': firestore.SERVER_TIMESTAMP, 'at': at}", True),
+        ("{'created_at': 1, 'at': at, 'text': text}", False),
+        ("{'created_at': 1}", False),
+        ("data", False),
+        ("{**data}", False),
+        ("{key: 1, 'at': at}", False),
+    ],
+)
+def test_a_create_only_module_creates_only_its_fixed_fields(
+    tmp_path: Path, body: str, clean: bool
+) -> None:
+    module = write_module(tmp_path, CREATES.replace("create({})", f"create({body})"))
+
+    found = firestore_violations(
+        tmp_path, {module: "reason"}, None, False, {module: CREATE_RULE}
+    )
+    assert (found == []) is clean, found
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "    client.collection('claims').document(sid).set({'at': at})",
+        "    client.collection('claims').document(sid).update({'at': at})",
+        "    client.collection('claims').document(sid).delete()",
+        "    client.collection('transcripts').document(sid)." + FIXED,
+        "    client.document('claims/x')." + FIXED,
+        "    ref." + FIXED,
+        "    client.batch()",
+        "    client.transaction()",
+    ],
+)
+def test_a_create_only_module_is_refused_any_other_write(
+    tmp_path: Path, line: str
+) -> None:
+    source = CREATES.replace("create({})", FIXED) + line + "\n"
+    module = write_module(tmp_path, source)
+
+    found = firestore_violations(
+        tmp_path, {module: "reason"}, None, False, {module: CREATE_RULE}
+    )
+    assert found != []
+
+
+def test_a_create_only_module_outside_the_import_list_is_still_refused(
+    tmp_path: Path,
+) -> None:
+    module = write_module(tmp_path, CREATES.replace("create({})", FIXED))
+
+    assert firestore_violations(tmp_path, {}, None, False, {module: CREATE_RULE}) != []

@@ -1,5 +1,6 @@
 import { Session, type Transport, type TokenStore } from "../src/auth/session";
 import { ApiError } from "../src/auth/transport";
+import { clearReport, handReport, handedReport } from "../src/report/handoff";
 import {
   clearStartRequest,
   readStartRequest,
@@ -124,6 +125,42 @@ describe("student session", () => {
       await startAs(session);
       await session.accessToken();
       expect(readStartRequest()).toEqual({ scenarioId: "crisis_risk", format: "text", optedIn: true });
+    });
+  });
+  describe("a report handed to the report screen (#68, REP-1)", () => {
+    afterEach(() => clearReport());
+    const report = { kind: "report", document: { contract: "cst.report" } } as const;
+    const handAs = async (session: Session) => {
+      await session.signIn("google-credential");
+      handReport(report);
+    };
+    it("is forgotten on sign-out, so the next student never opens it", async () => {
+      const { session } = setup();
+      await handAs(session);
+      await session.signOut();
+      expect(handedReport()).toBeUndefined();
+    });
+    it("is forgotten when the sign-in expires", async () => {
+      const { session, api } = setup();
+      await handAs(session);
+      expireIdToken();
+      api.mockRejectedValueOnce(new ApiError(401));
+      await expect(session.accessToken()).rejects.toThrow();
+      expect(handedReport()).toBeUndefined();
+    });
+    it("is forgotten when access stops being approved", async () => {
+      const { session, api } = setup();
+      await handAs(session);
+      api.mockRejectedValueOnce(new ApiError(403, "access_denied"));
+      await expect(session.protectedRequest("/v1/sessions/end", "POST", {})).rejects.toThrow();
+      // The access screens re-read access; the report is gone even if it is approved again.
+      expect(handedReport()).toBeUndefined();
+    });
+    it("stays while the same student is still approved", async () => {
+      const { session } = setup();
+      await handAs(session);
+      await session.accessToken();
+      expect(handedReport()).toEqual(report);
     });
   });
   it("requires explicit deletion confirmation and clears the session after acceptance", async () => {

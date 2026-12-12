@@ -18,15 +18,20 @@ import { typography } from '../theme/typography';
 import type { FailedReport, NarrativeReport, ScenarioNames } from './contract';
 import { reportCopy as copy } from './copy';
 import { reportDecisions } from './decisions';
-import { failureView, refusedView, type FailureAction } from './failure';
+import { failureView, gradingFailedView, refusedView, type FailureAction } from './failure';
 import type { ReportReading } from './readReport';
 import { ReportBody, SupportResources } from './ReportBody';
 import { FailureCard, PendingView } from './StateCards';
 import { useUnloadGuard } from './useUnloadGuard';
 
+// Grading failed before any report reached the app (#68, R7). `crisis` says the attempt was in the
+// crisis scenario, so the card shows the support resources as a crisis failure report's card does.
+export type GradingFailed = { kind: 'grading-failed'; crisis: boolean };
+
 type ReportScreenProps = {
-  // What the reader made of the report held in app memory, or undefined when there is none.
-  reading: ReportReading | undefined;
+  // What the reader made of the report held in app memory, a grading failure with no report, or
+  // undefined when there is none.
+  reading: ReportReading | GradingFailed | undefined;
   // The scenario's title and client name, from the session that produced the report.
   scenario?: ScenarioNames;
 };
@@ -34,13 +39,15 @@ type ReportScreenProps = {
 type Shown =
   | { kind: 'none' }
   | { kind: 'refused' }
+  | GradingFailed
   | { kind: 'pending'; crisis: boolean }
   | { kind: 'failed'; report: FailedReport }
   | { kind: 'report'; report: NarrativeReport };
 
-function shownFor(reading: ReportReading | undefined, retrying: boolean): Shown {
+function shownFor(reading: ReportScreenProps['reading'], retrying: boolean): Shown {
   if (!reading) return { kind: 'none' };
   if (reading.kind === 'refused') return { kind: 'refused' };
+  if (reading.kind === 'grading-failed') return reading;
   const { report } = reading;
   if (report.state === 'pending' || retrying) return { kind: 'pending', crisis: report.scenario.id === 'crisis_risk' };
   if (report.state === 'failed') return { kind: 'failed', report };
@@ -119,6 +126,9 @@ export function ReportScreen({ reading, scenario }: ReportScreenProps) {
           {shown.kind === 'refused' ? (
             <FailureCard view={refusedView} headingRef={heading} onAction={(action) => failureAction(action, undefined)} />
           ) : null}
+          {shown.kind === 'grading-failed' ? (
+            <FailureCard view={gradingFailedView} headingRef={heading} onAction={(action) => failureAction(action, undefined)} />
+          ) : null}
           {shown.kind === 'failed' ? (
             <FailureCard
               view={failureView(shown.report)}
@@ -168,7 +178,7 @@ export function ReportScreen({ reading, scenario }: ReportScreenProps) {
 function cardResources(shown: Shown): boolean {
   if (!reportDecisions.crisisResourcesOnCards) return false;
   if (shown.kind === 'failed') return shown.report.scenario.id === 'crisis_risk';
-  return shown.kind === 'pending' && shown.crisis;
+  return (shown.kind === 'pending' || shown.kind === 'grading-failed') && shown.crisis;
 }
 
 function titleOf(shown: Shown): string {
@@ -179,6 +189,8 @@ function titleOf(shown: Shown): string {
       return copy.W6;
     case 'refused':
       return refusedView.title;
+    case 'grading-failed':
+      return gradingFailedView.title;
     case 'failed':
       return failureView(shown.report).title;
     case 'report':

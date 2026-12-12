@@ -18,19 +18,40 @@ verified and before the persona is called, and ``conduct.decide`` picks the
 action. A warning is signed into the state on the turn that drew it. A conduct
 ending returns ``ConductEnded``: no persona reply, no grading call and no new
 state. A failed assessment fails closed with ``ConductUnavailable``: no
-persona call and no state. Nothing is signed or stored, so the same turn may be
-sent again with the same state.
+persona call and no state. Nothing is signed, so the same turn may be sent
+again with the same state.
+
+Live grading (#68, ARCHITECTURE AD-2, AD-3) is on when a ``GradingRecords``
+port is injected. Each session then gets one content-free grading record:
+
+- End claims it after the handoff is validated and before the grader is
+  called. An existing record ends the session ``already_ended`` with no
+  grading; a claim that fails ends it ``grading_failed`` (fail closed). So a
+  session is graded at most once, and never after a conduct ending, even from
+  a replayed signed state (owner decision 2A on #33).
+- A conduct ending creates the same record, with one retry inside the turn's
+  budget, before ``ConductEnded`` returns. It never blocks or changes that
+  answer (SAF-1): if both tries fail, the failure is logged (an accepted risk,
+  POLICY section 10). A record that already exists means an end claimed it
+  first (R9), which is logged as ``conduct_after_end``.
+- The record expires one hour after the latest moment the session could still
+  end, counted from the verified ``started_at_ms``, never the writer's clock.
+
+Without the port, end keeps the interim behaviour (R10): no record, and every
+ending is unscored with ``grading_unavailable``.
 
 Errors carry fixed codes only. Logs go through ``content_free_log`` and never
 carry a UID, turn text, prompt or token. ``session_id`` is logged only once
 the MAC has passed.
 """
 
+import asyncio
 import time
 import uuid
-from collections.abc import Sequence
-from dataclasses import dataclass
-from typing import Literal, NoReturn, Protocol
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from typing import Final, Literal, NoReturn, Protocol
 
 from cst_session.conduct import (
     Assessment,
@@ -40,9 +61,16 @@ from cst_session.conduct import (
     decide,
 )
 from cst_session.content_free_log import log_error, log_event
-from cst_session.grading import GraderPort, GradingUnavailable
+from cst_session.grading import (
+    RECORD_RETENTION_MS,
+    RECORD_RPC_TIMEOUT_S,
+    GraderPort,
+    GradingFailure,
+    GradingRecords,
+    GradingUnavailable,
+)
 from cst_session.handoff import HandoffRejected, validate_handoff
-from cst_session.handoff.contract import CRISIS_SCENARIO
+from cst_session.handoff.contract import CRISIS_SCENARIO, CompletedSession
 from cst_session.persona import (
     PersonaFailure,
     PersonaMessage,
@@ -64,8 +92,20 @@ from cst_session.state import (
 
 END_GRACE_MS = 60_000
 FUTURE_START_TOLERANCE_MS = 5_000
+# One grading-record write may take this long: a little above the RPC's own
+# deadline, so the RPC gives up first and a timed-out write does not land
+# unseen. At a conduct ending there are two tries, inside the 12 s the persona
+# would have had, so SAF-1 is never delayed past the turn deadline.
+RECORD_ATTEMPT_S: Final = RECORD_RPC_TIMEOUT_S + 0.5
+CONDUCT_RECORD_ATTEMPTS: Final = 2
 
-EndReason = Literal["grading_unavailable", "empty_session", "not_gradable"]
+EndReason = Literal[
+    "grading_unavailable",
+    "empty_session",
+    "not_gradable",
+    "already_ended",
+    "grading_failed",
+]
 EndedBy = Literal["student", "time_limit"]
 
 
@@ -127,9 +167,23 @@ class ConductEnded:
 
 @dataclass(frozen=True, slots=True)
 class Ended:
+    """The session ended with no report. ``reason`` is a fixed code."""
+
     reason: EndReason
     ended_by: EndedBy
     outcome: Literal["unscored"] = "unscored"
+
+
+@dataclass(frozen=True, slots=True)
+class Reported:
+    """The session was graded. ``report`` is the grader's document, passed on unread.
+
+    It may quote the student's turns, so it is kept out of ``repr``.
+    """
+
+    ended_by: EndedBy
+    report: Mapping[str, object] = field(repr=False)
+    outcome: Literal["report"] = "report"
 
 
 @dataclass(frozen=True, slots=True)
@@ -159,6 +213,7 @@ class Sessions:
         "_grader",
         "_persona",
         "_prompts",
+        "_records",
     )
 
     def __init__(
@@ -171,7 +226,9 @@ class Sessions:
         grader: GraderPort,
         conduct: ConductClassifier,
         clock: Clock,
+        records: GradingRecords | None = None,
     ) -> None:
+        """``records`` set means live grading is configured (R10)."""
         self._catalogue = catalogue
         self._prompts = prompts
         self._codec = codec
@@ -179,6 +236,12 @@ class Sessions:
         self._grader = grader
         self._conduct = conduct
         self._clock = clock
+        self._records = records
+
+    @property
+    def live_grading(self) -> bool:
+        """Whether end claims a grading record and grades (R10)."""
+        return self._records is not None
 
     @property
     def catalogue(self) -> Catalogue:
@@ -252,6 +315,7 @@ class Sessions:
         )
         if action == "terminate":
             _log_conduct("conduct_ended", current, assessment)
+            await self._close_record(verified)
             return ConductEnded()
         warned = action == "warning"
         student = StateTurn(
@@ -304,10 +368,13 @@ class Sessions:
             remaining_ms=verified.limit_ms - verified.elapsed_ms,
         )
 
-    async def end(self, *, owner_uid: str, state: object) -> Ended:
+    async def end(self, *, owner_uid: str, state: object) -> Ended | Reported:
         """End the session and hand a gradable one to the grader port.
 
-        Raises ``StateRejected``. The outcome is always unscored until #68.
+        Raises ``StateRejected``. With live grading, a gradable session is
+        claimed, then graded, and returns ``Reported``; every other outcome is
+        an unscored ``Ended``. The completed session lives only in this call
+        (R6): nothing here keeps it once the call returns.
         """
         verified = self._verify(owner_uid, state)
         current = verified.state
@@ -328,13 +395,112 @@ class Sessions:
             session = validate_handoff(_handoff(current, ended_by, duration_ms))
         except HandoffRejected:
             return Ended("not_gradable", ended_by)
+        if self._records is None:
+            return await self._interim_end(session, ended_by)
+        if not self._grader.has_capacity():
+            # Checked before the claim, so a full instance leaves the session
+            # gradable on a later end (T5).
+            _grading_failed(
+                GradingUnavailable(GradingFailure.BUSY), session.session_id, 0
+            )
+            return Ended("grading_failed", ended_by)
+        claim = await self._claim(self._records, verified)
+        if claim != "claimed":
+            return Ended(claim, ended_by)
+        return await self._grade(session, ended_by)
+
+    async def _interim_end(
+        self, session: CompletedSession, ended_by: EndedBy
+    ) -> Ended:
+        """Live grading is not configured: always unscored (R10, the #31 behaviour)."""
         try:
-            await self._grader.submit(session)
+            await self._grader.grade(session)
         except GradingUnavailable:
             log_event(
-                "grading_unavailable", severity="WARNING", session_id=current.session_id
+                "grading_unavailable", severity="WARNING", session_id=session.session_id
             )
         return Ended("grading_unavailable", ended_by)
+
+    async def _claim(
+        self, records: GradingRecords, verified: _Verified
+    ) -> Literal["claimed", "already_ended", "grading_failed"]:
+        """Create the session's grading record before grading (R3, R9).
+
+        Fails closed: any failure means no grading.
+        """
+        session_id = verified.state.session_id
+        failure: Exception | None = None
+        try:
+            async with asyncio.timeout(RECORD_ATTEMPT_S):
+                created = await records.claim(session_id, _record_expiry(verified))
+        except Exception as error:  # noqa: BLE001 -- any record failure fails closed
+            failure = error
+        if failure is not None:
+            log_error(
+                "grading_record_failed",
+                failure,
+                code="grading_record_unavailable",
+                session_id=session_id,
+            )
+            return "grading_failed"
+        if not created:
+            log_event("grading_already_ended", session_id=session_id)
+            return "already_ended"
+        return "claimed"
+
+    async def _grade(
+        self, session: CompletedSession, ended_by: EndedBy
+    ) -> Ended | Reported:
+        """One grading call. Any failure is ``grading_failed`` (R7)."""
+        session_id = session.session_id
+        log_event("grading_requested", session_id=session_id)
+        started_ms = self._clock.now_ms()
+        failure: Exception | None = None
+        report: Mapping[str, object] | None = None
+        try:
+            report = await self._grader.grade(session)
+        except Exception as error:  # noqa: BLE001 -- any grader failure fails closed
+            failure = error
+        duration_ms = max(0, self._clock.now_ms() - started_ms)
+        if report is None:
+            _grading_failed(failure, session_id, duration_ms)
+            return Ended("grading_failed", ended_by)
+        log_event("grading_completed", session_id=session_id, duration_ms=duration_ms)
+        return Reported(ended_by, report)
+
+    async def _close_record(self, verified: _Verified) -> None:
+        """Mark a conduct ending so the session is never graded (#33 2A, R3, R9).
+
+        Two tries within the turn's budget. ALREADY_EXISTS on the second try
+        counts as success. It never raises: the conduct ending stands whatever
+        happens here (SAF-1).
+        """
+        records = self._records
+        if records is None:
+            return
+        session_id = verified.state.session_id
+        expires_at = _record_expiry(verified)
+        failure: Exception | None = None
+        for attempt in range(CONDUCT_RECORD_ATTEMPTS):
+            try:
+                async with asyncio.timeout(RECORD_ATTEMPT_S):
+                    created = await records.close(session_id, expires_at)
+            except Exception as error:  # noqa: BLE001 -- SAF-1 must not wait on this
+                failure = error
+                continue
+            # On a retry, an existing record may be the first try landing late,
+            # so only a first-try "exists" means an end claimed it first (R9).
+            if not created and attempt == 0:
+                log_event(
+                    "conduct_after_end", severity="WARNING", session_id=session_id
+                )
+            return
+        log_error(
+            "grading_record_failed",
+            failure or Exception(),
+            code="conduct_record_unavailable",
+            session_id=session_id,
+        )
 
     def _turnable(self, owner_uid: str, token: object) -> _Verified:
         """A verified state under the time limit with room for a turn pair."""
@@ -432,6 +598,40 @@ class Sessions:
             failure = failure or PersonaUnavailable(PersonaFailure.BAD_REPLY)
             _persona_failed(failure, state, latency_ms)
         return text, latency_ms
+
+
+def _grading_failed(
+    failure: Exception | None, session_id: str, duration_ms: int
+) -> None:
+    """Log a failed grading call by class, fixed code and status only (R7, R8)."""
+    error = failure if failure is not None else GradingUnavailable()
+    if isinstance(error, GradingUnavailable):
+        code, status = error.failure.value, error.status_code
+    else:
+        code, status = GradingFailure.UNAVAILABLE.value, None
+    log_error(
+        "grading_failed",
+        error,
+        code=code,
+        status_code=status,
+        duration_ms=duration_ms,
+        session_id=session_id,
+    )
+
+
+def _record_expiry(verified: _Verified) -> datetime:
+    """When the grading record may go: an hour after the session could last end.
+
+    Anchored on the verified ``started_at_ms``, never the writer's clock alone.
+    """
+    expires_ms = (
+        verified.state.started_at_ms
+        + verified.limit_ms
+        + END_GRACE_MS
+        + FUTURE_START_TOLERANCE_MS
+        + RECORD_RETENTION_MS
+    )
+    return datetime.fromtimestamp(expires_ms / 1000, tz=UTC)
 
 
 def _persona_failed(

@@ -10,7 +10,8 @@ Project `casestudy-tech-dev-2e03d0`, region `us-central1`, synthetic data only (
 from the repository root in PowerShell. They set no gcloud defaults.
 
 What this deploys: two private services, seeded with the Cloud Run `hello` placeholder (session
-runs the CI-built image after step 3a; grading waits for Phase 5 and S12), two service identities and three custom roles, the `practice` image
+runs the CI-built image after step 3a; grading runs the CI-built image once the S12 change in
+step 3 is applied and `gradingImage` is flipped to `"built"`, #204), two service identities and their custom roles, the `practice` image
 repository and the `session-state-signing-key` secret. It stores no transcript, audio or session
 state.
 
@@ -32,10 +33,14 @@ Cloud KMS, where the grader encrypts and the accounts service decrypts.
 
 ```powershell
 $env:GOOGLE_OAUTH_ACCESS_TOKEN = (gcloud.cmd auth print-access-token --project=casestudy-tech-dev-2e03d0 --quiet) -join ''
+$env:GOOGLE_BILLING_PROJECT = "casestudy-tech-dev-2e03d0"; $env:USER_PROJECT_OVERRIDE = "true"
 terraform -chdir=infra/session-grading init -backend-config=bucket=casestudy-tech-dev-2e03d0-tfstate -backend-config=prefix=session-grading/development
 ```
 
-Do not echo the token. The state prefix is separate from `accounts/development`.
+Do not echo the token. The state prefix is separate from `accounts/development`. The second line gives
+Terraform a quota project. Without it, the Firebase Rules API refuses your own login with `403
+... requires a quota project` (seen on the #68 apply, 2026-12-12), and the apply stops halfway.
+Keep both settings in the same window for the plan **and** the apply.
 
 ## 2. Bootstrap identities and the empty secret (first time only)
 
@@ -97,9 +102,42 @@ the deploy workflow owns the running images (#105, `docs/runbooks/ci-deploy.md`)
   It rolls that image only once the service mounts the signing key. Until then it keeps the live
   image and warns. The deploy refuses to roll the placeholder onto a service that mounts the key.
   Step 3a puts the first built image and the key into one revision.
-- **Grading:** it stays on the placeholder. The validator accepts nothing else until security
-  review S12 (#104) is resolved, because grading's project-wide create permission could also
-  write deletion markers.
+- **Grading (#204):** every `staging` deploy builds `services/grading/Dockerfile` from the
+  repository root into `us-central1-docker.pkg.dev/casestudy-tech-dev-2e03d0/practice/grading`.
+  It rolls that image (before session) only when `gradingImage` is `"built"`. `gradingImage` was
+  flipped to `"built"` only after the S12 apply below and check 10 passed (2026-12-12), so no
+  promotion to `staging` could run the real image while `cst-grading` still held Firestore create. Security review S12 (#104) is closed: `cst-grading` loses its project-wide Firestore
+  permissions, which could have written deletion markers (owner decision 2026-12-12).
+
+**S12 gate (#204), in this order:**
+
+1. Apply the S12 change. Merging #204 into `staging` before or after this is safe: the image
+   is built but grading keeps the placeholder. Use the same `-var` set as 6.1
+   (and the live-grading flag, if you already turned it on):
+
+   ```powershell
+   $env:GOOGLE_OAUTH_ACCESS_TOKEN = (gcloud.cmd auth print-access-token --project=casestudy-tech-dev-2e03d0 --quiet) -join ''
+   $env:GOOGLE_BILLING_PROJECT = "casestudy-tech-dev-2e03d0"; $env:USER_PROJECT_OVERRIDE = "true"
+   terraform -chdir=infra/session-grading init -backend-config=bucket=casestudy-tech-dev-2e03d0-tfstate -backend-config=prefix=session-grading/development
+   $session = gcloud.cmd run services describe session --region=us-central1 --project=casestudy-tech-dev-2e03d0 --format="value(spec.template.spec.containers[0].image)"
+   $grading = gcloud.cmd run services describe grading --region=us-central1 --project=casestudy-tech-dev-2e03d0 --format="value(spec.template.spec.containers[0].image)"
+   terraform -chdir=infra/session-grading plan "-out=s12.tfplan" "-var=session_image=$session" "-var=grading_image=$grading" "-var=inject_state_signing_key=true"
+   ```
+
+   Expect **0 to add, 1 to change, 1 to destroy**, once the 6.1 apply is done:
+   - destroy `google_project_iam_member.runtime["grading"]` (the `cstGrading` binding on `cst-grading`);
+   - change `google_project_iam_custom_role.grading`: `stage` to `DISABLED`, `permissions` down to
+     `datastore.databases.get`, new title and description.
+
+   Stop if anything else changes, above all `google_project_iam_member.runtime["session"]`. Then
+   `terraform -chdir=infra/session-grading apply s12.tfplan`, and rerun check 10 in section 5:
+   `cst-grading` must list only `cstAgentPlatformInvoke`.
+2. Only after check 10 passes, set `gradingImage` to `"built"` in
+   `infra/environments/development.json` (done in #204 on 2026-12-12), and merge through `dev`
+   into `staging`. That deploy rolls the grading image. Its summary lists `grading: healthy` with
+   the built `practice/grading@sha256:…` image.
+3. Run G5 and G8 (6.2) against the real image.
+4. Only then turn live grading on (6.3).
 
 **Hard precondition for any real image or `inject_state_signing_key=true`:** the #72 approval
 check is deployed in the accounts service, the session service and the Firestore rules. Without
@@ -195,7 +233,7 @@ function Get-Status($uri, $method = "GET", $headers = @()) {
 | 7 | Session's only invoker is the gateway identity | `gcloud.cmd run services get-iam-policy session --region=us-central1 --project=casestudy-tech-dev-2e03d0` | one `roles/run.invoker` binding, member `cst-gateway@...` only |
 | 8 | The gateway holds no project role that could invoke grading | `gcloud.cmd projects get-iam-policy casestudy-tech-dev-2e03d0 --flatten="bindings[].members" --filter="bindings.members:cst-gateway@" --format="value(bindings.role)"` | empty |
 | 9 | Grading is healthy | `$t = gcloud.cmd auth print-identity-token; Get-Status "$gradingUrl/health" "GET" @("-H","Authorization: Bearer $t"); Remove-Variable t` | 200 (project Owner includes `run.routes.invoke`) |
-| 10 | Runtime roles are the custom ones | `gcloud.cmd projects get-iam-policy casestudy-tech-dev-2e03d0 --flatten="bindings[].members" --filter="bindings.members:(cst-session@ OR cst-grading@)" --format="table(bindings.role,bindings.members)"` | only `cstSessionIdentity`, `cstGrading`, `cstAgentPlatformInvoke` and `cstSpeechRecognize` (#20); no Owner, Editor or Viewer |
+| 10 | Runtime roles are the custom ones | `gcloud.cmd projects get-iam-policy casestudy-tech-dev-2e03d0 --flatten="bindings[].members" --filter="bindings.members:(cst-session@ OR cst-grading@)" --format="table(bindings.role,bindings.members)"` | `cst-session`: only `cstSessionIdentity`, `cstAgentPlatformInvoke`, `cstSpeechRecognize` (#20) and, after step 6, `cstGradingRecordCreate` (#68, conditional). `cst-grading`: only `cstAgentPlatformInvoke` (no `cstGrading` since #204, S12). No Owner, Editor or Viewer |
 | 11 | Only the session identity reads the signing key | `gcloud.cmd secrets get-iam-policy session-state-signing-key --project=casestudy-tech-dev-2e03d0` | `secretAccessor` for `cst-session@...` only |
 
 Checks 6 to 8 together prove that the session identity can reach grading and the gateway cannot.
@@ -206,6 +244,171 @@ checks after the first real image deploy. That rerun covers #18's health-through
 for session. Grading has no gateway route by design (AD-3), so check 9 is its health check.
 
 Finish with a full `terraform plan` in both modules. Each must report no changes.
+
+## 6. Live grading: the grading record store and the R10 modes (#68)
+
+#68 adds the `grading-records` database (Native, `us-central1`, delete protection on, PITR off), a
+TTL policy on `claims.expires_at`, the deny-all `infra/grading-records.rules` released to that
+database, the `cstGradingRecordCreate` role (`datastore.entities.create` only) bound to `cst-session`
+with an IAM condition on that database, and new env: `CST_GRADING_AUDIENCE`, `CST_SESSION_INVOKER`
+and `CST_SESSION_INVOKER_ID` on grading, and the live-grading trio on session behind
+`live_grading_enabled` (default `false`). A claim is `claims/{session_id}` with `created_at` and
+`expires_at` only.
+
+### 6.1 Apply order
+
+Apply this before turning live grading on (6.3). It is safe before or after a `staging` deploy rolls
+a session image that contains #68. The #68 session's switch is `CST_GRADING_RECORDS_DATABASE`: without
+it, the session ignores the `CST_GRADING_URL` that earlier Terraform set unconditionally and keeps
+today's behaviour. This apply removes `CST_GRADING_URL` while the flag is off. Today's session image
+never reads it, so nothing changes for students.
+
+```powershell
+$env:GOOGLE_OAUTH_ACCESS_TOKEN = (gcloud.cmd auth print-access-token --project=casestudy-tech-dev-2e03d0 --quiet) -join ''
+$env:GOOGLE_BILLING_PROJECT = "casestudy-tech-dev-2e03d0"; $env:USER_PROJECT_OVERRIDE = "true"
+terraform -chdir=infra/session-grading init -backend-config=bucket=casestudy-tech-dev-2e03d0-tfstate -backend-config=prefix=session-grading/development
+$hello = "us-docker.pkg.dev/cloudrun/container/hello@" + (gcloud.cmd artifacts docker images describe us-docker.pkg.dev/cloudrun/container/hello:latest --format="value(image_summary.digest)")
+$session = gcloud.cmd run services describe session --region=us-central1 --project=casestudy-tech-dev-2e03d0 --format="value(spec.template.spec.containers[0].image)"
+terraform -chdir=infra/session-grading plan "-out=grading-records.tfplan" "-var=session_image=$session" "-var=grading_image=$hello" "-var=inject_state_signing_key=true"
+```
+
+Read the plan before applying. Expect **7 to add, 2 to change, 0 to destroy**:
+
+- add `google_project_service.required["firebaserules.googleapis.com"]` (already on, since the
+  Firebase CLI deploys the `(default)` rules), `google_firestore_database.grading_records`,
+  `google_firestore_field.grading_record_ttl`, `google_firebaserules_ruleset.grading_records`,
+  `google_firebaserules_release.grading_records`, `google_project_iam_custom_role.grading_record_create`
+  and `google_project_iam_member.grading_record_create` (with a `condition` block);
+- change `session`: only `CST_GRADING_URL` removed (env reordering is fine); `CST_STATE_SIGNING_KEY`
+  and the image untouched;
+- change `grading`: only the three new env entries added, and `custom_audiences` set to
+  `https://grading-<project number>.us-central1.run.app`.
+
+Stop if anything is destroyed or replaced, or if the plan prints the warning
+`check "grading_url_is_served"`: then Cloud Run does not serve
+`https://grading-<project number>.us-central1.run.app`, and the audience both sides use is wrong.
+
+```powershell
+terraform -chdir=infra/session-grading apply grading-records.tfplan
+$aud = terraform -chdir=infra/session-grading output -raw grading_audience
+```
+
+From now on every plan in this module passes the same `-var` set (and, after 6.3, the flag), as step
+3a step 6 already requires for the signing key.
+
+### 6.2 Live checks
+
+Each prints only a status code or a setting, never a token or document content. Rerun section 5
+too (check 10 now lists `cstGradingRecordCreate`).
+
+| # | Check | Command | Expect |
+|---|---|---|---|
+| G1 | The database is separate and protected | `gcloud.cmd firestore databases describe --database=grading-records --project=casestudy-tech-dev-2e03d0 --format="value(locationId,type,deleteProtectionState,pointInTimeRecoveryEnablement)"` | `us-central1  FIRESTORE_NATIVE  DELETE_PROTECTION_ENABLED  POINT_IN_TIME_RECOVERY_DISABLED` |
+| G2 | The TTL policy is active | `gcloud.cmd firestore fields ttls list --database=grading-records --project=casestudy-tech-dev-2e03d0` | `claims` / `expires_at` with state `ACTIVE` (`CREATING` for a few minutes after apply; rerun) |
+| G3 | The deny-all rules are released to the database | `$t = (gcloud.cmd auth print-access-token) -join ''; curl.exe -s -o NUL -w "%{http_code}" -H "Authorization: Bearer $t" -H "x-goog-user-project: casestudy-tech-dev-2e03d0" "https://firebaserules.googleapis.com/v1/projects/casestudy-tech-dev-2e03d0/releases/cloud.firestore/grading-records"; Remove-Variable t` (an encoded `%2F` returns 400) | 200 |
+| G4 | The record role is conditional on that database | `gcloud.cmd projects get-iam-policy casestudy-tech-dev-2e03d0 --flatten="bindings[].members" --filter="bindings.members:cst-session@ AND bindings.role:cstGradingRecordCreate" --format="value(bindings.condition.expression)"` | `resource.name == "projects/casestudy-tech-dev-2e03d0/databases/grading-records"` |
+| G5 | Grading refuses a caller that is not the session identity | see the block below | 403 |
+| G6 | `cst-session` cannot create in `(default)` | see the block below | 403 (`PERMISSION_DENIED`) |
+| G7 | `cst-session` can create in `grading-records` once, can read the claim, and cannot update or delete it | see the block below | 200, then 409, then GET 200, then 403, 403 |
+| G8 | The session identity's token passes both Cloud Run IAM and the AG-7 caller check | see the block after G7; run it after the grading image is live and **before** 6.3 | 422 `handoff_rejected` |
+
+The GET in G7 succeeds by design: `cstSessionIdentity` grants `datastore.entities.get` project-wide
+(Firestore IAM cannot be scoped to a collection), and the session's code reads only
+`account_deletions/{uid}` and the access record.
+
+G5 to G8 act as the service identities, so you need `roles/iam.serviceAccountTokenCreator` on
+`cst-session` and `cst-grading` (the #20 live speech test already impersonated `cst-session`).
+Project Owner does not include it. If you grant it for this, remove it afterwards.
+
+```powershell
+$p = "casestudy-tech-dev-2e03d0"
+$gradingUrl = terraform -chdir=infra/session-grading output -raw grading_service_url
+# G5: cst-grading holds no invoker binding on grading, so Cloud Run rejects it with the right audience.
+$t = (gcloud.cmd auth print-identity-token --impersonate-service-account="cst-grading@$p.iam.gserviceaccount.com" --audiences=$aud --include-email) -join ''
+curl.exe -s -o NUL -w "%{http_code}`n" -X POST -H "Authorization: Bearer $t" -H "Content-Type: application/json" --data-binary "{}" "$gradingUrl/v1/grade"
+Remove-Variable t
+
+# G6 and G7: Firestore REST as cst-session. The probe body holds only an expiry 10 minutes out.
+$t = (gcloud.cmd auth print-access-token --impersonate-service-account="cst-session@$p.iam.gserviceaccount.com") -join ''
+$fs = "https://firestore.googleapis.com/v1/projects/$p/databases"
+$id = "iam-probe-" + [guid]::NewGuid().ToString("N")
+$body = Join-Path $env:TEMP "cst-probe.json"
+$exp = (Get-Date).ToUniversalTime().AddMinutes(10).ToString("yyyy-MM-ddTHH:mm:ssZ")
+[IO.File]::WriteAllText($body, '{"fields":{"expires_at":{"timestampValue":"' + $exp + '"}}}')
+function Get-FsStatus($method, $uri) { curl.exe -s -o NUL -w "%{http_code}`n" -X $method -H "Authorization: Bearer $t" -H "Content-Type: application/json" --data-binary "@$body" $uri }
+Get-FsStatus POST "$fs/(default)/documents/iam_probe?documentId=$id"          # G6: 403
+Get-FsStatus POST "$fs/grading-records/documents/claims?documentId=$id"       # G7: 200
+Get-FsStatus POST "$fs/grading-records/documents/claims?documentId=$id"       # G7: 409, create never overwrites
+curl.exe -s -o NUL -w "%{http_code}`n" -H "Authorization: Bearer $t" "$fs/grading-records/documents/claims/$id"   # G7: 200, project-wide get (expected)
+Get-FsStatus PATCH "$fs/grading-records/documents/claims/$id"                 # G7: 403, no update
+curl.exe -s -o NUL -w "%{http_code}`n" -X DELETE -H "Authorization: Bearer $t" "$fs/grading-records/documents/claims/$id"   # G7: 403, no delete
+Remove-Variable t; Remove-Item $body
+```
+
+**Stop the line** if G6 returns 200: `cst-session` could forge access records, deletion markers or
+scores. Delete `iam_probe/<id>` from `(default)` in the console, leave `live_grading_enabled` off,
+and tell the Lead. If G7's first call returns 403, the condition does not match how Firestore names
+the database. Leave live grading off and report it; do not widen the binding. The probe claim
+expires 10 minutes out, and the TTL policy deletes it, usually within 24 hours of that.
+
+G8 is the positive half of G5. Run it once the reviewed grading image is live (#204: the first
+`staging` deploy after the `gradingImage` flip in step 3) and before you turn live grading on in 6.3. Rerun
+G5 then too, so both halves run against the real image. It sends the session identity's ID token the way
+the session does: in `X-Serverless-Authorization`, which Cloud Run IAM checks, and in
+`Authorization`, which grading verifies itself. The empty body passes both checks and is then
+rejected as a handoff, so no grading runs and no model is called.
+
+```powershell
+# G8: cst-session, audience = grading's deterministic URL, both headers.
+$t = (gcloud.cmd auth print-identity-token --impersonate-service-account="cst-session@$p.iam.gserviceaccount.com" --audiences=$aud --include-email) -join ''
+curl.exe -s -w "`n%{http_code}`n" -X POST -H "X-Serverless-Authorization: Bearer $t" -H "Authorization: Bearer $t" -H "Content-Type: application/json" --data-binary "{}" "$gradingUrl/v1/grade"
+Remove-Variable t
+```
+
+Expect `422` with the fixed error code `handoff_rejected`: Cloud Run IAM and the AG-7 caller check
+both passed. The response body holds only that code, never a token. A `401` means the token was
+mangled on the way or the audience is wrong; a `403` means Cloud Run or the caller check refused
+the session identity. In either case stop, do not turn live grading on, and report the code to the
+Lead.
+
+After the grading image is live (6.3), add the app-level half of G5. Your own identity token passes
+Cloud Run IAM (Owner holds `run.routes.invoke`) but is not the session identity and has the wrong
+audience, so the AG-7 check must refuse it:
+
+```powershell
+$t = gcloud.cmd auth print-identity-token; curl.exe -s -o NUL -w "%{http_code}`n" -X POST -H "Authorization: Bearer $t" -H "Content-Type: application/json" --data-binary "{}" "$gradingUrl/v1/grade"; Remove-Variable t
+```
+
+Expect 401 or 403, never 200 or 422.
+
+### 6.3 R10 modes
+
+| Mode | How | Session behaviour |
+|---|---|---|
+| Not configured (today, default) | Plans omit `live_grading_enabled` (it defaults to `false`) | `CST_GRADING_RECORDS_DATABASE` is not set (any `CST_GRADING_URL` is ignored). End keeps "feedback not available yet"; no claim is written. Startup logs `live_grading_disabled` |
+| Live | `"-var=live_grading_enabled=true"` on the plan, with `inject_state_signing_key=true` and `grading_image` set to the live grading image | All three are set together. End claims the session in `grading-records`, then grades. Startup logs `live_grading_enabled` |
+| Partial (never) | `CST_GRADING_RECORDS_DATABASE` set by hand without a matching `CST_GRADING_URL` and `CST_GRADING_AUDIENCE` | The #68 session refuses to start; Cloud Run keeps serving the previous revision. Undo the hand change |
+
+Stay in "not configured" until a `staging` deploy has built and rolled the reviewed grading image
+(#204, after the S12 apply and the `gradingImage` flip in step 3) and the #68 session image is live. Terraform refuses `live_grading_enabled=true` while `grading_image` is the
+placeholder or the signing key is off. G8 (6.2) must have returned 422 first.
+
+**Switch on only when no practice session has started in the previous 12 minutes** (POLICY, #68
+N2). With live grading off, a conduct ending writes no claim, so a session that began before the
+switch could still be ended and graded afterwards from replayed pre-conduct state. After 12
+minutes, no session started before the switch can still be ended. Check Cloud Run's request log for the session service
+(no `POST /v1/sessions/start` in that window) or plan the switch when nobody is practising. The
+same rule applies when turning it back on after a rollback. To go live:
+
+```powershell
+$grading = gcloud.cmd run services describe grading --region=us-central1 --project=casestudy-tech-dev-2e03d0 --format="value(spec.template.spec.containers[0].image)"
+terraform -chdir=infra/session-grading plan "-out=live-grading.tfplan" "-var=session_image=$session" "-var=grading_image=$grading" "-var=inject_state_signing_key=true" "-var=live_grading_enabled=true"
+```
+
+Expect one change, on `session`, adding the three env entries and nothing else. Apply it, then
+run one synthetic End session through the gateway (AD-5) and check that a second End with the same
+state returns `already_ended`. After that, every plan passes `"-var=live_grading_enabled=true"`; a
+plan without it turns live grading off again, which is also the way back (the database stays).
 
 ## Rollback
 
@@ -222,5 +425,10 @@ Finish with a full `terraform plan` in both modules. Each must report no changes
 - **Removing the services:** both services have `deletion_protection = true`. Set it to false in a
   reviewed change and apply that first, then destroy. A deleted custom role ID can't be reused for
   weeks, so leave the roles in place unless they are truly retired.
+- **Live grading (#68):** plan without `live_grading_enabled` (6.3) to return to "not configured".
+  Leave `grading-records` in place: it has delete protection and `prevent_destroy`, and its claims
+  expire on their own. Never widen `cstGradingRecordCreate` or drop its condition to fix a failure.
+  Turning it back on follows 6.3, including the rule that no practice session started in the
+  previous 12 minutes: while it was off, conduct endings wrote no claim.
 - Never make Cloud Run public, or add the gateway as a grading invoker, to work around an access
   failure.

@@ -22,7 +22,7 @@ import asyncio
 import json
 import subprocess
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -86,9 +86,12 @@ class SpyGrader:
 
     received: list[CompletedSession] = field(default_factory=list)
 
-    async def submit(self, session: CompletedSession) -> None:
+    def has_capacity(self) -> bool:
+        return True
+
+    async def grade(self, session: CompletedSession) -> Mapping[str, object]:
         self.received.append(session)
-        await UnavailableGrader().submit(session)
+        return await UnavailableGrader().grade(session)
 
 
 @dataclass

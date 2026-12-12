@@ -12,7 +12,8 @@ live `session` URL.
 Bootstrap and verify with [the runbook](../../docs/runbooks/session-grading-deploy.md). After
 bootstrap, the deploy workflow rolls both images, as `sessionImage` and `gradingImage` in
 `infra/environments/development.json` say (session: the image CI builds from `services/session`, #171;
-grading: the placeholder). Terraform ignores image changes. The first real session image and the
+grading: the image CI builds from `services/grading/Dockerfile` at the repository root, #204).
+Terraform ignores image changes. The first real session image and the
 signing key go live together through runbook step 3a. Roll back with
 [the CI deploy runbook](../../docs/runbooks/ci-deploy.md#rollback). `cst-deploy` (from
 `infra/ci-deploy`) can act as `cst-session` and `cst-grading` to roll a revision; it holds no role
@@ -26,9 +27,10 @@ in the table below.
 | `cst-session` | `roles/run.invoker` | `grading` service only (authoritative binding) |
 | `cst-session` | `roles/secretmanager.secretAccessor` | `session-state-signing-key` secret only |
 | `cst-session` | `cstSessionIdentity`: `firebaseauth.users.get`, `datastore.databases.get`, `datastore.entities.get` | Project |
-| `cst-grading` | `cstGrading`: `datastore.databases.get`, `datastore.entities.get`, `datastore.entities.create` | Project |
+| `cst-grading` | No Firestore permission. `cstGrading` is unbound and `DISABLED` since #204 (S12) | none |
 | `cst-session`, `cst-grading` | `cstAgentPlatformInvoke`: `aiplatform.endpoints.predict` | Project |
 | `cst-session` | `cstSpeechRecognize`: `speech.recognizers.recognize` | Project (#20) |
+| `cst-session` | `cstGradingRecordCreate`: `datastore.entities.create` | `grading-records` database only, by IAM condition `resource.name == "projects/<project>/databases/grading-records"` (#68) |
 | `cst-session` | `roles/secretmanager.secretAccessor` | `deepgram-api-key` secret only (authoritative binding, #20) |
 | `cst-build` (from `infra/accounts`) | `roles/artifactregistry.writer` | `practice` repository only |
 
@@ -37,19 +39,46 @@ exists because every service repeats the accounts identity check (ARCHITECTURE f
 deletion marker and access record.
 
 **Firestore IAM cannot be scoped to a collection or document path.** `datastore.*` permissions apply
-to the whole database. `cst-grading` can create a document anywhere, and both identities can
-point-read any document whose path it knows. Neither can list, update or delete. Grading has `get`
-so #40 can read the deletion marker inside the score-write transaction and avoid writing a score
-for a deleted account. The path limits
-(`students/{uid}/scores/{scoreId}` for grading; `account_deletions/{uid}` and the access record for
-session) are enforced in service code and tests, not IAM. Server SDK calls bypass
-`infra/firestore.rules`. Grading must use `create()`, which also keeps a retried write from
-overwriting a score.
+to the whole database. `cst-session` can point-read any document whose path it knows, but cannot
+list, update or delete. Its path limits (`account_deletions/{uid}` and the access record) are
+enforced in service code and tests, not IAM. Server SDK calls bypass `infra/firestore.rules`.
+
+**`cst-grading` holds no Firestore permission (#204, security finding S12, owner decision
+2026-12-12).** Its old project-wide `datastore.entities.create` could have written a deletion marker
+(`account_deletions/{uid}`), and the grading code has no Firestore client. The `cstGrading` binding
+is removed. The role stays, `DISABLED` and without `entities.create`, because a deleted custom role
+ID can't be reused for weeks. Never bind it again. The #40 score writer adds its own narrow,
+conditional grant. `tests/grading_identity.tftest.hcl` fails if any project binding gives
+`cst-grading` a `datastore.*` permission.
 
 `cstAgentPlatformInvoke` replaces `roles/aiplatform.user`, which also manages datasets, models, endpoints
 and training jobs. It is also a zero-retention control: without `cachedContents.create` or
 `batchPredictionJobs.create`, neither service can create a context cache or a batch job. Adding any
 permission needs an owner decision and an update to `docs/decisions/agent-platform-governance.md`.
+
+## Live grading and the grading record (#68)
+
+`grading-records` is a second Firestore database (Native, `us-central1`, delete protection on, PITR
+off, `prevent_destroy`). The session claims each session once in `claims/{session_id}`, with
+`created_at` and `expires_at` only, and a TTL policy on `claims.expires_at` deletes each claim after
+it expires (usually within 24 hours of `expires_at`). `infra/grading-records.rules` is released to it
+as `cloud.firestore/grading-records` and denies every client. `cst-session` gets create, and only
+create, in this database through a conditional binding; in `(default)` it stays read-only. It can
+also read a claim, because `cstSessionIdentity`'s `datastore.entities.get` is project-wide.
+
+Since #204, `cst-grading` holds no Firestore permission, so it can't create a claim in
+`grading-records` either. #68 had accepted that risk (an early claim denies one report); it is now
+gone.
+
+| Variable | Default | Effect when true |
+|---|---|---|
+| `live_grading_enabled` | `false` | Sets `CST_GRADING_URL`, `CST_GRADING_AUDIENCE` and `CST_GRADING_RECORDS_DATABASE` on the session together (R10). Refused unless `inject_state_signing_key=true` and `grading_image` is not the placeholder |
+
+Grading always gets `CST_GRADING_AUDIENCE`, `CST_SESSION_INVOKER` and `CST_SESSION_INVOKER_ID` (the
+session identity's email and unique id) for its AG-7 caller check. The audience is grading's
+deterministic URL `https://grading-<project number>.us-central1.run.app`, built in `local.grading_url`;
+`check "grading_url_is_served"` warns if Cloud Run does not list it. The runbook (step 6) has the
+apply order and live checks.
 
 ## Speech bake-off (#20)
 
