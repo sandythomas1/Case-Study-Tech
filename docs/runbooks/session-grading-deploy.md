@@ -311,6 +311,7 @@ too (check 10 now lists `cstGradingRecordCreate`).
 | G6 | `cst-session` cannot create in `(default)` | see the block below | 403 (`PERMISSION_DENIED`) |
 | G7 | `cst-session` can create in `grading-records` once, can read the claim, and cannot update or delete it | see the block below | 200, then 409, then GET 200, then 403, 403 |
 | G8 | The session identity's token passes both Cloud Run IAM and the AG-7 caller check | see the block after G7; run it after the grading image is live and **before** 6.3 | 422 `handoff_rejected` |
+| G9 | The real model's response still grades into a written report | from `services/grading`: `uv run python tools/live_check.py --project casestudy-tech-dev-2e03d0`. Run it before every promotion that changes grading code or the model, and before 6.3 | `PASS` for `routine_intake` and `resistant_client`, then `G9 passed.` |
 
 The GET in G7 succeeds by design: `cstSessionIdentity` grants `datastore.entities.get` project-wide
 (Firestore IAM cannot be scoped to a collection), and the session's code reads only
@@ -380,6 +381,15 @@ $t = gcloud.cmd auth print-identity-token; curl.exe -s -o NUL -w "%{http_code}`n
 ```
 
 Expect 401 or 403, never 200 or 422.
+
+G9 is the only check that calls the model. Every unit test uses a synthetic grader, and G1 to G8
+prove identity and permissions, so none of them would notice the model changing the shape of its
+answer (#213: a `thoughtSignature` field made every live grade fail as "We couldn't prepare your
+feedback"). G9 runs the grading code in your checkout locally, with your own login, on the
+repository's synthetic handoff fixtures. It stores nothing and prints each report's state beside the
+service's content-free log lines, never feedback text. Any
+`FAIL` (`failed` or an unknown state) means the image would fail every session: don't promote it,
+and leave live grading as it is.
 
 ### 6.3 R10 modes
 

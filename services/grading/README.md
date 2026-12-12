@@ -47,6 +47,7 @@ wired to it before then.
 | `cst_grading/content_free_log.py` | Byte-identical copy of `services/accounts/cst_accounts/content_free_log.py` (#63) |
 | `cst_grading/main.py` | FastAPI `app_factory`: `GET /health`, `GET /ready` and `POST /v1/grade` (#68), request limits, fixed error codes, native OTel disabled |
 | `cst_grading/caller.py` | AG-7 in-service caller check: Google ID token, cached Google certificates, session identity only |
+| `tools/live_check.py` | G9 (#213): grades the synthetic MVP fixtures through the real model and prints report states only. Operator tool, not in the image; see [the deploy runbook](../../docs/runbooks/session-grading-deploy.md) 6.2 |
 | `Dockerfile`, `Dockerfile.dockerignore` | Image built from the repo root; allowlisted context (see below) |
 
 ## Live route (#68)
@@ -120,6 +121,9 @@ uv run pytest
 uv run ruff check .
 uv run mypy .
 ```
+
+With your own login, `uv run python tools/live_check.py --project casestudy-tech-dev-2e03d0` runs G9,
+the only check that calls the model. Run it before promoting grading code or a model change.
 
 Run from the repository root for contract checks:
 

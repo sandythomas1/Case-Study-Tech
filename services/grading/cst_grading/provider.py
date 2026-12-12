@@ -75,6 +75,11 @@ def build_request(session: CompletedSession, anchors: Anchors, prompt: bytes) ->
                    contents=(Content(parts=(Part(text=model_copy(transcript)),)),))
 
 
+# The live model returns an opaque thoughtSignature string beside the text part (#213). It is
+# checked to be a string and otherwise ignored: never parsed, logged, returned or sent back.
+_IGNORED_PART_KEYS = frozenset({'thoughtSignature'})
+
+
 def response_proposal(raw: bytes) -> Proposal:
     """Only one STOP candidate with one plain text JSON part is accepted."""
     payload = strict_json(raw, limit=MAX_RESPONSE_BYTES)
@@ -98,7 +103,9 @@ def response_proposal(raw: bytes) -> Proposal:
         raise ValueError('invalid_response')
     parts = content.get('parts')
     if (not isinstance(parts, list) or len(parts) != 1 or not isinstance(parts[0], dict)
-            or set(parts[0]) != {'text'} or not isinstance(parts[0]['text'], str)):
+            or set(parts[0]) - _IGNORED_PART_KEYS != {'text'}
+            or not isinstance(parts[0]['text'], str)
+            or not isinstance(parts[0].get('thoughtSignature', ''), str)):
         raise ValueError('invalid_response')
     return parse_proposal(parts[0]['text'].encode('utf-8'))
 
