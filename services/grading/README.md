@@ -54,13 +54,25 @@ wired to it before then.
 `POST /v1/grade` grades one completed session for the session service only.
 
 - **Request:** the #66 `encode_handoff` bytes as the body (`Content-Type: application/json`), at most
-  5 MiB (the #66 maximum), no query string, and exactly one `Authorization: Bearer <Google ID token>`
-  with audience = this service's URL.
+  5 MiB (the #66 maximum), no query string, and the session's Google ID token (audience = this
+  service's URL) in two headers:
+  - `X-Serverless-Authorization: Bearer <token>`: Cloud Run IAM checks this one and may forward it with
+    its signature replaced by `SIGNATURE_REMOVED_BY_GOOGLE`. The service never reads it.
+  - `Authorization: Bearer <token>`: Cloud Run forwards it unchanged, and the service verifies it in
+    full (exactly one such header). There is no fallback to the serverless header, and a token whose
+    signature segment is missing or `SIGNATURE_REMOVED_BY_GOOGLE` is refused with 401.
 - **Caller check (AG-7, `caller.py`):** RS256, signed by Google's current OAuth2 keys (fetched from
   `https://www.googleapis.com/oauth2/v1/certs`, cached for Google's `max-age`, bounded 60 s–24 h),
   `iss` `accounts.google.com`, unexpired, `aud == CST_GRADING_AUDIENCE`, and either
   `sub == CST_SESSION_INVOKER_ID` or `email == CST_SESSION_INVOKER` with `email_verified` true. Cloud Run
-  IAM is the first gate; this is the second.
+  IAM is the first gate; this is the second. After a failed certificate fetch the service waits 60 s
+  before fetching again, serving the last good set meanwhile (within the 6 h grace) or refusing at
+  once, so requests during an outage never queue behind the 5 s fetch timeout.
+- **Grading record access (accepted):** this service's identity, `cst-grading`, already holds a
+  project-wide `datastore.entities.create` from its existing `cstGrading` role (for #40 score writes), which also reaches the
+  named `grading-records` database. The service has no code that writes there. The only harm a
+  compromised grader could do is create a record early, which makes `/end` answer `already_ended`
+  for that session (a denial of grading, not a disclosure). This is accepted for #68.
 - **Responses** (every error body is `{"detail": "<code>"}`, every response `Cache-Control: no-store`):
 
 | Status | Body | When |
@@ -100,7 +112,7 @@ import outside the copied tree fails the suite.
 
 `services/grading/pyproject.toml` configures `pythonpath = [".", "../session", "../../scripts/ci"]`
 for `pytest` and `mypy_path = ["../session", "../../scripts/ci"]` for `mypy`. The image keeps the same
-layout under `/app` with the same `PYTHONPATH` (see "Live route" below).
+layout under `/app` with the same `PYTHONPATH` (see "Live route" above).
 
 Run from `services/grading/`:
 

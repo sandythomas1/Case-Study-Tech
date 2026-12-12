@@ -188,6 +188,10 @@ run "live_grading_is_off_by_default" {
     condition     = local.grading_url == "https://${google_cloud_run_v2_service.grading.name}-123456789012.us-central1.run.app"
     error_message = "The audience is grading's deterministic URL https://<service>-<project number>.<region>.run.app."
   }
+  assert {
+    condition     = google_cloud_run_v2_service.grading.custom_audiences == tolist(["https://grading-123456789012.us-central1.run.app"])
+    error_message = "Grading's only custom audience is its deterministic URL, the audience the session requests (C6)."
+  }
 }
 
 run "live_grading_on_sets_all_three_together" {

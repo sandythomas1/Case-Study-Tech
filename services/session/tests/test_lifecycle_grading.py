@@ -677,3 +677,71 @@ def test_ac6_the_checks_find_a_grader_that_keeps_the_session() -> None:
         "Student turn 0." in text
         for text in strings_reachable_from(h.sessions, skip=(h.persona, h.conduct))
     )
+
+
+# Fix round 1: capacity before the claim (T5), late record writes (C7)
+
+
+def test_t5_a_full_grader_fails_before_the_claim_and_leaves_the_session_gradable(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    h = live_harness()
+    h.grader.capacity = False
+    token = take_turns(h, started(h), 1)
+    capsys.readouterr()
+
+    assert end(h, token) == Ended("grading_failed", "student")
+    assert records(h).calls == []
+    assert h.grader.received == []
+    logged = events(capsys)
+    assert logged[-1]["event"] == "grading_failed"
+    assert logged[-1]["error_code"] == "grading_busy"
+
+    h.grader.capacity = True
+    assert isinstance(end(h, token), Reported)
+
+
+def test_c7_the_record_rpc_gives_up_before_the_await_bound() -> None:
+    from cst_session.grading import RECORD_RPC_TIMEOUT_S
+
+    assert RECORD_RPC_TIMEOUT_S < lifecycle.RECORD_ATTEMPT_S
+    assert lifecycle.RECORD_ATTEMPT_S * lifecycle.CONDUCT_RECORD_ATTEMPTS <= 12
+
+
+def test_c7_exists_on_the_second_try_is_success_with_no_race_log(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    h = conduct_live()
+    store = records(h)
+    original = store.close
+    tries: list[int] = []
+
+    async def lands_late(session_id: str, expires_at: datetime) -> bool:
+        tries.append(1)
+        created = await original(session_id, expires_at)
+        if len(tries) == 1:
+            # The first write landed, but its answer was lost.
+            raise TimeoutError()
+        return created
+
+    store.close = lands_late  # type: ignore[method-assign,assignment]
+    token = take_turns(h, started(h), 1)
+    capsys.readouterr()
+
+    assert turn(h, token, ABUSIVE) == ConductEnded()
+
+    assert len(tries) == 2
+    assert [e["event"] for e in events(capsys)] == ["conduct_ended"]
+    assert session_id(h, token) in store.records
+
+
+def test_r9_exists_on_the_first_try_is_still_the_race_log(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    h = conduct_live()
+    token = take_turns(h, started(h), 1)
+    records(h).records[session_id(h, token)] = expected_expiry(T0)
+    capsys.readouterr()
+
+    assert turn(h, token, ABUSIVE) == ConductEnded()
+    assert [e["event"] for e in events(capsys)] == ["conduct_ended", "conduct_after_end"]

@@ -37,9 +37,10 @@ variable "inject_state_signing_key" {
     error_message = "inject_state_signing_key=true needs session_image to be the CI-built practice image, never the hello placeholder."
   }
 }
-# Live grading (#68, owner decision R10). The session service grades only when CST_GRADING_URL,
-# CST_GRADING_AUDIENCE and CST_GRADING_RECORDS_DATABASE are all set, and refuses to start when only
-# some are. This flag sets all three or none. False keeps today's "feedback not available yet".
+# Live grading (#68, owner decision R10). CST_GRADING_RECORDS_DATABASE alone is the session's switch.
+# Without it, live grading is off and any CST_GRADING_URL is ignored; with it, CST_GRADING_URL and
+# CST_GRADING_AUDIENCE are required, or the session refuses to start. This flag sets all three or
+# none. False keeps today's "feedback not available yet".
 # Turn it on only once grading runs the reviewed grading image (the follow-up Issue that builds and
 # rolls it): the placeholder answers /v1/grade with HTML, so every End would fail.
 variable "live_grading_enabled" {
@@ -348,6 +349,9 @@ resource "google_cloud_run_v2_service" "grading" {
   location            = var.region
   deletion_protection = true
   ingress             = "INGRESS_TRAFFIC_ALL"
+  # Cloud Run IAM accepts an ID token for this audience explicitly (C6), the same value the session
+  # requests and the AG-7 check verifies.
+  custom_audiences = [local.grading_url]
   template {
     service_account                  = google_service_account.identity["grading"].email
     max_instance_request_concurrency = 10

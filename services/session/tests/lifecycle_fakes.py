@@ -94,6 +94,10 @@ class SpyGrader:
     available: bool = False
     failure: GradingUnavailable | None = None
     report: Mapping[str, object] | None = None
+    capacity: bool = True
+
+    def has_capacity(self) -> bool:
+        return self.capacity
 
     async def grade(self, session: CompletedSession) -> Mapping[str, object]:
         self.received.append(session)

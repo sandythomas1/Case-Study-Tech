@@ -86,6 +86,9 @@ class SpyGrader:
 
     received: list[CompletedSession] = field(default_factory=list)
 
+    def has_capacity(self) -> bool:
+        return True
+
     async def grade(self, session: CompletedSession) -> Mapping[str, object]:
         self.received.append(session)
         return await UnavailableGrader().grade(session)

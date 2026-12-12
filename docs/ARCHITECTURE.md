@@ -30,7 +30,7 @@ API Gateway (one config, per-route backends; validates JWT)
               ▼
          grading service  : rubric scoring, evidence validation, score write, report
 
-Agent Platform (persona, grader) · speech provider (behind an interface) · Firestore (scores + access records)
+Agent Platform (persona, grader) · speech provider (behind an interface) · Firestore (scores + access records; grading records in a separate database)
 Secret Manager (credentials, state-signing key) · Cloud Logging (no session content) · email provider (owner only, OD-3)
 ```
 
@@ -56,11 +56,11 @@ file differ, this file records the decisions and the code as built (plan PA-11).
 | API Gateway | The one public HTTPS entry; validates Firebase JWTs on protected routes; routes per path (AD-4) | `infra/gateway.yaml.template` | Built for the accounts routes, `/v1/sessions` and `/v1/scenarios` |
 | Accounts service | Server-side Google token exchange and refresh, current student, own scores read, account deletion; access requests, the approval check and admin decisions (POLICY ACC-4 to ACC-9) | `services/accounts` | Built in PR #62; access approval is #72, #73 |
 | Session service | Verifies and signs conversation state, persona turns, speech calls, time limit, conduct safeguard, end of session, grader call; the released-scenario library read (`GET /v1/scenarios`, #28) | `services/session` | Speech interface (#64), the three read-only scenario configs (#27) and the library read (#28); the rest is Phase 3–4 |
-| Grading service | Private. Accepts only complete transcripts from the session service, scores against the anchor spec, validates evidence, writes scores, returns the report | not yet | Phase 5 |
+| Grading service | Private. Accepts only complete transcripts from the session service, scores against the anchor spec, validates evidence, writes scores, returns the report | `services/grading` | #35 grading logic; #36 evidence checks; #68 private `/v1/grade` with the AG-7 caller check; the score write is #40 |
 | Gemini Enterprise Agent Platform (formerly Vertex AI) | Persona inference, conduct classification (#33, on the persona model with its own prompt) and grader inference, as separate calls with separate prompts | — | `gemini-3.8-flash` for personas, `gemini-4-argon` for the grader (OD-2, settled 2026-11-22 in `docs/decisions/agent-platform-governance.md`) |
 | Speech provider | Speech-to-text and text-to-speech behind a replaceable interface | `services/session/cst_session/speech` | Interface and fake built (#64); Google selected for the MVP (`docs/decisions/speech-provider.md`, 2026-12-06); the Deepgram adapter stays in the code, unused (#101) |
 | Firestore | `students/{uid}/scores/{scoreId}`, `account_deletions/{uid}` and one server-only access record per account (`access/{uid}`) | `infra/firestore.rules` | Built in PR #62; access record and gate built in #72 |
-| Grading records (Firestore database `grading-records`) | One server-only record per session id, holding creation and expiry times only. The session service creates it before grading and on a conduct ending; an existing record means the session is never graded. Deleted by TTL. The session service may only create documents there | `infra/session-grading` | #68 |
+| Grading records (Firestore database `grading-records`) | One server-only record per session id, holding creation and expiry times only. The session service creates it before grading and on a conduct ending; an existing record means the session is never graded. Deleted by TTL. The session service may create but not update or delete documents there (it can read them through its project-wide read); the grading service's existing project-wide create also reaches it, which could only deny a report (accepted, #68) | `infra/session-grading` | #68 |
 | Email provider | Sends the owner one email per access request (name and Google email only) | not yet | Vendor open (OD-3, #74) |
 | Secret Manager | Every provider credential, the Identity Platform API key and the state-signing key | `infra/` | Built in PR #62 |
 | Cloud Logging | Operational metadata and errors, never session content | content-free helper | Phase 1 (#63) |
@@ -88,7 +88,8 @@ file differ, this file records the decisions and the code as built (plan PA-11).
    The state covers the owner UID, scenario, start time, every turn and the conduct-warning count.
    Text mode makes no speech calls. Any instance can serve any turn.
 4. **End and grade (AD-3).** Manual end or the time limit closes the session. The session service
-   verifies the final signed state is complete and calls the grading service privately, with its
+   verifies the final signed state is complete, claims the session's grading record (a session already
+   claimed, including by a conduct ending, is never graded) and calls the grading service privately, with its
    own service identity, through the completed-session handoff contract (#66). The grader scores
    the transcript and validates every cited turn. It applies the fixed weights and the crisis
    override, writes the overall and six category scores to Firestore, and returns the report. The
@@ -145,7 +146,7 @@ Do not replace these without an owner decision and a new decision record.
 | Identity | Identity Platform with Google sign-in only; server-side token exchange | RC-01, DD-05, ADR 0001 |
 | Models | Hosted models on Agent Platform with a prompt harness; no fine-tuning or self-hosting | DD-01, SDD §2.3 |
 | Speech | Replaceable interface; Google Speech-to-Text Chirp 3 and Text-to-Speech Chirp 3 HD, one request per turn (2026-12-06 ADR) | RC-16, PA-2 (MVP exception) |
-| Data | Firestore: score records, saved transcripts encrypted at the application layer with a Cloud KMS key, and one access record per account (POLICY DAT-1 and DAT-2 exceptions) | DD-03, RC-04, PA-12, owner decision 2026-11-18 (`docs/decisions/transcript-storage.md`) |
+| Data | Firestore: score records, saved transcripts encrypted at the application layer with a Cloud KMS key, and one access record per account (POLICY DAT-1 and DAT-2 exceptions); the content-free once-per-session grading record in the separate `grading-records` database (owner, 2026-12-11, #68) | DD-03, RC-04, PA-12, owner decision 2026-11-18 (`docs/decisions/transcript-storage.md`) |
 | Infrastructure | Terraform under `infra/`; gateway config generated from a template. After bootstrap, the deploy workflow rolls images and gateway configs with gcloud (owner decision 2026-11-22, #105; `docs/runbooks/ci-deploy.md` "Who owns what") | PA-11 |
 | Report export | PDF built on the device; no server render endpoint | PA-6 |
 | iOS | TestFlight or internal distribution only. Builds use Expo Application Services (EAS) for internal iOS builds only; EAS never sees session content or student data | RC-15, owner decision 2026-11-22 |

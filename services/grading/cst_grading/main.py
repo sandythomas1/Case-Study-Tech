@@ -10,7 +10,8 @@ present (names in ``PROVIDER_ENV`` and ``caller``); it then exposes
 service only (AG-7, ``caller.py``) and answers:
 
 - 200 with the #59 report, ``failed`` reports included;
-- 401 ``unauthenticated`` / 403 ``caller_not_allowed`` before the body is used;
+- 401 ``unauthenticated`` / 403 ``caller_not_allowed`` before the body is used
+  (``Authorization`` only, never ``X-Serverless-Authorization``);
 - 422 ``handoff_rejected`` for bytes #66 refuses, with nothing echoed;
 - 503 ``caller_check_unavailable`` when Google's signing certificates cannot be
   obtained.
@@ -265,6 +266,8 @@ def _add_grade_route(app: FastAPI, live: LiveGrading) -> None:
     @app.post(GRADE_PATH, response_model=None)
     async def grade(request: Request) -> JSONResponse:
         try:
+            # Authorization only: X-Serverless-Authorization is Cloud Run's to check
+            # and may arrive with its signature removed, so it is never read (C1).
             await live.caller.verify(request.headers.getlist("authorization"))
         except CallerRejected as rejected:
             log_event("grading_caller_rejected", severity="WARNING",

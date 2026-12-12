@@ -63,6 +63,7 @@ from cst_session.conduct import (
 from cst_session.content_free_log import log_error, log_event
 from cst_session.grading import (
     RECORD_RETENTION_MS,
+    RECORD_RPC_TIMEOUT_S,
     GraderPort,
     GradingFailure,
     GradingRecords,
@@ -91,10 +92,11 @@ from cst_session.state import (
 
 END_GRACE_MS = 60_000
 FUTURE_START_TOLERANCE_MS = 5_000
-# One grading-record write may take this long. At a conduct ending there are two
-# tries, inside the 12 s the persona would have had, so SAF-1 is never delayed
-# past the turn deadline.
-RECORD_ATTEMPT_S: Final = 4.0
+# One grading-record write may take this long: a little above the RPC's own
+# deadline, so the RPC gives up first and a timed-out write does not land
+# unseen. At a conduct ending there are two tries, inside the 12 s the persona
+# would have had, so SAF-1 is never delayed past the turn deadline.
+RECORD_ATTEMPT_S: Final = RECORD_RPC_TIMEOUT_S + 0.5
 CONDUCT_RECORD_ATTEMPTS: Final = 2
 
 EndReason = Literal[
@@ -395,6 +397,13 @@ class Sessions:
             return Ended("not_gradable", ended_by)
         if self._records is None:
             return await self._interim_end(session, ended_by)
+        if not self._grader.has_capacity():
+            # Checked before the claim, so a full instance leaves the session
+            # gradable on a later end (T5).
+            _grading_failed(
+                GradingUnavailable(GradingFailure.BUSY), session.session_id, 0
+            )
+            return Ended("grading_failed", ended_by)
         claim = await self._claim(self._records, verified)
         if claim != "claimed":
             return Ended(claim, ended_by)
@@ -462,8 +471,9 @@ class Sessions:
     async def _close_record(self, verified: _Verified) -> None:
         """Mark a conduct ending so the session is never graded (#33 2A, R3, R9).
 
-        Two tries within the turn's budget. It never raises: the conduct ending
-        stands whatever happens here (SAF-1).
+        Two tries within the turn's budget. ALREADY_EXISTS on the second try
+        counts as success. It never raises: the conduct ending stands whatever
+        happens here (SAF-1).
         """
         records = self._records
         if records is None:
@@ -471,14 +481,16 @@ class Sessions:
         session_id = verified.state.session_id
         expires_at = _record_expiry(verified)
         failure: Exception | None = None
-        for _ in range(CONDUCT_RECORD_ATTEMPTS):
+        for attempt in range(CONDUCT_RECORD_ATTEMPTS):
             try:
                 async with asyncio.timeout(RECORD_ATTEMPT_S):
                     created = await records.close(session_id, expires_at)
             except Exception as error:  # noqa: BLE001 -- SAF-1 must not wait on this
                 failure = error
                 continue
-            if not created:
+            # On a retry, an existing record may be the first try landing late,
+            # so only a first-try "exists" means an end claimed it first (R9).
+            if not created and attempt == 0:
                 log_event(
                     "conduct_after_end", severity="WARNING", session_id=session_id
                 )

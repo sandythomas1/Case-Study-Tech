@@ -122,8 +122,12 @@ def test_r1_posts_the_encoded_handoff_with_the_id_token_to_the_grade_route() -> 
     assert request.method == "POST"
     assert str(request.url) == f"{URL}/v1/grade"
     assert request.url.query == b""
+    # Cloud Run IAM checks X-Serverless-Authorization; Authorization then
+    # reaches the grading service unchanged for its own check (AG-7).
+    assert request.headers.get_list("x-serverless-authorization") == [
+        f"Bearer {ID_TOKEN}"
+    ]
     assert request.headers.get_list("authorization") == [f"Bearer {ID_TOKEN}"]
-    assert "x-serverless-authorization" not in request.headers
     assert request.headers["content-type"] == "application/json"
     assert server.bodies == [encode_handoff(completed)]
 
@@ -134,12 +138,14 @@ def test_r7_a_failed_report_from_the_grader_is_still_a_report() -> None:
     assert grade(grader(Server([ok(failure)]))) == failure
 
 
-def test_r7_a_failed_report_without_a_scenario_is_still_a_report() -> None:
-    # The grading route's failed report may carry no scenario object (batch B).
+def test_r7_a_failed_report_without_a_scenario_is_refused() -> None:
+    # Grading's failure_report carries the scenario, so every report must.
     failure = live_report("failed-grading.json")
     del failure["scenario"]
 
-    assert grade(grader(Server([ok(failure)]))) == failure
+    error = failed(grader(Server([ok(failure)])))
+
+    assert error.failure is GradingFailure.BAD_RESPONSE
 
 
 def test_the_client_never_follows_redirects_or_reads_the_environment() -> None:
@@ -168,7 +174,7 @@ def test_t4_a_redirect_is_a_failure_and_is_not_followed() -> None:
     "url",
     [
         "https://grading-123456789012.us-central1.run.app",
-        "https://cst-grading-1.europe-west4.run.app",
+        "https://grading-1.europe-west4.run.app",
     ],
 )
 def test_t4_a_cloud_run_service_url_is_accepted(url: str) -> None:
@@ -191,6 +197,9 @@ def test_t4_a_cloud_run_service_url_is_accepted(url: str) -> None:
         "https://grading-abcdefghij-uc.a.run.app",
         "https://grading-12ab.us-central1.run.app",
         "https://grading-123456789012.run.app",
+        "https://session-123456789012.us-central1.run.app",
+        "https://cst-grading-123456789012.us-central1.run.app",
+        "https://gradingx-123456789012.us-central1.run.app",
         "https://grading.example.com",
         "https://localhost",
         "https://169.254.169.254",
@@ -201,7 +210,9 @@ def test_t4_a_cloud_run_service_url_is_accepted(url: str) -> None:
 def test_t4_any_other_url_stops_startup_without_showing_it(url: str) -> None:
     with pytest.raises(GradingConfigError) as caught:
         checked_grading_url(url)
-    assert str(caught.value) == "CST_GRADING_URL is not a Cloud Run service URL."
+    assert str(caught.value) == (
+        "CST_GRADING_URL is not the grading Cloud Run service URL."
+    )
     with pytest.raises(GradingConfigError):
         HttpGrader(url=url, tokens=FakeTokens())
 
@@ -392,6 +403,29 @@ def test_t5_a_full_instance_fails_fast_without_calling_the_grader() -> None:
     assert busy.failure is GradingFailure.BUSY
     assert len(calls) == 2
     assert reports == [live_report(), live_report()]
+
+
+def test_t5_has_capacity_follows_the_slots() -> None:
+    release = asyncio.Event()
+
+    async def held(request: httpx.Request) -> httpx.Response:
+        await release.wait()
+        return httpx.Response(200, json=live_report())
+
+    async def scenario() -> list[bool]:
+        client = HttpGrader(
+            url=URL, tokens=FakeTokens(), max_in_flight=1, transport=httpx.MockTransport(held)
+        )
+        seen = [client.has_capacity()]
+        task = asyncio.create_task(client.grade(session()))
+        await asyncio.sleep(0)
+        seen.append(client.has_capacity())
+        release.set()
+        await task
+        seen.append(client.has_capacity())
+        return seen
+
+    assert asyncio.run(scenario()) == [True, False, True]
 
 
 def test_t5_a_finished_call_frees_its_slot() -> None:

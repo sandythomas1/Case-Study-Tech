@@ -14,6 +14,7 @@ from cst_grading.caller import (
     MAX_CERTS_BYTES,
     MIN_CACHE_S,
     MIN_REFRESH_INTERVAL_S,
+    RETRY_AFTER_FAILURE_S,
     STALE_GRACE_S,
     CallerPolicy,
     CertsUnavailable,
@@ -118,6 +119,61 @@ def test_failed_refresh_keeps_last_good_certs_for_a_bounded_grace() -> None:
     clock.now += 1
     with pytest.raises(CertsUnavailable):
         run(source)
+
+
+def test_after_a_failed_fetch_stale_certs_are_served_without_refetching() -> None:
+    server, clock = Server(), Clock()
+    source = certs_for(server, clock)
+    run(source)
+    server.status = 500
+    clock.now += 3600
+    assert run(source) == {"kid-a": CERT}
+    assert len(server.requests) == 2
+    for _ in range(5):
+        clock.now += (RETRY_AFTER_FAILURE_S - 1) / 5
+        assert run(source) == {"kid-a": CERT}
+        assert run(source, refresh=True) == {"kid-a": CERT}
+    assert len(server.requests) == 2
+    clock.now += 1
+    assert run(source) == {"kid-a": CERT}
+    assert len(server.requests) == 3
+    server.status = 200
+    clock.now += RETRY_AFTER_FAILURE_S
+    run(source)
+    assert len(server.requests) == 4
+    clock.now += 1
+    run(source)
+    assert len(server.requests) == 4
+
+
+def test_with_no_certs_a_failed_fetch_refuses_at_once_for_the_retry_window() -> None:
+    server, clock = Server(), Clock()
+    server.status = 503
+    source = certs_for(server, clock)
+    with pytest.raises(CertsUnavailable):
+        run(source)
+    clock.now += RETRY_AFTER_FAILURE_S - 1
+    with pytest.raises(CertsUnavailable):
+        run(source)
+    assert len(server.requests) == 1
+    server.status = 200
+    clock.now += 1
+    assert run(source) == {"kid-a": CERT}
+    assert len(server.requests) == 2
+
+
+def test_requests_during_an_outage_do_not_queue_behind_the_fetch_timeout() -> None:
+    server, clock = Server(), Clock()
+    source = certs_for(server, clock)
+    run(source)
+    server.error = httpx.ConnectTimeout("synthetic")
+    clock.now += 3600
+
+    async def many() -> list[object]:
+        return await asyncio.gather(*(source.certs() for _ in range(20)))
+
+    assert all(c == {"kid-a": CERT} for c in asyncio.run(many()))
+    assert len(server.requests) == 2
 
 
 def _set(attribute: str, value: object) -> Callable[[Server], None]:

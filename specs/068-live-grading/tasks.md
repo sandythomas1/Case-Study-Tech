@@ -1,6 +1,6 @@
-﻿# Tasks: #68 live grading
+# Tasks: #68 live grading
 
-Status: in progress Â· Plan: plan.md Â· Owners: @implementer (A, B, C), @devops (D), @qa (E), Lead (docs)
+Status: done Â· Plan: plan.md Â· Owners: @implementer (A, B, C), @devops (D), @qa (E), Lead (docs)
 
 ## Batch A â€” session service (`services/session`) Â· @implementer
 - [x] A1 `cst_session/gcp_auth.py`: `IdTokenSource(audience)` (cached, locked, fixed `TokenUnavailable`, no repr,
@@ -56,6 +56,6 @@ Status: in progress Â· Plan: plan.md Â· Owners: @implementer (A, B, C), @dev
 - [x] L2 Follow-up Issue: grading CI build and roll (`.github/`, deploy_config.py grading image).
 
 ## Batch E â€” verification Â· @qa
-- [ ] E1 Suites (session, grading, client, rules, emulator audit), ruff, mypy, typecheck, lint; AC1â€“AC7 matrix in
+- [x] E1 Suites (session, grading, client, rules, emulator audit), ruff, mypy, typecheck, lint; AC1â€“AC7 matrix in
   verification.md.
-- [ ] E2 Demo: API transcript GIF of AC1/AC4/AC5 plus report-screen screenshots (delivered and failure).
+- [x] E2 Demo: API transcript GIF of AC1/AC4/AC5 plus report-screen screenshots (delivered and failure).

@@ -23,6 +23,10 @@ from cst_session.handoff.contract import CompletedSession
 
 # How long a grading record outlives the latest moment its session could still end.
 RECORD_RETENTION_MS: Final = 60 * 60_000
+# Each grading-record write's own RPC deadline. The lifecycle's bound on the
+# await sits a little above it, so the RPC gives up first and a timed-out write
+# is not left to land unseen.
+RECORD_RPC_TIMEOUT_S: Final = 3.5
 
 
 class GradingFailure(StrEnum):
@@ -56,6 +60,10 @@ class GradingUnavailable(Exception):
 
 
 class GraderPort(Protocol):
+    def has_capacity(self) -> bool:
+        """Whether a grading call could start now. Checked before the claim."""
+        ...
+
     async def grade(self, session: CompletedSession) -> Mapping[str, object]:
         """The grader's report for ``session``, or raise ``GradingUnavailable``."""
         ...
@@ -63,6 +71,9 @@ class GraderPort(Protocol):
 
 class UnavailableGrader:
     """The grader port while live grading is not configured (R10)."""
+
+    def has_capacity(self) -> bool:
+        return True
 
     async def grade(self, session: CompletedSession) -> Mapping[str, object]:
         raise GradingUnavailable()

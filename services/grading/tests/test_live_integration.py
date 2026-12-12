@@ -132,6 +132,37 @@ class SeenCaller:
         self.accepted.append(jwt.decode(authorization[0].split(" ", 1)[1], verify=False))
 
 
+class CloudRunFront:
+    """Stands in for Cloud Run in front of the grading app (C1).
+
+    Records the headers the session sent, then forwards the request with the
+    ``X-Serverless-Authorization`` signature replaced by Google's marker, as
+    Cloud Run IAM may do after checking it. ``Authorization`` passes unchanged.
+    """
+
+    def __init__(self, app: Any) -> None:
+        self.app = app
+        self.seen: list[list[tuple[bytes, bytes]]] = []
+
+    async def __call__(self, scope: Any, receive: Any, send: Any) -> None:
+        if scope["type"] == "http":
+            headers = list(scope["headers"])
+            self.seen.append(headers)
+            scope = dict(scope, headers=[
+                (name, _signature_removed(value) if name == b"x-serverless-authorization"
+                 else value)
+                for name, value in headers
+            ])
+        await self.app(scope, receive, send)
+
+    def values(self, name: bytes) -> list[bytes]:
+        return [value for key, value in self.seen[-1] if key == name]
+
+
+def _signature_removed(value: bytes) -> bytes:
+    return value.rsplit(b".", 1)[0] + b".SIGNATURE_REMOVED_BY_GOOGLE"
+
+
 class FabricatedCitation:
     """A provider that quotes words the student never said, so grounding rejects it."""
 
@@ -152,6 +183,7 @@ class Live:
     caller: SeenCaller
     grading: SpyGrading
     receipt: SyntheticReceipt
+    front: CloudRunFront
 
 
 def live(provider: Any = None, *, token_audience: str = URL) -> Live:
@@ -161,7 +193,7 @@ def live(provider: Any = None, *, token_audience: str = URL) -> Live:
     receipt = SyntheticReceipt()
     grading = SpyGrading(GradingApplication(grader=provider or SyntheticGrader(),
                                             receipt=receipt))
-    grading_app = create_grading_app(LiveGrading(caller=caller, grading=grading))
+    front = CloudRunFront(create_grading_app(LiveGrading(caller=caller, grading=grading)))
     records = Records()
     sessions = Sessions(
         catalogue=load_catalogue(),
@@ -169,14 +201,14 @@ def live(provider: Any = None, *, token_audience: str = URL) -> Live:
         codec=StateCodec(STATE_KEY),
         persona=Persona(),
         grader=HttpGrader(url=URL, tokens=IdTokens(token_audience), timeout_s=30,
-                          transport=httpx.ASGITransport(app=grading_app)),
+                          transport=httpx.ASGITransport(app=front)),
         conduct=Conduct(),
         clock=SystemClock(),
         records=records,
     )
     client = TestClient(create_session_app(Auth(), Store(), sessions),
                         raise_server_exceptions=False)
-    return Live(client, records, caller, grading, receipt)
+    return Live(client, records, caller, grading, receipt, front)
 
 
 def post(target: Live, path: str, body: dict[str, Any]) -> httpx.Response:
@@ -231,6 +263,21 @@ def test_ag7_the_grading_route_saw_a_token_for_its_own_url_from_the_session() ->
     claims = target.caller.accepted[0]
     assert claims["aud"] == URL
     assert claims["sub"] == INVOKER_ID
+
+
+def test_c1_the_session_sends_one_token_in_both_headers_and_authorization_is_checked() -> None:
+    target = live()
+
+    body = end(target, completed_state(target))
+
+    assert body["outcome"] == "report"
+    authorization = target.front.values(b"authorization")
+    serverless = target.front.values(b"x-serverless-authorization")
+    assert len(authorization) == 1 and authorization[0].startswith(b"Bearer ")
+    assert serverless == authorization
+    # The grading app verified the forwarded Authorization token in full, while
+    # the serverless header it received had no signature.
+    assert len(target.caller.accepted) == 1
 
 
 def test_a_token_for_another_audience_is_refused_and_never_graded() -> None:

@@ -12,10 +12,21 @@ URL as the audience (``CST_GRADING_AUDIENCE``), and either with
 ``sub == CST_SESSION_INVOKER_ID`` (the session account's unique id) or with
 ``email == CST_SESSION_INVOKER`` and ``email_verified`` true.
 
+Two headers, one checked (C1). The session sends the same ID token in
+``X-Serverless-Authorization``, which Cloud Run IAM checks and may forward
+with its signature replaced by ``SIGNATURE_REMOVED_BY_GOOGLE``, and in
+``Authorization``, which Cloud Run forwards unchanged. Only ``Authorization``
+is read here, always with full RS256 signature verification. There is no
+fallback to ``X-Serverless-Authorization``, and a token whose signature
+segment is missing or ``SIGNATURE_REMOVED_BY_GOOGLE`` is refused outright.
+
 Signature, ``iat``/``exp`` and audience checks use ``google.auth.jwt.decode``.
 Google's signing certificates are fetched with httpx, cached for the
 ``max-age`` Google sends (bounded), refetched at most once a minute for an
-unknown key id, and kept for a bounded grace period if a refresh fails.
+unknown key id, and kept for a bounded grace period if a refresh fails. After
+a failed fetch no new fetch is tried for ``RETRY_AFTER_FAILURE_S``, so during an
+outage requests get the stale set (or a fixed refusal) at once instead of each
+waiting on the fetch timeout under the lock.
 
 Every refusal is a fixed code: no token, claim or certificate text reaches a
 message, a log line or a ``repr``.
@@ -48,6 +59,10 @@ MIN_REFRESH_INTERVAL_S: Final = 60
 # A failed refresh keeps the last good certificates this long past expiry, so a
 # short outage of the certificate endpoint does not fail every grading request.
 STALE_GRACE_S: Final = 6 * 3600
+# After a failed fetch, wait this long before trying again (negative cache).
+RETRY_AFTER_FAILURE_S: Final = 60
+# Cloud Run's marker for a token whose signature it removed.
+REMOVED_SIGNATURE: Final = "SIGNATURE_REMOVED_BY_GOOGLE"
 
 AUDIENCE_ENV: Final = "CST_GRADING_AUDIENCE"
 INVOKER_ID_ENV: Final = "CST_SESSION_INVOKER_ID"
@@ -145,6 +160,7 @@ class GoogleCerts:
         self._certs: Mapping[str, str] | None = None
         self._fetched_at = 0.0
         self._expires_at = 0.0
+        self._failed_at: float | None = None
         self._client = httpx.AsyncClient(transport=transport, trust_env=False,
                                          follow_redirects=False, verify=True,
                                          timeout=httpx.Timeout(CERTS_TIMEOUT_S))
@@ -161,16 +177,24 @@ class GoogleCerts:
                 recently = now - self._fetched_at < MIN_REFRESH_INTERVAL_S
                 if (fresh and not refresh) or (refresh and fresh and recently):
                     return cached
+            if self._failed_at is not None and now - self._failed_at < RETRY_AFTER_FAILURE_S:
+                return self._stale(now)
             try:
                 certs, max_age = await self._fetch()
             except CertsUnavailable:
-                if cached is not None and now < self._expires_at + STALE_GRACE_S:
-                    return cached
-                raise
+                self._failed_at = now
+                return self._stale(now)
             self._certs = certs
             self._fetched_at = now
             self._expires_at = now + max_age
+            self._failed_at = None
             return certs
+
+    def _stale(self, now: float) -> Mapping[str, str]:
+        """The last good set while inside the grace period, else ``CertsUnavailable``."""
+        if self._certs is not None and now < self._expires_at + STALE_GRACE_S:
+            return self._certs
+        raise CertsUnavailable()
 
     async def _fetch(self) -> tuple[Mapping[str, str], int]:
         try:
@@ -223,6 +247,9 @@ class CallerVerifier:
     async def verify(self, authorization: Sequence[str]) -> None:
         """Return only for the allowed caller; otherwise raise ``CallerRejected``.
 
+        ``authorization`` is every ``Authorization`` header value of the request;
+        ``X-Serverless-Authorization`` is never passed here.
+
         Raises ``CertsUnavailable`` when no signing certificate can be obtained.
         """
         # Imported here so the module imports without the auth stack loaded.
@@ -260,5 +287,7 @@ def _bearer(authorization: Sequence[str]) -> str:
         raise unauthenticated()
     scheme, _, token = authorization[0].partition(" ")
     if scheme.lower() != "bearer" or _TOKEN.fullmatch(token) is None:
+        raise unauthenticated()
+    if token.rsplit(".", 1)[1] == REMOVED_SIGNATURE:
         raise unauthenticated()
     return token

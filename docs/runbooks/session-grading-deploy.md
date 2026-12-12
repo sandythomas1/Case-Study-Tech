@@ -242,7 +242,8 @@ Read the plan before applying. Expect **7 to add, 2 to change, 0 to destroy**:
   and `google_project_iam_member.grading_record_create` (with a `condition` block);
 - change `session`: only `CST_GRADING_URL` removed (env reordering is fine); `CST_STATE_SIGNING_KEY`
   and the image untouched;
-- change `grading`: only the three new env entries added.
+- change `grading`: only the three new env entries added, and `custom_audiences` set to
+  `https://grading-<project number>.us-central1.run.app`.
 
 Stop if anything is destroyed or replaced, or if the plan prints the warning
 `check "grading_url_is_served"`: then Cloud Run does not serve
@@ -269,9 +270,14 @@ too (check 10 now lists `cstGradingRecordCreate`).
 | G4 | The record role is conditional on that database | `gcloud.cmd projects get-iam-policy casestudy-tech-dev-2e03d0 --flatten="bindings[].members" --filter="bindings.members:cst-session@ AND bindings.role:cstGradingRecordCreate" --format="value(bindings.condition.expression)"` | `resource.name == "projects/casestudy-tech-dev-2e03d0/databases/grading-records"` |
 | G5 | Grading refuses a caller that is not the session identity | see the block below | 403 |
 | G6 | `cst-session` cannot create in `(default)` | see the block below | 403 (`PERMISSION_DENIED`) |
-| G7 | `cst-session` can create in `grading-records`, once, and nothing else | see the block below | 200, then 409, then 403, 403 |
+| G7 | `cst-session` can create in `grading-records` once, can read the claim, and cannot update or delete it | see the block below | 200, then 409, then GET 200, then 403, 403 |
+| G8 | The session identity's token passes both Cloud Run IAM and the AG-7 caller check | see the block after G7; run it after the grading image is live and **before** 6.3 | 422 `handoff_rejected` |
 
-G5 to G7 act as the service identities, so you need `roles/iam.serviceAccountTokenCreator` on
+The GET in G7 succeeds by design: `cstSessionIdentity` grants `datastore.entities.get` project-wide
+(Firestore IAM cannot be scoped to a collection), and the session's code reads only
+`account_deletions/{uid}` and the access record.
+
+G5 to G8 act as the service identities, so you need `roles/iam.serviceAccountTokenCreator` on
 `cst-session` and `cst-grading` (the #20 live speech test already impersonated `cst-session`).
 Project Owner does not include it. If you grant it for this, remove it afterwards.
 
@@ -294,6 +300,7 @@ function Get-FsStatus($method, $uri) { curl.exe -s -o NUL -w "%{http_code}`n" -X
 Get-FsStatus POST "$fs/(default)/documents/iam_probe?documentId=$id"          # G6: 403
 Get-FsStatus POST "$fs/grading-records/documents/claims?documentId=$id"       # G7: 200
 Get-FsStatus POST "$fs/grading-records/documents/claims?documentId=$id"       # G7: 409, create never overwrites
+curl.exe -s -o NUL -w "%{http_code}`n" -H "Authorization: Bearer $t" "$fs/grading-records/documents/claims/$id"   # G7: 200, project-wide get (expected)
 Get-FsStatus PATCH "$fs/grading-records/documents/claims/$id"                 # G7: 403, no update
 curl.exe -s -o NUL -w "%{http_code}`n" -X DELETE -H "Authorization: Bearer $t" "$fs/grading-records/documents/claims/$id"   # G7: 403, no delete
 Remove-Variable t; Remove-Item $body
@@ -304,6 +311,25 @@ scores. Delete `iam_probe/<id>` from `(default)` in the console, leave `live_gra
 and tell the Lead. If G7's first call returns 403, the condition does not match how Firestore names
 the database. Leave live grading off and report it; do not widen the binding. The probe claim
 expires 10 minutes out, and the TTL policy deletes it, usually within 24 hours of that.
+
+G8 is the positive half of G5. Run it once the reviewed grading image is live (the follow-up
+Issue) and before you turn live grading on in 6.3. It sends the session identity's ID token the way
+the session does: in `X-Serverless-Authorization`, which Cloud Run IAM checks, and in
+`Authorization`, which grading verifies itself. The empty body passes both checks and is then
+rejected as a handoff, so no grading runs and no model is called.
+
+```powershell
+# G8: cst-session, audience = grading's deterministic URL, both headers.
+$t = (gcloud.cmd auth print-identity-token --impersonate-service-account="cst-session@$p.iam.gserviceaccount.com" --audiences=$aud --include-email) -join ''
+curl.exe -s -w "`n%{http_code}`n" -X POST -H "X-Serverless-Authorization: Bearer $t" -H "Authorization: Bearer $t" -H "Content-Type: application/json" --data-binary "{}" "$gradingUrl/v1/grade"
+Remove-Variable t
+```
+
+Expect `422` with the fixed error code `handoff_rejected`: Cloud Run IAM and the AG-7 caller check
+both passed. The response body holds only that code, never a token. A `401` means the token was
+mangled on the way or the audience is wrong; a `403` means Cloud Run or the caller check refused
+the session identity. In either case stop, do not turn live grading on, and report the code to the
+Lead.
 
 After the grading image is live (6.3), add the app-level half of G5. Your own identity token passes
 Cloud Run IAM (Owner holds `run.routes.invoke`) but is not the session identity and has the wrong
@@ -326,7 +352,14 @@ Expect 401 or 403, never 200 or 422.
 Stay in "not configured" until the follow-up Issue builds and rolls the reviewed grading image
 (`scripts/ci/deploy/deploy_config.py` still accepts only the placeholder for grading) and the #68
 session image is live. Terraform refuses `live_grading_enabled=true` while `grading_image` is the
-placeholder or the signing key is off. To go live:
+placeholder or the signing key is off. G8 (6.2) must have returned 422 first.
+
+**Switch on only when no practice session has started in the previous 12 minutes** (POLICY, #68
+N2). With live grading off, a conduct ending writes no claim, so a session that began before the
+switch could still be ended and graded afterwards from replayed pre-conduct state. After 12
+minutes, no session started before the switch can still be ended. Check Cloud Run's request log for the session service
+(no `POST /v1/sessions/start` in that window) or plan the switch when nobody is practising. The
+same rule applies when turning it back on after a rollback. To go live:
 
 ```powershell
 $grading = gcloud.cmd run services describe grading --region=us-central1 --project=casestudy-tech-dev-2e03d0 --format="value(spec.template.spec.containers[0].image)"
@@ -356,5 +389,7 @@ plan without it turns live grading off again, which is also the way back (the da
 - **Live grading (#68):** plan without `live_grading_enabled` (6.3) to return to "not configured".
   Leave `grading-records` in place: it has delete protection and `prevent_destroy`, and its claims
   expire on their own. Never widen `cstGradingRecordCreate` or drop its condition to fix a failure.
+  Turning it back on follows 6.3, including the rule that no practice session started in the
+  previous 12 minutes: while it was off, conduct endings wrote no claim.
 - Never make Cloud Run public, or add the gateway as a grading invoker, to work around an access
   failure.

@@ -19,8 +19,16 @@ The session service creates it in two places, and only ever creates:
 Both are one atomic ``create()``: Firestore refuses it with ALREADY_EXISTS
 when the document exists, so the first writer wins (R9). The library's own
 retry is off, because a retried create whose first attempt landed would read
-as "already ended". The service account may only create documents in this
-database (conditional IAM), so it can never read, change or delete one.
+as "already ended".
+
+What IAM allows (``infra/session-grading``): ``cst-session`` may create
+documents in this database (a conditional binding) and, like every database in
+the project, point-read a document whose path it knows (its project-wide
+``get``). It cannot list, update or delete one, so it can never undo a claim.
+``cst-grading`` may also create documents here (its project-wide ``create``);
+a record it created could only stop a session being graded, never allow it.
+The ``claims`` path and the two fields are enforced in this code and its
+tests, not by IAM.
 
 The blocking client is built on first use, so startup creates no cloud client,
 and runs in a worker thread. Every failure raises
@@ -37,13 +45,11 @@ import google.auth.exceptions
 from google.api_core import exceptions as api_exceptions
 from google.cloud import firestore
 
-from cst_session.grading import GradingRecordUnavailable
+from cst_session.grading import RECORD_RPC_TIMEOUT_S, GradingRecordUnavailable
 
 GRADING_RECORDS_DATABASE: Final = "grading-records"
 # infra/session-grading sets the TTL policy on claims.expires_at.
 GRADING_RECORDS_COLLECTION: Final = "claims"
-# Each Firestore call's own deadline. The lifecycle bounds every await as well.
-RECORD_RPC_TIMEOUT_S: Final = 4.0
 
 
 class FirestoreGradingRecords:

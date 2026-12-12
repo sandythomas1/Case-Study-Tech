@@ -178,6 +178,14 @@ def test_r10_the_timeout_and_capacity_settings_are_read(
         (
             {
                 **LIVE,
+                "CST_GRADING_URL": "https://session-123456789012.us-central1.run.app",
+                "CST_GRADING_AUDIENCE": "https://session-123456789012.us-central1.run.app",
+            },
+            "CST_GRADING_URL",
+        ),
+        (
+            {
+                **LIVE,
                 "CST_GRADING_URL": "https://evil.example",
                 "CST_GRADING_AUDIENCE": "https://evil.example",
             },

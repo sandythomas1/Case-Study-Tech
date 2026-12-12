@@ -206,6 +206,58 @@ def test_two_authorization_headers_are_refused() -> None:
     assert grader.calls == 0
 
 
+def _signature_removed(value: str) -> str:
+    """The token as Cloud Run may forward it after checking it (C1)."""
+    return value.rsplit(".", 1)[0] + ".SIGNATURE_REMOVED_BY_GOOGLE"
+
+
+def test_both_headers_with_the_same_valid_token_are_accepted() -> None:
+    client, grader, _ = build()
+    value = token()
+    for serverless in (value, _signature_removed(value)):
+        response = client.post(GRADE_PATH, content=handoff(), headers={
+            "Authorization": f"Bearer {value}",
+            "X-Serverless-Authorization": f"Bearer {serverless}",
+        })
+        assert response.status_code == 200
+    assert grader.calls == 2
+
+
+@pytest.mark.parametrize(
+    "authorization",
+    [
+        None,
+        f"Bearer {_signature_removed(token())}",
+        "Bearer " + token().rsplit(".", 1)[0] + ".",
+        "Bearer " + token().rsplit(".", 1)[0],
+        f"Bearer {token(key=OTHER_KEY)}",
+        f"Bearer {token(aud='https://other-123456789012.us-central1.run.app')}",
+    ],
+    ids=["xsa_alone", "signature_removed", "signature_empty", "signature_missing",
+         "replaced_other_key", "replaced_other_audience"],
+)
+def test_a_valid_serverless_header_never_stands_in_for_authorization(
+    authorization: str | None,
+) -> None:
+    client, grader, spy = build()
+    headers = {"X-Serverless-Authorization": f"Bearer {token()}"}
+    if authorization is not None:
+        headers["Authorization"] = authorization
+    response = client.post(GRADE_PATH, content=handoff(), headers=headers)
+    assert response.status_code == 401
+    assert response.json() == {"detail": "unauthenticated"}
+    assert spy.bodies == [] and grader.calls == 0
+
+
+def test_signature_removed_marker_is_refused_before_certificates_are_read() -> None:
+    certs = FakeCerts()
+    client, _, _ = build(certs)
+    response = client.post(GRADE_PATH, content=handoff(),
+                           headers=bearer(_signature_removed(token())))
+    assert response.status_code == 401
+    assert certs.calls == []
+
+
 def test_unknown_key_id_asks_for_fresh_certificates_once() -> None:
     certs = FakeCerts()
     client, _, _ = build(certs)

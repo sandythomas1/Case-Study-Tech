@@ -2,24 +2,30 @@
 
 One call per gradable ending. The body is exactly what ``encode_handoff``
 returns, and the call carries the session service's ID token with the grading
-URL as its audience (AG-7). The grading service checks that token itself.
+URL as its audience (AG-7), in two headers: Cloud Run's IAM check reads
+``X-Serverless-Authorization`` when it is present, so ``Authorization`` reaches
+the grading service unchanged and signed, and the grading service checks that
+token itself.
 
 Defences, each a fixed rule (threat model T4, T5, T7):
 
-- The URL must be a Cloud Run service URL, ``https`` with no path, port, query
-  or user info, so a setting can never point the transcript anywhere else.
+- The URL must be the ``grading`` Cloud Run service URL,
+  ``https://grading-<project number>.<region>.run.app``, with no path, port,
+  query or user info, so a setting can never point the transcript anywhere
+  else.
 - No redirects, and no proxy or CA settings from the environment.
 - One deadline for the whole call. Only a connect error is retried, once,
   inside the same deadline: the request never reached the grader, so it cannot
   have been graded twice.
 - A response is read only for a 200, streamed and capped at 256 KB. It must be
   a JSON object naming ``cst.report`` at major 2, not synthetic, for the same
-  scenario and version as the session. Only a ``failed`` report may carry no
-  scenario (the grading route's failure answer). Anything else is a failure. A
-  ``failed`` report is still a report: the app shows its failure view.
+  scenario and version as the session, ``failed`` reports included. Anything
+  else is a failure. A ``failed`` report is still a report: the app shows its
+  failure view.
 - Every status but 200 is a failure, and its body is never read.
 - A per-instance limit on calls in flight. When it is full the call fails at
-  once instead of queueing.
+  once instead of queueing. ``has_capacity`` lets the lifecycle check it
+  before it claims the session's grading record.
 
 Every failure raises a ``GradingUnavailable`` with a fixed message, outside any
 ``except`` block, so it chains nothing: an httpx error carries the URL and its
@@ -47,12 +53,12 @@ DEFAULT_MAX_IN_FLIGHT: Final = 10
 MAX_REPORT_BYTES: Final = 256 * 1024
 REPORT_CONTRACT: Final = "cst.report"
 
-_SERVICE = r"[a-z](?:[a-z0-9-]{0,47}[a-z0-9])?"
-# The deterministic Cloud Run URL, https://<service>-<project number>.<region>.run.app,
-# which infra/session-grading sets. Nothing else, so no setting can send a
-# transcript to another host.
+# The grading service's deterministic Cloud Run URL,
+# https://grading-<project number>.<region>.run.app, which infra/session-grading
+# sets. Nothing else, so no setting can send a transcript to another host or
+# another service.
 _GRADING_URL = re.compile(
-    rf"https://{_SERVICE}-[0-9]{{1,20}}\.[a-z]{{2,12}}-[a-z]{{2,12}}[0-9]{{1,2}}\.run\.app",
+    r"https://grading-[0-9]{1,20}\.[a-z]{2,12}-[a-z]{2,12}[0-9]{1,2}\.run\.app",
     re.ASCII,
 )
 _MAJOR_2 = re.compile(r"2\.[0-9]{1,4}\.[0-9]{1,4}", re.ASCII)
@@ -65,7 +71,9 @@ class GradingConfigError(ValueError):
 def checked_grading_url(url: str) -> str:
     """``url`` when it is a Cloud Run service URL, else raise ``GradingConfigError``."""
     if not isinstance(url, str) or _GRADING_URL.fullmatch(url) is None:
-        raise GradingConfigError("CST_GRADING_URL is not a Cloud Run service URL.")
+        raise GradingConfigError(
+            "CST_GRADING_URL is not the grading Cloud Run service URL."
+        )
     return url
 
 
@@ -97,6 +105,10 @@ class HttpGrader:
 
     def __repr__(self) -> str:
         return "HttpGrader()"
+
+    def has_capacity(self) -> bool:
+        """Whether a call could start now, without queueing (T5)."""
+        return not self._slots.locked()
 
     async def grade(self, session: CompletedSession) -> Mapping[str, object]:
         """The grader's report for ``session``, or raise ``GradingUnavailable``."""
@@ -162,6 +174,9 @@ class HttpGrader:
             self._endpoint,
             content=body,
             headers={
+                # Cloud Run IAM checks this one and may strip its signature;
+                # Authorization then reaches the grading service unchanged.
+                "X-Serverless-Authorization": f"Bearer {token}",
                 "Authorization": f"Bearer {token}",
                 "Content-Type": "application/json",
                 "Accept": "application/json",
@@ -211,12 +226,6 @@ def _checked_report(
 
 
 def _for_this_session(report: dict[str, object], session: CompletedSession) -> bool:
-    """A report names this session's scenario and version.
-
-    Only a ``failed`` report may carry no scenario: the grading route's failure
-    answer has none. A scenario that is present must always match.
-    """
-    if "scenario" not in report:
-        return report.get("state") == "failed"
+    """A report names this session's scenario and version, ``failed`` included."""
     expected = {"id": session.scenario.id, "version": session.scenario.version}
-    return report["scenario"] == expected
+    return report.get("scenario") == expected

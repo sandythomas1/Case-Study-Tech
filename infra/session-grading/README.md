@@ -59,7 +59,13 @@ off, `prevent_destroy`). The session claims each session once in `claims/{sessio
 `created_at` and `expires_at` only, and a TTL policy on `claims.expires_at` deletes each claim after
 it expires (usually within 24 hours of `expires_at`). `infra/grading-records.rules` is released to it
 as `cloud.firestore/grading-records` and denies every client. `cst-session` gets create, and only
-create, in this database through a conditional binding; in `(default)` it stays read-only.
+create, in this database through a conditional binding; in `(default)` it stays read-only. It can
+also read a claim, because `cstSessionIdentity`'s `datastore.entities.get` is project-wide.
+
+`cst-grading`'s existing `cstGrading` role is project-wide too, so its `datastore.entities.create`
+also reaches `grading-records`. The worst it could do there is create a claim early, which makes that
+session's End return `already_ended`: a denial of one report, never a forged grade or a read. This is
+accepted (#68); grading's code never touches the database.
 
 | Variable | Default | Effect when true |
 |---|---|---|

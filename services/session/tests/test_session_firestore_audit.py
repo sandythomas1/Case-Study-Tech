@@ -202,6 +202,9 @@ LIVE_URL = "https://grading-123456789012.us-central1.run.app"
 class _ReportingGrader:
     """Stands in for the grading service; the record path is the real one."""
 
+    def has_capacity(self) -> bool:
+        return True
+
     async def grade(self, session: Any) -> dict[str, object]:
         return {
             "contract": "cst.report",
