@@ -29,7 +29,7 @@ export function PreviewNotice() {
   return (
     <View style={pageStyles.notice}>
       <Text style={pageStyles.noticeTitle}>Preview</Text>
-      <BodyText>Practice sessions and scores aren&apos;t available yet. Signing in, signing out, and deleting your account work now.</BodyText>
+      <BodyText>Practice sessions and written feedback work now. Scores aren&apos;t shown yet.</BodyText>
     </View>
   );
 }
