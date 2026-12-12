@@ -12,7 +12,7 @@ feedback with no numerical scores and no persistence.
 
 Every report this service emits, `failed` included, is `cst.report` **2.0.0**
 (`report/report-contract.v2.md`), and `reporting.validated()` refuses any other major. Scoring
-policy version is `1.1.0`. v2 adds the crisis safety result `not_determined`. The `#37`
+policy version is `1.2.0` (see Grounded feedback). v2 adds the crisis safety result `not_determined`. The `#37`
 `CrisisAssessor` owns the verdict, and the grader only cross-checks it against its own
 scenario-specific outcome, in `narrative_only` too:
 
@@ -78,18 +78,38 @@ and numbered turn references in the structured evidence. Use original prose for 
 feedback text, including advice about future practice.
 The shared #59 schema is unchanged; this grader requires citations even for future advice.
 
-Missing or invalid citations, quotations or turn numbers in feedback prose, and explicit rejection
-by the contextual evidence validator produce `evidence_check` with no score or
-receipt call. An unavailable contextual validator still permits grounded narrative feedback
-and never enables numerical output. Literal traceability cannot prove that a paraphrase or
-judgment is contextually relevant; that remains the contextual validator's responsibility.
+Missing or invalid citations (in feedback, criteria, support or harm evidence), quotations or
+turn numbers in feedback prose, and explicit rejection by the contextual evidence validator
+produce the `failed` report with reason `evidence_check`: no feedback, no score, no receipt
+call, and the report's retry action (`new_practice`). A non-bool or failing validator, or an
+instrument label in feedback, fails as `grading` with the same guarantees.
+
+### Citation-only narrative (accepted gap)
+
+The contextual evidence validator (`EvidenceValidator`, `ports.py`) is what confirms that each
+cited turn actually supports its claim (implementation plan §3.5). The MVP configures none while
+#47 is deferred. Owner decision, 2026-12-11, verbatim: **"Allow citation-only (Recommended)"**.
+
+| Contextual verdict | Every quote and turn reference traces | Report |
+|---|---|---|
+| none configured (`CITATION_ONLY`) | yes | `narrative_only`: written feedback, no numbers, calibration never consulted |
+| none configured | no | `failed` / `evidence_check` |
+| rejected (`False`) | any | `failed` / `evidence_check` |
+| affirmed (`True`) | yes | numbers only if the #47 exact-configuration approval also allows them |
+
+The branch is `GradingApplication.grade` on `verdict == CITATION_ONLY` in
+`cst_grading/application.py`. This is weaker than §3.5: literal traceability proves the quoted
+words exist in the cited turn, not that the turn supports the strength or next step written
+about it. The gap closes when a contextual validator is injected. `tests/test_citation_only.py`
+pins all four rows.
 
 Instrument-name checks inspect a separate NFKC/case-normalized copy with invisible format and
 combining characters removed, including separator-delimited MITI variants. Transcript text, quoted evidence,
 and returned feedback retain their original characters. Deterministic checks cannot establish
 the originality of all prose; the prompt and contextual review retain that responsibility.
-Prompt and scoring policy versions are `1.1.0`; the `grader.v1.txt` path remains stable within
-the major version. Earlier exact-configuration approvals do not authorize this policy.
+Prompt and scoring policy versions are `1.2.0` (1.1.0 was the #35 release); the `grader.v1.txt`
+path remains stable within the major version. Earlier exact-configuration approvals do not
+authorize this policy.
 
 `tests/test_grounding.py` exercises rejected turn/speaker/excerpt references, missing evidence,
 inline quote styles, contractions, literal Unicode preservation, instrument-name variants,
@@ -99,6 +119,7 @@ and rejection before calibration or score acknowledgement, using synthetic hando
 
 - **Contextual evidence validation:** Semantic attestation defaults unavailable and blocks
   numerical output; deterministic traceability alone never grants numerical authorization.
+  Until it is injected, traceable feedback ships as a citation-only narrative (accepted gap above).
 - **#47 (Calibration & frozen labels):** Numerical scoring is disabled unless the rubric is approved
   and an exact-configuration approval record is injected (`calibration.py`). Any change to model,
   prompt, rubric, scoring policy, scenario, or generation settings invalidates calibration.

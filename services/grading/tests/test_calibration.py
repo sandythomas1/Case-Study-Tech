@@ -80,7 +80,7 @@ def test_identity_never_depends_on_session_content() -> None:
 
 def test_prior_grounding_policy_approval_cannot_authorize_current_configuration() -> None:
     anchors, _, _, current, _ = _baseline()
-    assert current.prompt_version == current.scoring_policy_version == "1.1.0"
-    prior = dataclasses.replace(current, prompt_version="1.0.0", scoring_policy_version="1.0.0")
+    assert current.prompt_version == current.scoring_policy_version == "1.2.0"
+    prior = dataclasses.replace(current, prompt_version="1.1.0", scoring_policy_version="1.1.0")
     calibration = Calibration((Approval(prior, "synthetic-label-v1", "a" * 64, "synthetic-gate"),))
     assert calibration.allows(current, anchors) is False

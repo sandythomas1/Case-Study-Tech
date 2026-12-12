@@ -8,8 +8,8 @@ from cst_session.handoff.contract import CompletedSession
 
 from cst_grading.contracts import Anchors, scenario_bytes
 
-PROMPT_VERSION = "1.1.0"
-POLICY_VERSION = "1.1.0"
+PROMPT_VERSION = "1.2.0"
+POLICY_VERSION = "1.2.0"
 MODEL = "gemini-4-argon"
 GENERATION_CONFIG = b'{"candidateCount":1,"maxOutputTokens":16000,"responseMimeType":"application/json","temperature":0}'
 
