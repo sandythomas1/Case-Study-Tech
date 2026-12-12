@@ -2,7 +2,6 @@
 
 import json
 import re
-import unicodedata
 from decimal import Decimal
 from typing import Any, Literal
 
@@ -15,6 +14,7 @@ from cst_grading.contracts import Anchors
 from cst_grading.models import Proposal, Safety
 from cst_grading.policy import Rating, aggregate, display
 from cst_grading.ports import GradingFailure, ScoreCandidate
+from cst_grading.prose import fold, names_instrument, states_numerical_result
 
 # Report contract v2 (report/report-contract.v2.md). One producer version for every report,
 # failed included; history stays at 1.x and is not produced here.
@@ -54,13 +54,18 @@ def failure_report(session: CompletedSession, anchors: Anchors, reason: str) -> 
                      'failure':{'reason':reason,'conversation_available':False}}, anchors)
 
 
-def _safe_feedback(proposal: Proposal) -> None:
+def _safe_feedback(proposal: Proposal, anchors: Anchors) -> None:
+    """Feedback prose never names an instrument or carries a numerical result (SCO-6, SCO-9).
+
+    Numbers live only in the structured, gated fields, so this applies in every state,
+    narrative_only included. Detectors read a folded copy; emitted prose stays intact.
+    """
+    labels = anchors.rubric().levels.values()
     for item in (*proposal.strengths, *proposal.next_steps):
-        # Inspect a copy; emitted prose and literal transcript citations stay intact.
-        text = ''.join(c for c in unicodedata.normalize('NFKC', item.text).casefold()
-                       if unicodedata.category(c) not in {'Cf', 'Mn'})
+        text = fold(item.text)
         if (BANNED_LABEL_TERMS.search(text)
-                or re.search(r'(?<![^\W_])m[.\s_-]*i[.\s_-]*t[.\s_-]*i(?=\b|[_0-9])', text)
+                or names_instrument(item.text)
+                or states_numerical_result(item.text, labels)
                 or re.search(
                     r'\b(score|scores|rating|ratings|composite)\b'
                     r'|\b(category\s+levels?|overall\s+scores?)\b'
@@ -91,7 +96,7 @@ def assemble(session: CompletedSession, anchors: Anchors, configuration: Configu
              proposal: Proposal, ratings: tuple[Rating, ...], safety: Safety | None,
              *, numerical: bool) -> dict[str, Any]:
     """Build conditional post-receipt shape; caller must not return it before acknowledgement."""
-    _safe_feedback(proposal)
+    _safe_feedback(proposal, anchors)
     _cross_check(session, ratings, safety)
     rubric = anchors.rubric()
     all_rated = all(r.level is not None for r in ratings)

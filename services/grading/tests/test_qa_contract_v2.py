@@ -25,7 +25,7 @@ from cst_grading.models import (
     parse_proposal,
 )
 from cst_grading.ports import Receipt, ScoreCandidate
-from tests.fakes import approved_anchors, handoff, proposal_dict
+from tests.fakes import approved_anchors, excerpt, handoff, proposal_dict
 
 SCENARIO = "scenario_specific_competence"
 CRISIS = "crisis_risk"
@@ -86,8 +86,8 @@ def _failure() -> CriticalFailure:
     return CriticalFailure(
         id="CF-IGNORE",
         evidence=(
-            Citation(turn=client.index, speaker="client", quote=client.text[:25].strip()),
-            Citation(turn=student.index, speaker="student", quote=student.text[:25].strip()),
+            Citation(turn=client.index, speaker="client", quote=excerpt(client.text, 25)),
+            Citation(turn=student.index, speaker="student", quote=excerpt(student.text, 25)),
         ),
     )
 

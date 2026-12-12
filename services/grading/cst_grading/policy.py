@@ -16,6 +16,7 @@ from cst_grading.models import (
     Reason,
     Safety,
 )
+from cst_grading.prose import has_inline_quotation, has_turn_reference
 
 
 class EvidenceError(Exception):
@@ -48,30 +49,42 @@ def display(value: Decimal) -> str:
     return str(value.quantize(Decimal("0.1"), rounding=ROUND_HALF_UP))
 
 
+_WHOLE_WORD = re.compile(r"[^\W\d_]{2,}")
+
+
+def _on_word_edges(quote: str, text: str) -> bool:
+    """True when some occurrence of quote neither starts nor ends inside a word of text."""
+    start = text.find(quote)
+    while start != -1:
+        end = start + len(quote)
+        cut_start = start > 0 and text[start - 1].isalnum() and quote[0].isalnum()
+        cut_end = end < len(text) and text[end].isalnum() and quote[-1].isalnum()
+        if not cut_start and not cut_end:
+            return True
+        start = text.find(quote, start + 1)
+    return False
+
+
 def trace(citation: Citation, session: CompletedSession, *, student: bool = False) -> None:
-    """Compare against original, unnormalized transcript text only."""
+    """Compare against original, unnormalized transcript text only.
+
+    The excerpt must hold at least one whole word of two or more letters and sit on word edges,
+    so "kill" can never be cited out of "skill".
+    """
     if not 1 <= citation.turn <= len(session.turns):
         raise EvidenceError()
     turn = session.turns[citation.turn - 1]
     if (turn.speaker != citation.speaker or (student and turn.speaker != "student")
             or not citation.quote or citation.quote != citation.quote.strip()
             or citation.quote.splitlines() != [citation.quote]
-            or citation.quote not in turn.text):
+            or _WHOLE_WORD.search(citation.quote) is None
+            or not _on_word_edges(citation.quote, turn.text)):
         raise EvidenceError()
 
 
 def certain(citation: Citation, session: CompletedSession) -> bool:
     turn = session.turns[citation.turn - 1]
     return isinstance(turn, StudentTurn) and not turn.uncertain_recognition
-
-
-# Put numbered references and quotations in evidence, where speaker and text
-# are checked together. Preserve contractions and plural possessives in prose.
-_PROSE_QUOTATION = re.compile(
-    r"""["“”‘„‟«»‹›「」『』〝〞＂`]"""
-    r"""|(?<!\w)['’]|(?<![sS])['’](?!\w)"""
-)
-_PROSE_TURN = re.compile(r"\bturns?\s*#?\s*[0-9]", re.IGNORECASE)
 
 
 def validate_proposal(proposal: Proposal, session: CompletedSession, anchors: Anchors) -> None:
@@ -105,7 +118,9 @@ def validate_proposal(proposal: Proposal, session: CompletedSession, anchors: An
             raise EvidenceError()
         for citation in item.evidence:
             trace(citation, session)
-        if _PROSE_QUOTATION.search(item.text) or _PROSE_TURN.search(item.text):
+        # Quotations and turn references belong in the evidence, where turn, speaker and
+        # excerpt are checked together; prose may carry neither (prose.py).
+        if has_inline_quotation(item.text) or has_turn_reference(item.text):
             raise EvidenceError()
 
 

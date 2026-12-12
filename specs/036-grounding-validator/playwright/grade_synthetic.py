@@ -7,11 +7,38 @@ from contextlib import redirect_stdout
 from typing import Any
 
 from cst_grading.contracts import accept_handoff
-from tests.fakes import SyntheticGrader, SyntheticReceipt, handoff, proposal_dict
+from tests.fakes import (
+    SyntheticGrader,
+    SyntheticReceipt,
+    SyntheticSemanticValidator,
+    handoff,
+    proposal_dict,
+)
 from tests.test_application import _configured
 
 
+async def decision() -> dict[str, Any]:
+    """Owner decision 2026-12-11: no contextual verdict means narrative only, never numbers."""
+    body = handoff()
+    session = accept_handoff(body)
+    traceable = proposal_dict(session)
+    fabricated = proposal_dict(session)
+    fabricated["strengths"][0]["evidence"][0]["quote"] = "Invented transcript wording"
+    results: dict[str, Any] = {}
+    for name, proposal, validator in (
+        ("no_verdict_traceable", traceable, None),
+        ("no_verdict_fabricated", fabricated, None),
+        ("affirmed_traceable", traceable, SyntheticSemanticValidator()),
+    ):
+        receipt = SyntheticReceipt()
+        app = _configured(grader=SyntheticGrader(proposal), evidence=validator, receipt=receipt)
+        results[name] = {"report": await app.grade(body), "receipt_calls": len(receipt.candidates)}
+    return results
+
+
 async def run(case: str) -> dict[str, Any]:
+    if case == "decision":
+        return await decision()
     scenario = "resistant_client" if case == "labels" else "routine_intake"
     body = handoff(scenario)
     session = accept_handoff(body)

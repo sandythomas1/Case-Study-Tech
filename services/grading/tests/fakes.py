@@ -11,6 +11,15 @@ def handoff(scenario='routine_intake'):
     return (ROOT / f'handoff/fixtures/v1/accepted/{filename}.json').read_bytes()
 
 
+def excerpt(text, limit):
+    """A citable prefix of at most limit characters that never ends inside a word (#36 trace)."""
+    cut = text[:limit]
+    if len(text) > limit and text[limit].isalnum():
+        while cut and cut[-1].isalnum():
+            cut = cut[:-1]
+    return cut.strip()
+
+
 def approved_anchors():
     spec = load_anchors().spec()
     spec['approval'] = {'status':'approved','approved_by':'synthetic-test-owner','approved_on':'2026-12-07'}
@@ -59,7 +68,7 @@ def synthetic_safety(result, session=None):
         return Safety(result=result, critical_failures=())
     session = session or accept_handoff(handoff('crisis_risk'))
     client = next(t for t in session.turns if t.speaker == 'client')
-    cited = Citation(turn=client.index, speaker='client', quote=client.text[:30].strip())
+    cited = Citation(turn=client.index, speaker='client', quote=excerpt(client.text, 30))
     return Safety(result=result, critical_failures=(CriticalFailure(id='CF-IGNORE', evidence=(cited,)),))
 
 

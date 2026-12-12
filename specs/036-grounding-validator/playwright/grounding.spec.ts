@@ -9,7 +9,7 @@ const exec = promisify(execFile);
 const root = path.resolve(__dirname, '../../..');
 const grading = path.join(root, 'services/grading');
 
-async function grade(caseName: 'fabricated' | 'linked' | 'labels') {
+async function grade(caseName: 'fabricated' | 'linked' | 'labels' | 'decision') {
   const pythonPath = [grading, path.join(root, 'services/session'), path.join(root, 'scripts/ci')];
   const { stdout } = await exec('uv', ['run', '--locked', 'python', path.join(__dirname, 'grade_synthetic.py'), caseName], {
     cwd: grading,
@@ -81,4 +81,40 @@ test('AC3 · Resistant-client scores use developmental labels', async ({ page })
       body: pretty({ state: rejected.state, failure: rejected.failure, score_record_saved: rejected.score_record_saved }),
     },
   ], 1900);
+});
+
+test('Owner decision · Without a contextual verdict: narrative only, never numbers', async ({ page }) => {
+  const { no_verdict_traceable: narrative, no_verdict_fabricated: fabricated, affirmed_traceable: affirmed } =
+    await grade('decision');
+  const numerical = ['categories', 'overall', 'scale'];
+
+  expect(narrative.report.state).toBe('narrative_only');
+  expect(narrative.report.limitations).toContain('numerical_results_not_enabled');
+  expect(narrative.report.strengths.length).toBeGreaterThan(0);
+  for (const key of numerical) expect(narrative.report).not.toHaveProperty(key);
+  expect(narrative.receipt_calls).toBe(0);
+
+  expect(fabricated.report.state).toBe('failed');
+  expect(fabricated.report.failure.reason).toBe('evidence_check');
+  expect(fabricated.report.actions).toEqual(['new_practice']);
+  expect(fabricated.report).not.toHaveProperty('strengths');
+  for (const key of numerical) expect(fabricated.report).not.toHaveProperty(key);
+  expect(fabricated.receipt_calls).toBe(0);
+
+  expect(affirmed.report.state).toBe('scored');
+  for (const key of numerical) expect(affirmed.report).toHaveProperty(key);
+  expect(affirmed.receipt_calls).toBe(1);
+
+  const summary = ({ report, receipt_calls }: { report: Record<string, unknown>; receipt_calls: number }) => ({
+    state: report.state,
+    numbers: numerical.filter((key) => key in report).join(', ') || 'none',
+    ...(report.failure ? { failure: report.failure, actions: report.actions } : {}),
+    receipt_calls,
+  });
+  await caption(page, 'Owner decision · No contextual verdict: narrative only, never numbers', 600);
+  await showTranscript(page, 'Grading service · Citation-only (owner decision 2026-12-11)', [
+    { label: 'No verdict, every citation traceable', body: pretty(summary(narrative)) },
+    { label: 'No verdict, one fabricated quote', body: pretty(summary(fabricated)) },
+    { label: 'Affirmative verdict, same citations', body: pretty(summary(affirmed)) },
+  ], 1500);
 });

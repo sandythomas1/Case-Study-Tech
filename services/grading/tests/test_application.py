@@ -20,6 +20,7 @@ from tests.fakes import (
     SyntheticSemanticValidator,
     abstain_scenario_category,
     approved_anchors,
+    excerpt,
     handoff,
     proposal_dict,
     synthetic_safety,
@@ -172,7 +173,7 @@ def test_crisis_assessor_seam_and_precedence_end_to_end() -> None:
                     Citation(
                         turn=client_turn.index,
                         speaker="client",
-                        quote=client_turn.text[:30],
+                        quote=excerpt(client_turn.text, 30),
                     ),
                 ),
             ),

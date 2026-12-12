@@ -60,7 +60,8 @@ def _scoring_policy_digest() -> str:
 
     base = Path(__file__).resolve().parent
     h = hashlib.sha256()
-    for name in ("calibration.py", "contracts.py", "models.py", "policy.py", "reporting.py"):
+    for name in ("calibration.py", "contracts.py", "models.py", "policy.py", "prose.py",
+                 "reporting.py"):
         data = (base / name).read_bytes()
         h.update(f"{name}:{len(data)}:".encode("ascii"))
         h.update(data)
