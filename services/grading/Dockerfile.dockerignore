@@ -1,0 +1,22 @@
+# Build context for services/grading/Dockerfile, whose context is the repo root.
+# Docker reads <Dockerfile>.dockerignore beside the Dockerfile in preference to
+# the root .dockerignore. Allowlist: nothing enters the context unless named here
+# (no .env, credentials, .venv, tests or other services).
+*
+!services/grading/pyproject.toml
+!services/grading/uv.lock
+!services/grading/cst_grading
+!services/session/cst_session/__init__.py
+!services/session/cst_session/content_free_log.py
+!services/session/cst_session/gcp_auth.py
+!services/session/cst_session/handoff
+!services/session/cst_session/scenarios/__init__.py
+!services/session/cst_session/scenarios/catalogue.py
+!services/session/cst_session/scenarios/configs
+!scripts/ci/check_anchor_spec.py
+!scripts/ci/check_report_contract.py
+!rubric/anchor-spec.v1.json
+**/__pycache__
+**/*.pyc
+**/.env*
+**/gha-creds-*.json

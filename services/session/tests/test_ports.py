@@ -49,7 +49,7 @@ def test_the_interim_grader_always_reports_grading_unavailable() -> None:
     session = CompletedSession.model_validate(routine())
 
     with pytest.raises(GradingUnavailable) as caught:
-        asyncio.run(UnavailableGrader().submit(session))
+        asyncio.run(UnavailableGrader().grade(session))
     assert str(caught.value) == "grading_unavailable"
 
 

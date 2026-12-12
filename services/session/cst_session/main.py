@@ -18,25 +18,48 @@ client is created. The classifier and the persona share the persona's former
 8 s for the classifier's token fetch and both of its hedged calls, and 12 s
 for the persona (owner, 2026-12-10). A failed assessment is a retryable 503
 ``conduct_unavailable``.
+
+Live grading (#68, R10) is switched on by ``CST_GRADING_RECORDS_DATABASE``
+alone (Lead decision, 2026-12-11), because the deployed service already sets
+``CST_GRADING_URL``:
+
+- Not set: today's behaviour exactly. ``UnavailableGrader``, no grading record,
+  any ``CST_GRADING_URL`` ignored, and startup logs ``live_grading_disabled``.
+- Set: it must name a Firestore database, and ``CST_GRADING_URL`` and
+  ``CST_GRADING_AUDIENCE`` must both be set, equal and a Cloud Run service
+  URL, or startup stops. Then end calls the grading service through
+  ``HttpGrader`` with the service's ID token for that audience, and keeps the
+  grading record in that database. Startup logs ``live_grading_enabled``.
 """
 
 import logging
 import os
+import re
 from collections.abc import Mapping
-from typing import TYPE_CHECKING, Final
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Any, Final
 
 import firebase_admin
 from fastapi import FastAPI
 from google.cloud import firestore
-from pydantic import SecretStr
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from .api import checked_origins, create_app
 from .bench import BENCH_PROJECT
 from .conduct import ConductClassifier
 from .conduct.agent_platform import CONDUCT_DEADLINE_S, AgentPlatformConduct
-from .gcp_auth import AdcTokenSource, TokenSource
-from .grading import UnavailableGrader
+from .content_free_log import log_event
+from .gcp_auth import AdcTokenSource, IdTokenSource, TokenSource
+from .grading import GraderPort, GradingRecords, UnavailableGrader
+from .grading_client import (
+    DEFAULT_MAX_IN_FLIGHT,
+    DEFAULT_TIMEOUT_S,
+    GradingConfigError,
+    HttpGrader,
+    checked_grading_url,
+)
+from .grading_record import FirestoreGradingRecords
 from .identity.firebase import FirebaseIdentity
 from .identity.store import FirestoreAccess
 from .lifecycle import Sessions, SystemClock
@@ -68,6 +91,9 @@ _SILENT_LEVEL: Final = logging.CRITICAL + 1
 # left of the 20 s the persona alone used to have. The client's 25 s turn timeout
 # and the gateway's 30 s deadline were sized for that 20 s. 20 - 8 = 12 s.
 PERSONA_TURN_DEADLINE_S: Final = PERSONA_DEADLINE_S - CONDUCT_DEADLINE_S
+# A Firestore database id: lowercase letters, digits and hyphens. "(default)"
+# never matches, so the grading record cannot land in the default database.
+_DATABASE_ID = re.compile(r"[a-z][a-z0-9-]{2,61}[a-z0-9]", re.ASCII)
 
 
 class Settings(BaseSettings):
@@ -81,6 +107,76 @@ class Settings(BaseSettings):
     agent_platform_location: str
     state_signing_key: SecretStr
     allowed_origins: tuple[str, ...] = ()
+    # Live grading (#68). CST_GRADING_RECORDS_DATABASE is the switch (R10).
+    grading_records_database: str | None = None
+    grading_url: str | None = None
+    grading_audience: str | None = None
+    # Below the session's 180 s Cloud Run timeout (infra/session-grading, AD-3).
+    grading_timeout_seconds: float = Field(default=DEFAULT_TIMEOUT_S, gt=0, le=170)
+    grading_max_in_flight: int = Field(default=DEFAULT_MAX_IN_FLIGHT, ge=1, le=100)
+
+
+@dataclass(frozen=True, slots=True)
+class LiveGrading:
+    """Checked live-grading settings."""
+
+    url: str
+    records_database: str
+    timeout_s: float
+    max_in_flight: int
+
+
+def live_grading(settings: Settings) -> LiveGrading | None:
+    """The live-grading settings, ``None`` when off, or raise ``GradingConfigError``.
+
+    Messages name the settings, never their values.
+    """
+    database = settings.grading_records_database
+    if database is None:
+        return None
+    if _DATABASE_ID.fullmatch(database) is None:
+        raise GradingConfigError(
+            "CST_GRADING_RECORDS_DATABASE is not a Firestore database id."
+        )
+    url, audience = settings.grading_url, settings.grading_audience
+    if url is None or audience is None:
+        raise GradingConfigError(
+            "Live grading needs CST_GRADING_URL and CST_GRADING_AUDIENCE."
+        )
+    checked_grading_url(url)
+    if audience != url:
+        raise GradingConfigError("CST_GRADING_AUDIENCE must equal CST_GRADING_URL.")
+    return LiveGrading(
+        url=url,
+        records_database=database,
+        timeout_s=settings.grading_timeout_seconds,
+        max_in_flight=settings.grading_max_in_flight,
+    )
+
+
+def grading_records(settings: Settings, grading: LiveGrading) -> GradingRecords:
+    """The grading record on its named database. Builds no client until first use."""
+    project = settings.project_id
+    database = grading.records_database
+
+    def client_for_database() -> Any:
+        return firestore.Client(project=project, database=database)
+
+    return FirestoreGradingRecords(client_for_database)
+
+
+def grading_ports(settings: Settings) -> tuple[GraderPort, GradingRecords | None]:
+    """The grader and the grading record. Raises ``GradingConfigError``. No connection."""
+    grading = live_grading(settings)
+    if grading is None:
+        return UnavailableGrader(), None
+    grader = HttpGrader(
+        url=grading.url,
+        tokens=IdTokenSource(grading.url),
+        timeout_s=grading.timeout_s,
+        max_in_flight=grading.max_in_flight,
+    )
+    return grader, grading_records(settings, grading)
 
 
 def conduct_classifier(settings: Settings, tokens: TokenSource) -> ConductClassifier:
@@ -176,6 +272,7 @@ def sessions(settings: Settings) -> Sessions:
     codec = StateCodec(
         decode_signing_key(settings.state_signing_key.get_secret_value())
     )
+    grader, records = grading_ports(settings)
     tokens = AdcTokenSource()
     persona = AgentPlatformPersona(
         project=settings.project_id,
@@ -189,9 +286,10 @@ def sessions(settings: Settings) -> Sessions:
         prompts=load_prompts(),
         codec=codec,
         persona=persona,
-        grader=UnavailableGrader(),
+        grader=grader,
         conduct=conduct_classifier(settings, tokens),
         clock=SystemClock(),
+        records=records,
     )
 
 
@@ -226,4 +324,7 @@ def app_factory() -> FastAPI:
     app = create_app(auth, store, lifecycle, origins)
     app.state.speech_providers = providers
     add_bench_routes(app, lifecycle, speech, providers)
+    log_event(
+        "live_grading_enabled" if lifecycle.live_grading else "live_grading_disabled"
+    )
     return app

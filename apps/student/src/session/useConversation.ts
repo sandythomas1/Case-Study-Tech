@@ -1,8 +1,10 @@
-import { useNavigation, usePreventRemove, type NavigationAction } from 'expo-router';
+import { useNavigation, usePreventRemove, useRouter, type NavigationAction } from 'expo-router';
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import { session } from '../auth/runtime';
+import { clearReport, handReport } from '../report/handoff';
 import type { VoicePort, VoiceTurnResult } from '../voice/port';
 import {
+  canEnd,
   canSend,
   conversationReducer,
   initialConversation,
@@ -43,8 +45,9 @@ export type VoiceTurnOutcome = Exclude<VoiceTurnResult, { kind: 'cancelled' }>;
 // from voice to text keeps every turn (R4). Everything stays in this hook's memory: nothing said
 // reaches storage, the URL, logs or analytics (R5, DAT-1).
 export function useConversation(request: StartRequest, stage: Stage) {
-  const { scenarioId, optedIn } = request;
+  const { scenarioId, optedIn, scenarioTitle, clientName } = request;
   const navigation = useNavigation();
+  const router = useRouter();
   const [conversation, dispatch] = useReducer(conversationReducer, initialConversation);
   // A start retried from the failure card keeps that card up, with its button busy, until it settles.
   const [retryingStart, setRetryingStart] = useState(false);
@@ -169,14 +172,32 @@ export function useConversation(request: StartRequest, stage: Stage) {
     [token],
   );
 
+  // Ends the session once: never while a turn is on its way (R9), and never again on its own.
+  const endable = canEnd(conversation);
   const finish = useCallback(() => {
     const held = conversation.token;
-    if (held === undefined) return;
+    if (held === undefined || !endable) return;
     dispatch({ type: 'end' });
     void endSession(session, held).then((result) => {
       if (mounted.current) dispatch({ type: 'end-result', result });
     });
-  }, [conversation.token]);
+  }, [conversation.token, endable]);
+
+  // A graded session opens its report, or the grading failure, on the report screen (#68, R5, R7).
+  // The report goes over in app memory, read once, never in the route or the URL (REP-1); the
+  // conversation is already dropped, so nothing guards the way out.
+  const { phase } = conversation;
+  const handedFor = useRef<Phase>(undefined);
+  useEffect(() => {
+    if (handedFor.current === phase) return;
+    handedFor.current = phase;
+    if (phase.name === 'reported') {
+      const scenario = scenarioTitle && clientName ? { title: scenarioTitle, clientName } : undefined;
+      handReport({ kind: 'report', document: phase.document, scenario });
+    } else if (phase.name === 'grading-failed') handReport({ kind: 'grading-failed', scenarioId });
+    else return;
+    router.replace('/library/report');
+  }, [phase, scenarioId, scenarioTitle, clientName, router]);
 
   // The time ran out on this device: close the box and any end dialog. The server agrees, since it
   // set the time.
@@ -210,6 +231,7 @@ export function useConversation(request: StartRequest, stage: Stage) {
     setConfirmingEnd(false);
     setBlockedLeave(undefined);
     dispatch({ type: 'abandon' });
+    clearReport();
     onAbandon.current?.();
   });
 

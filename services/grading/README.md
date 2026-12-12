@@ -45,13 +45,62 @@ wired to it before then.
 | `cst_grading/application.py` | Byte-entry `GradingApplication.grade(body: bytes)` orchestration and closed failure translation |
 | `cst_grading/privacy.py` | Rejects vendor debug logging env vars and silences HTTP/Google/gRPC client loggers |
 | `cst_grading/content_free_log.py` | Byte-identical copy of `services/accounts/cst_accounts/content_free_log.py` (#63) |
-| `cst_grading/main.py` | FastAPI `app_factory` with `GET /health` and `GET /ready` only; no grading route and native OTel disabled |
+| `cst_grading/main.py` | FastAPI `app_factory`: `GET /health`, `GET /ready` and `POST /v1/grade` (#68), request limits, fixed error codes, native OTel disabled |
+| `cst_grading/caller.py` | AG-7 in-service caller check: Google ID token, cached Google certificates, session identity only |
+| `Dockerfile`, `Dockerfile.dockerignore` | Image built from the repo root; allowlisted context (see below) |
+
+## Live route (#68)
+
+`POST /v1/grade` grades one completed session for the session service only.
+
+- **Request:** the #66 `encode_handoff` bytes as the body (`Content-Type: application/json`), at most
+  5 MiB (the #66 maximum), no query string, and exactly one `Authorization: Bearer <Google ID token>`
+  with audience = this service's URL.
+- **Caller check (AG-7, `caller.py`):** RS256, signed by Google's current OAuth2 keys (fetched from
+  `https://www.googleapis.com/oauth2/v1/certs`, cached for Google's `max-age`, bounded 60 s–24 h),
+  `iss` `accounts.google.com`, unexpired, `aud == CST_GRADING_AUDIENCE`, and either
+  `sub == CST_SESSION_INVOKER_ID` or `email == CST_SESSION_INVOKER` with `email_verified` true. Cloud Run
+  IAM is the first gate; this is the second.
+- **Responses** (every error body is `{"detail": "<code>"}`, every response `Cache-Control: no-store`):
+
+| Status | Body | When |
+|---|---|---|
+| 200 | the `cst.report` 2.x document, `failed` included | the bytes are a gradable #66 session |
+| 400 | `invalid_request` | query string or malformed `Content-Length` |
+| 401 | `unauthenticated` | missing, malformed, unsigned, expired, wrong issuer or wrong audience token |
+| 403 | `caller_not_allowed` | a valid Google token for any other identity |
+| 413 | `request_too_large` | body over 5 MiB, refused before reading when declared |
+| 422 | `handoff_rejected` | #66 refuses the bytes (incomplete, conduct-ended, lost, malformed, version) |
+| 503 | `caller_check_unavailable` | Google's signing certificates cannot be fetched (last good set is kept 6 h past expiry) |
+
+Production wiring: `AgentPlatformGrader` with ADC, no `#36` validator injected (citation-only), no
+`#37` crisis assessor (crisis sessions get a `failed` report) and no `#40` receipt.
+
+**Settings.** `app_factory` refuses to start unless all are set: `CST_PROJECT_ID`,
+`CST_AGENT_PLATFORM_LOCATION` (`us`), `CST_GRADER_MODEL` (the pinned model), `CST_GRADING_AUDIENCE`
+(`https://….run.app`), `CST_SESSION_INVOKER_ID` (the session account's numeric unique id) and
+`CST_SESSION_INVOKER` (the session account's email). The error names missing variables, never values.
+`/ready` then reports `live_grading_enabled: true`.
+
+**Image.** Build from the repository root:
+
+```sh
+docker build -f services/grading/Dockerfile .
+```
+
+The image copies only `cst_grading`, the session modules grading imports (`cst_session/__init__.py`,
+`content_free_log.py`, `gcp_auth.py`, `handoff/`, `scenarios/__init__.py`, `scenarios/catalogue.py`,
+`scenarios/configs/`), `scripts/ci/check_anchor_spec.py`, `scripts/ci/check_report_contract.py` and
+`rubric/anchor-spec.v1.json`, installs dependencies from `uv.lock` without dev tools, and runs as uid
+10001. `Dockerfile.dockerignore` allowlists the same paths. `tests/test_image_contents.py` rebuilds
+that layout in a temporary folder, imports the app from it and grades a synthetic handoff, so a new
+import outside the copied tree fails the suite.
 
 ## Import roots and offline commands
 
 `services/grading/pyproject.toml` configures `pythonpath = [".", "../session", "../../scripts/ci"]`
-for `pytest` and `mypy_path = ["../session", "../../scripts/ci"]` for `mypy`. A deployment must not
-copy `services/grading` alone without resolving shared contract packaging (deferred to `#68`).
+for `pytest` and `mypy_path = ["../session", "../../scripts/ci"]` for `mypy`. The image keeps the same
+layout under `/app` with the same `PYTHONPATH` (see "Live route" below).
 
 Run from `services/grading/`:
 
@@ -79,7 +128,7 @@ python -m unittest discover -s scripts/ci/tests -v
   prompt, rubric, scoring policy, scenario, or generation settings invalidates calibration.
 - **#40 (Score storage):** No storage client or D-5 comparison schema is implemented; `ScoreCandidate`
   requires an explicit `#40` receipt before `score_record_saved` can be `true`.
-- **#68 (Live session integration):** Exposes no grading HTTP route or auth here; `#68` owns private
-  authenticated session-to-grading transport and live admission.
+- **#68 (Live session integration):** `POST /v1/grade` is live behind the AG-7 caller check (below).
+  The grading CI build and roll is a follow-up Issue.
 - **#115 (Zero-retention terms):** Real student content remains blocked independently of calibration
   until written zero-retention terms are recorded.
