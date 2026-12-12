@@ -4,9 +4,11 @@ import asyncio
 import re
 import time
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
-from cst_grading.calibration import Calibration, identity
+from cst_session.handoff.contract import CompletedSession
+
+from cst_grading.calibration import Calibration, Configuration, identity
 from cst_grading.content_free_log import log_event
 from cst_grading.contracts import Anchors, accept_handoff, load_anchors
 from cst_grading.models import Proposal, Safety
@@ -21,6 +23,12 @@ from cst_grading.ports import (
 )
 from cst_grading.privacy import configure_logging
 from cst_grading.reporting import assemble, failure_report, score_candidate, validated
+
+ContextualVerdict = Literal['affirmed', 'citation_only']
+AFFIRMED: ContextualVerdict = 'affirmed'
+"""The contextual validator confirmed each cited turn supports its claim; numbers may follow."""
+CITATION_ONLY: ContextualVerdict = 'citation_only'
+"""Traceability only, no contextual verdict: narrative feedback, never numbers (owner, 2026-12-11)."""
 
 
 class GradingApplication:
@@ -62,13 +70,17 @@ class GradingApplication:
                     safety = Safety.model_validate_json(supplied.model_dump_json())
                     validate_safety(safety, session)
                 ratings = rate(proposal, session, self._anchors, safety)
-                semantic = False
-                if self._evidence is not None:
-                    semantic = await self._evidence.validate(session=session, proposal=proposal,
-                                                             anchors=self._anchors, configuration=configuration)
-                    if type(semantic) is not bool:
-                        raise GradingFailure()
-                numerical = semantic and self._calibration.allows(configuration, self._anchors)
+                verdict = await self._contextual_verdict(session, proposal, configuration)
+                if verdict == CITATION_ONLY:
+                    # Citation-only narrative: owner decision 2026-12-11, "Allow citation-only
+                    # (Recommended)", an accepted gap against implementation plan §3.5.
+                    # validate_proposal above traced every quote and turn reference to the
+                    # transcript, but nothing confirmed that each cited turn supports its claim.
+                    # The written feedback ships as narrative_only; numbers need an affirmative
+                    # contextual verdict, so calibration is never consulted on this branch.
+                    numerical = False
+                else:
+                    numerical = self._calibration.allows(configuration, self._anchors)
                 report = assemble(session, self._anchors, configuration, proposal, ratings,
                                   safety, numerical=numerical)
                 if report['score_record_saved']:
@@ -94,3 +106,21 @@ class GradingApplication:
         log_event('grading_failed', severity='WARNING', session_id=session.session_id,
                   duration_ms=int((time.monotonic()-started)*1000))
         return failure_report(session, self._anchors, reason)
+
+    async def _contextual_verdict(self, session: CompletedSession, proposal: Proposal,
+                                  configuration: Configuration) -> ContextualVerdict:
+        """Ask the contextual evidence validator whether each cited turn supports its claim.
+
+        Returns CITATION_ONLY when no validator is configured, the MVP default while #47 is
+        deferred. An explicit rejection raises EvidenceError, so a rejected proposal never reaches
+        calibration, score acknowledgement or the student. A non-bool answer fails closed.
+        """
+        if self._evidence is None:
+            return CITATION_ONLY
+        verdict = await self._evidence.validate(session=session, proposal=proposal,
+                                                anchors=self._anchors, configuration=configuration)
+        if type(verdict) is not bool:
+            raise GradingFailure()
+        if not verdict:
+            raise EvidenceError()
+        return AFFIRMED

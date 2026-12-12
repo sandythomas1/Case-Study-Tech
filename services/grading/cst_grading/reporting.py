@@ -5,7 +5,6 @@ import re
 from decimal import Decimal
 from typing import Any, Literal
 
-from check_anchor_spec import BANNED_LABEL_TERMS
 from check_report_contract import check_report, compare
 from cst_session.handoff.contract import CompletedSession
 
@@ -14,6 +13,7 @@ from cst_grading.contracts import Anchors
 from cst_grading.models import Proposal, Safety
 from cst_grading.policy import Rating, aggregate, display
 from cst_grading.ports import GradingFailure, ScoreCandidate
+from cst_grading.prose import fold, names_instrument, states_numerical_result
 
 # Report contract v2 (report/report-contract.v2.md). One producer version for every report,
 # failed included; history stays at 1.x and is not produced here.
@@ -53,20 +53,30 @@ def failure_report(session: CompletedSession, anchors: Anchors, reason: str) -> 
                      'failure':{'reason':reason,'conversation_available':False}}, anchors)
 
 
-def _safe_feedback(proposal: Proposal) -> None:
+# #35 terms that name the report's own numerical parts; they are never ordinary prose.
+_SCORE_TERMS = re.compile(
+    r'\b(?:category\s+levels?|overall\s+scores?|composite\s+scores?)\b'
+    r'|\bpercent(?:age|ages)?\b'
+    r'|\d\s*(?:/\s*5\b|out of\s*5\b)'
+)
+
+
+def _safe_feedback(proposal: Proposal, anchors: Anchors) -> None:
+    """Feedback prose never names an instrument or carries a numerical result (SCO-6, SCO-9).
+
+    Numbers live only in the structured, gated fields, so this applies in every state,
+    narrative_only included. Detectors read a folded copy; emitted prose stays intact.
+    """
+    labels = tuple(anchors.rubric().levels.values())
+    categories = tuple(category.name for category in anchors.categories)
     for item in (*proposal.strengths, *proposal.next_steps):
-        # #36 still owns full semantic/original-language evaluation. This narrow
-        # guard prevents explicit instrument/score naming from bypassing gating.
-        if (BANNED_LABEL_TERMS.search(item.text)
-                or re.search(
-                    r'\b(score|scores|rating|ratings|composite)\b'
-                    r'|\b(category\s+levels?|overall\s+scores?)\b'
-                    r'|\blevel\s*[1-5]\b'
-                    r'|\bpercent(?:age|ages)?\b',
-                    item.text,
-                    re.I,
-                )
-                or re.search(r'\d\s*(/\s*5\b|out of\s*5\b)', item.text, re.I)):
+        # names_instrument covers every BANNED_LABEL_TERMS name in prose (check_anchor_spec keeps
+        # its own anchor check); ENACT and EQUIP are also English verbs, so prose needs context.
+        # A bare "score" or "rating" ("an importance rating") is ordinary prose; with a number
+        # it is a result (states_numerical_result).
+        if (names_instrument(item.text)
+                or states_numerical_result(item.text, labels, categories)
+                or _SCORE_TERMS.search(fold(item.text))):
             raise GradingFailure()
 
 
@@ -88,7 +98,7 @@ def assemble(session: CompletedSession, anchors: Anchors, configuration: Configu
              proposal: Proposal, ratings: tuple[Rating, ...], safety: Safety | None,
              *, numerical: bool) -> dict[str, Any]:
     """Build conditional post-receipt shape; caller must not return it before acknowledgement."""
-    _safe_feedback(proposal)
+    _safe_feedback(proposal, anchors)
     _cross_check(session, ratings, safety)
     rubric = anchors.rubric()
     all_rated = all(r.level is not None for r in ratings)

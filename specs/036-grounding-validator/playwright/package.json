@@ -1,0 +1,7 @@
+{
+  "name": "cst-036-grounding-demo",
+  "private": true,
+  "devDependencies": {
+    "@playwright/test": "1.57.0"
+  }
+}

@@ -20,6 +20,7 @@ from tests.fakes import (
     SyntheticSemanticValidator,
     abstain_scenario_category,
     approved_anchors,
+    excerpt,
     handoff,
     proposal_dict,
     synthetic_safety,
@@ -67,7 +68,7 @@ def test_explicit_synthetic_gates_and_receipt_produce_contract_scored_report() -
     assert check_report(json.loads(json.dumps(report)), approved_anchors().rubric()) == []
 
 
-def test_missing_or_false_semantic_validator_never_enables_numbers() -> None:
+def test_missing_semantic_validator_is_narrative_and_false_is_evidence_failure() -> None:
     receipt = SyntheticReceipt()
     report_none = asyncio.run(
         _configured(evidence=None, receipt=receipt).grade(handoff())
@@ -83,7 +84,8 @@ def test_missing_or_false_semantic_validator_never_enables_numbers() -> None:
     report_false = asyncio.run(
         _configured(evidence=FalseValidator(), receipt=receipt).grade(handoff())
     )
-    assert report_false["state"] == "narrative_only"
+    assert report_false["state"] == "failed"
+    assert report_false["failure"]["reason"] == "evidence_check"
     assert receipt.candidates == []
 
     class BrokenValidator:
@@ -171,7 +173,7 @@ def test_crisis_assessor_seam_and_precedence_end_to_end() -> None:
                     Citation(
                         turn=client_turn.index,
                         speaker="client",
-                        quote=client_turn.text[:30],
+                        quote=excerpt(client_turn.text, 30),
                     ),
                 ),
             ),

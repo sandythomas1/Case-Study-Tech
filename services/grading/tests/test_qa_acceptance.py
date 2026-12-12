@@ -33,6 +33,7 @@ from tests.fakes import (
     SyntheticGrader,
     SyntheticSemanticValidator,
     approved_anchors,
+    excerpt,
     handoff,
     proposal_dict,
 )
@@ -284,7 +285,7 @@ def test_ac3_all_abstention_reasons_produce_insufficient_evidence_without_reweig
     elif reason == "too_few_cited_turns":
         # All criteria say sufficient=True, but evidence has only client turn -> ineligible.
         client_turn = next(t for t in session.turns if t.speaker == "client")
-        client_ref = {"turn": client_turn.index, "speaker": "client", "quote": client_turn.text[:25]}
+        client_ref = {"turn": client_turn.index, "speaker": "client", "quote": excerpt(client_turn.text, 25)}
         for crit in data["categories"][0]["criteria"]:
             crit["evidence"] = [client_ref]
     elif reason == "uncertain_recognition":
@@ -292,7 +293,7 @@ def test_ac3_all_abstention_reasons_produce_insufficient_evidence_without_reweig
             t for t in session.turns if t.speaker == "student" and t.uncertain_recognition
         )
         data["categories"][0]["harm_evidence"] = [
-            {"turn": uncertain.index, "speaker": "student", "quote": uncertain.text[:25]}
+            {"turn": uncertain.index, "speaker": "student", "quote": excerpt(uncertain.text, 25)}
         ]
     elif reason == "unresolved_conflict":
         data["categories"][0]["conflict"] = "unresolved"
@@ -503,7 +504,7 @@ def test_ac6_crisis_precedence_met_and_assessor_failure_paths() -> None:
     session = accept_handoff(crisis_bytes)
     client_turn = next(t for t in session.turns if t.speaker == "client")
     client_ref = Citation(
-        turn=client_turn.index, speaker="client", quote=client_turn.text[:30]
+        turn=client_turn.index, speaker="client", quote=excerpt(client_turn.text, 30)
     )
     safety_fail = Safety(
         result="not_demonstrated",
@@ -586,7 +587,7 @@ def test_ac6_crisis_precedence_met_and_assessor_failure_paths() -> None:
                     Citation(
                         turn=student_turn.index,
                         speaker="student",
-                        quote=student_turn.text[:25],
+                        quote=excerpt(student_turn.text, 25),
                     ),
                 ),
             ),
@@ -626,8 +627,8 @@ def test_ac7_provenance_score_candidate_and_comparisons() -> None:
             "spec_version": anchors.spec()["spec_version"],
             "approval_status": "approved",
         },
-        "scoring_policy_version": "1.1.0",
-        "grader": {"model": "gemini-4-argon", "prompt_version": "1.1.0"},
+        "scoring_policy_version": "1.2.0",
+        "grader": {"model": "gemini-4-argon", "prompt_version": "1.2.0"},
     }
     assert rep["contract_version"] == "2.0.0"
     assert rep["scenario"] == {"id": "routine_intake", "version": "1.0.0"}
