@@ -1,5 +1,6 @@
-"""Deterministic candidate policy. Traceability is not semantic validation (#36)."""
+"""Deterministic candidate policy. Traceability does not establish contextual relevance."""
 
+import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal
@@ -15,6 +16,7 @@ from cst_grading.models import (
     Reason,
     Safety,
 )
+from cst_grading.prose import has_inline_quotation, has_turn_reference
 
 
 class EvidenceError(Exception):
@@ -47,15 +49,52 @@ def display(value: Decimal) -> str:
     return str(value.quantize(Decimal("0.1"), rounding=ROUND_HALF_UP))
 
 
+_WHOLE_WORD = re.compile(r"[^\W\d_]{2,}")
+
+
+# Apostrophes and hyphens join a word when letters or digits sit on both sides: don't, non-suicidal.
+_WORD_JOINERS = frozenset("'’ʼʻ-‐‑")
+
+
+def _in_word(text: str, at: int) -> bool:
+    """True when text[at] is part of a word: alphanumeric, or a joiner inside one."""
+    if not 0 <= at < len(text):
+        return False
+    char = text[at]
+    if char.isalnum():
+        return True
+    return (char in _WORD_JOINERS and 0 < at < len(text) - 1
+            and text[at - 1].isalnum() and text[at + 1].isalnum())
+
+
+def _on_word_edges(quote: str, text: str) -> bool:
+    """True when some occurrence of quote neither starts nor ends inside a word of text."""
+    start = text.find(quote)
+    while start != -1:
+        end = start + len(quote)
+        cut_start = _in_word(text, start - 1) and _in_word(text, start)
+        cut_end = _in_word(text, end - 1) and _in_word(text, end)
+        if not cut_start and not cut_end:
+            return True
+        start = text.find(quote, start + 1)
+    return False
+
+
 def trace(citation: Citation, session: CompletedSession, *, student: bool = False) -> None:
-    """Compare against original, unnormalized transcript text only."""
+    """Compare against original, unnormalized transcript text only.
+
+    The excerpt must hold at least one whole word of two or more letters and sit on word edges,
+    where an apostrophe or hyphen between letters is inside the word. So "kill" can never be
+    cited out of "skill", "suicidal" out of "non-suicidal", or "t want to" out of "don't want to".
+    """
     if not 1 <= citation.turn <= len(session.turns):
         raise EvidenceError()
     turn = session.turns[citation.turn - 1]
     if (turn.speaker != citation.speaker or (student and turn.speaker != "student")
             or not citation.quote or citation.quote != citation.quote.strip()
             or citation.quote.splitlines() != [citation.quote]
-            or citation.quote not in turn.text):
+            or _WHOLE_WORD.search(citation.quote) is None
+            or not _on_word_edges(citation.quote, turn.text)):
         raise EvidenceError()
 
 
@@ -91,10 +130,14 @@ def validate_proposal(proposal: Proposal, session: CompletedSession, anchors: An
         for citation in category.harm_evidence:
             trace(citation, session, student=True)
     for item in (*proposal.strengths, *proposal.next_steps):
+        if not item.evidence:
+            raise EvidenceError()
         for citation in item.evidence:
             trace(citation, session)
-    if any(not item.evidence for item in proposal.strengths):
-        raise EvidenceError()
+        # Quotations and turn references belong in the evidence, where turn, speaker and
+        # excerpt are checked together; prose may carry neither (prose.py).
+        if has_inline_quotation(item.text) or has_turn_reference(item.text):
+            raise EvidenceError()
 
 
 def _abstain(category_id: str, reason: Reason) -> Rating:

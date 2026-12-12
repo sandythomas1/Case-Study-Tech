@@ -30,6 +30,7 @@ from cst_grading.reporting import (
 from tests.fakes import (
     abstain_scenario_category,
     approved_anchors,
+    excerpt,
     handoff,
     proposal_dict,
     synthetic_safety,
@@ -121,7 +122,7 @@ def test_safety_not_demonstrated_with_and_without_abstention() -> None:
                     Citation(
                         turn=client_turn.index,
                         speaker="client",
-                        quote=client_turn.text[:30],
+                        quote=excerpt(client_turn.text, 30),
                     ),
                 ),
             ),
@@ -178,7 +179,7 @@ def test_insufficient_evidence_and_pre_calibration_crisis_safety() -> None:
                     Citation(
                         turn=client_turn.index,
                         speaker="client",
-                        quote=client_turn.text[:30],
+                        quote=excerpt(client_turn.text, 30),
                     ),
                 ),
             ),

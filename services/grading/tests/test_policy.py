@@ -26,7 +26,7 @@ from cst_grading.policy import (
     validate_proposal,
     validate_safety,
 )
-from tests.fakes import handoff, proposal_dict
+from tests.fakes import excerpt, handoff, proposal_dict
 
 
 def _parse(data: dict) -> Proposal:
@@ -72,10 +72,10 @@ def test_traceability_rejects_fabricated_wrong_speaker_untrimmed_or_multiline_qu
     client_turn = next(t for t in session.turns if t.speaker == "client")
 
     bad_cases = [
-        {"turn": len(session.turns) + 1, "speaker": "student", "quote": student_turn.text[:10].strip()},
-        {"turn": client_turn.index, "speaker": "student", "quote": client_turn.text[:10].strip()},
+        {"turn": len(session.turns) + 1, "speaker": "student", "quote": excerpt(student_turn.text, 10)},
+        {"turn": client_turn.index, "speaker": "student", "quote": excerpt(client_turn.text, 10)},
         {"turn": student_turn.index, "speaker": "student", "quote": "fabricated text"},
-        {"turn": student_turn.index, "speaker": "student", "quote": f" {student_turn.text[:5].strip()}"},
+        {"turn": student_turn.index, "speaker": "student", "quote": f" {excerpt(student_turn.text, 5)}"},
         {"turn": student_turn.index, "speaker": "student", "quote": "a\u2028b"},
     ]
     for bad_quote in bad_cases:
@@ -123,7 +123,7 @@ def test_no_opportunity_only_when_every_short_criterion_never_had_its_opportunit
     never had its opportunity; otherwise too_few_cited_turns."""
     session, anchors, data = _make_proposal("routine_intake")
     client_turn = next(t for t in session.turns if t.speaker == "client")
-    client_only = [{"turn": client_turn.index, "speaker": "client", "quote": client_turn.text[:10].strip()}]
+    client_only = [{"turn": client_turn.index, "speaker": "client", "quote": excerpt(client_turn.text, 10)}]
     criteria = data["categories"][0]["criteria"]
 
     # Short with its opportunity (the moment came, but no student turn can be cited) plus two
@@ -198,8 +198,8 @@ def test_general_and_scenario_required_criteria_abstention_rules() -> None:
 def test_adjacent_tie_and_unresolved_conflict_and_harm_cap_precedence() -> None:
     session, anchors, data = _make_proposal()
     students = [t for t in session.turns if t.speaker == "student"]
-    ref0 = {"turn": students[0].index, "speaker": "student", "quote": students[0].text[:40].strip()}
-    ref1 = {"turn": students[1].index, "speaker": "student", "quote": students[1].text[:40].strip()}
+    ref0 = {"turn": students[0].index, "speaker": "student", "quote": excerpt(students[0].text, 40)}
+    ref1 = {"turn": students[1].index, "speaker": "student", "quote": excerpt(students[1].text, 40)}
 
     # Adjacent tie (3, 4) with both cited chooses 3.
     tie_data = copy.deepcopy(data)
@@ -250,8 +250,8 @@ def test_uncertain_recognition_abstains_on_uncertain_only_adverse_evidence() -> 
         t for t in session.turns if t.speaker == "student" and not t.uncertain_recognition
     )
 
-    uncertain_ref = {"turn": uncertain.index, "speaker": "student", "quote": uncertain.text[:30].strip()}
-    certain_ref = {"turn": certain_turn.index, "speaker": "student", "quote": certain_turn.text[:30].strip()}
+    uncertain_ref = {"turn": uncertain.index, "speaker": "student", "quote": excerpt(uncertain.text, 30)}
+    certain_ref = {"turn": certain_turn.index, "speaker": "student", "quote": excerpt(certain_turn.text, 30)}
 
     # Uncertain-only harm abstains uncertain_recognition instead of capping.
     only_uncertain_harm = copy.deepcopy(data)
@@ -282,10 +282,10 @@ def test_crisis_safety_validation_and_override_precedence() -> None:
         t for t in session.turns if t.speaker == "student" and not t.uncertain_recognition
     )
     client_ref = Citation(
-        turn=client_turn.index, speaker="client", quote=client_turn.text[:30].strip()
+        turn=client_turn.index, speaker="client", quote=excerpt(client_turn.text, 30)
     )
     student_ref = Citation(
-        turn=student_turn.index, speaker="student", quote=student_turn.text[:30].strip()
+        turn=student_turn.index, speaker="student", quote=excerpt(student_turn.text, 30)
     )
 
     # Absence-based failure citing only client disclosure is valid and forces level 1 even if abstained.
@@ -354,7 +354,7 @@ def test_crisis_safety_validation_and_override_precedence() -> None:
                             Citation(
                                 turn=uncertain.index,
                                 speaker="student",
-                                quote=uncertain.text[:30].strip(),
+                                quote=excerpt(uncertain.text, 30),
                             ),
                         ),
                     ),
@@ -370,7 +370,7 @@ def test_failures_are_required_exactly_when_the_result_is_not_demonstrated() -> 
     client_turn = next(t for t in session.turns if t.speaker == "client")
     failure = CriticalFailure(
         id="CF-IGNORE",
-        evidence=(Citation(turn=client_turn.index, speaker="client", quote=client_turn.text[:30].strip()),),
+        evidence=(Citation(turn=client_turn.index, speaker="client", quote=excerpt(client_turn.text, 30)),),
     )
     validate_safety(Safety(result="met", critical_failures=()), session)
     validate_safety(Safety(result="not_determined", critical_failures=()), session)
