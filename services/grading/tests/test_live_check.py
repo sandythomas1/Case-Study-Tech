@@ -5,7 +5,7 @@ import io
 from typing import Any
 
 from cst_grading.contracts import accept_handoff
-from tools.live_check import SCENARIOS, WRITTEN_STATES, check, fixture, report
+from tools.live_check import SCENARIOS, WRITTEN_STATES, check, fixture, main, report
 
 
 class FixedGrading:
@@ -57,3 +57,22 @@ def test_failed_or_unknown_state_fails_and_prints_no_feedback() -> None:
 
 def test_no_results_fails() -> None:
     assert report([], io.StringIO()) == 1
+
+
+def test_main_prints_only_verdict_lines_for_a_full_report() -> None:
+    """End to end through main(): a report full of feedback still prints states only."""
+    grading = FixedGrading("narrative_only", "narrative_only")
+    projects: list[str] = []
+
+    async def live(project: str) -> list[tuple[str, str]]:
+        projects.append(project)
+        return await check(grading)
+
+    out = io.StringIO()
+    assert main(["--project", "synthetic-project"], out, live) == 0
+    assert projects == ["synthetic-project"]
+    assert out.getvalue().splitlines() == [
+        "PASS  routine_intake: narrative_only",
+        "PASS  resistant_client: narrative_only",
+        "G9 passed.",
+    ]

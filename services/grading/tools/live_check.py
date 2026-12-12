@@ -3,8 +3,9 @@
 Catches a provider response change (such as the #213 `thoughtSignature` field) before a rollout,
 because every unit test uses a synthetic grader. It runs the grading code in this checkout locally
 with your Application Default Credentials against the pinned Agent Platform model. It sends only
-the repository's synthetic handoff fixtures, stores nothing and prints one line per scenario: the
-report state, never feedback text, tokens or response bodies.
+the repository's synthetic handoff fixtures and stores nothing. It prints one line per scenario
+with the report state, beside the service's content-free log lines (event, synthetic session id,
+duration). It never prints feedback text, tokens or response bodies.
 
 Run from services/grading:  uv run python tools/live_check.py --project casestudy-tech-dev-2e03d0
 Exit 0 when every scenario returns a written report, 1 otherwise.
@@ -15,7 +16,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import sys
-from collections.abc import Sequence
+from collections.abc import Callable, Coroutine, Sequence
 from pathlib import Path
 from typing import Any, Protocol, TextIO
 
@@ -79,11 +80,12 @@ async def _live(project: str) -> list[tuple[str, str]]:
         await grader.aclose()
 
 
-def main(argv: Sequence[str] | None = None, out: TextIO = sys.stdout) -> int:
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+def main(argv: Sequence[str] | None = None, out: TextIO = sys.stdout,
+         live: Callable[[str], Coroutine[Any, Any, list[tuple[str, str]]]] = _live) -> int:
+    parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     parser.add_argument("--project", required=True, help="GCP project that hosts Agent Platform")
     args = parser.parse_args(argv)
-    return report(asyncio.run(_live(args.project)), out)
+    return report(asyncio.run(live(args.project)), out)
 
 
 if __name__ == "__main__":

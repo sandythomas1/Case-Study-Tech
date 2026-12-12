@@ -386,7 +386,8 @@ G9 is the only check that calls the model. Every unit test uses a synthetic grad
 prove identity and permissions, so none of them would notice the model changing the shape of its
 answer (#213: a `thoughtSignature` field made every live grade fail as "We couldn't prepare your
 feedback"). G9 runs the grading code in your checkout locally, with your own login, on the
-repository's synthetic handoff fixtures. It stores nothing and prints only each report's state. Any
+repository's synthetic handoff fixtures. It stores nothing and prints each report's state beside the
+service's content-free log lines, never feedback text. Any
 `FAIL` (`failed` or an unknown state) means the image would fail every session: don't promote it,
 and leave live grading as it is.
 
