@@ -16,6 +16,7 @@ const preparationHeading = 'Prepare to meet Jordan';
 const startInText = 'Start in text';
 const sessionStartFailed = "We couldn't start your session.";
 const noSession = 'No practice session is open.';
+const noReport = 'No feedback report is open.';
 
 beforeEach(async () => {
   process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID = 'test-web-client-id';
@@ -67,13 +68,14 @@ describe('student navigation preview before sign-in', () => {
 describe('student navigation preview after sign-in', () => {
   beforeEach(signInForTest);
 
-  it.each([
-    ['/library/report', 'Report', 'Back to Session', '/library/session'],
-  ])('opens %s directly and provides a working backward destination', async (path, title, back, destination) => {
-    await renderRouter('./src/app', { initialUrl: path });
-    expect(screen.getByRole('header', { name: title })).toBeVisible();
-    await fireEvent.press(screen.getByRole('link', { name: back }));
-    expect(screen).toHavePathname(destination);
+  it('opens the report directly, says none is open, hides the tab bar, and goes back to Library', async () => {
+    await renderRouter('./src/app', { initialUrl: '/library/report' });
+    expect(screen.getByRole('heading', { name: noReport })).toBeVisible();
+    expect(screen.queryByText(previewNotice)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Library' })).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: 'Back to library' }));
+    await waitFor(() => expect(screen).toHavePathname('/library'));
+    expect(screen.getByRole('button', { name: 'Library', selected: true })).toBeVisible();
   });
 
   it('opens the session directly, says none is open, and goes back to Library', async () => {
@@ -129,7 +131,7 @@ describe('student navigation preview after sign-in', () => {
   });
 
   it.each([
-    ['/library/report', 'Report'], ['/history', 'Score history'], ['/account', 'Account'],
+    ['/history', 'Score history'], ['/account', 'Account'],
   ])('discloses preview limitations when %s opens directly', async (path, title) => {
     await renderRouter('./src/app', { initialUrl: path });
     expect(screen.getByRole('header', { name: title })).toBeVisible();

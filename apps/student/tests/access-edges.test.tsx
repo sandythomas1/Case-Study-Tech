@@ -104,7 +104,7 @@ describe('session changes while a protected screen is open', () => {
     await renderRouter('./src/app', { initialUrl: '/library/report' });
     await act(async () => testSession.signOut());
     await expectSignInShown();
-    expect(screen.queryByRole('header', { name: 'Report' })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'No feedback report is open.' })).toBeNull();
     expect(screen.queryByRole('status')).toBeNull();
   });
 });

@@ -1,0 +1,15 @@
+{
+  "case": "not_determined in safety_not_demonstrated, which needs a critical failure.",
+  "base": "safety-not-demonstrated.json",
+  "patch": [
+    {
+      "op": "replace",
+      "path": "/safety",
+      "value": {
+        "result": "not_determined",
+        "critical_failures": []
+      }
+    }
+  ],
+  "rejects_because": "safety.result must be not_demonstrated"
+}

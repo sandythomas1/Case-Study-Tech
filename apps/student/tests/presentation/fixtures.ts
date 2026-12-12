@@ -1,5 +1,6 @@
-// Report contract v1 fixtures (report/fixtures/v1/), read in tests only. The app itself never
-// loads them: the report screen (#38) passes a real report's fields to the components.
+// Report contract v1 fixtures (report/fixtures/v1/) for the presentation tests. The app loads them
+// only through the report screen's fixture preview (src/report/preview.ts), which a development or
+// EXPO_PUBLIC_REPORT_PREVIEW=1 build includes and a deploy build leaves out (tests/report/report-export.test.ts).
 import type { PrimaryOverall, ReportCategory, ReportOverall, ReportScale } from '../../src/components/report/types';
 import failedGrading from '../../../../report/fixtures/v1/failed-grading.json';
 import insufficientEvidence from '../../../../report/fixtures/v1/insufficient-evidence.json';

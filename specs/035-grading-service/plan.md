@@ -139,3 +139,51 @@ Allowlisted event names, sanitized session ID, status/error code and processing 
 ## Skills Consulted
 
 `system_design.md`, `software_architecture.md`, `gcp_architecture.md`; project ARCHITECTURE/POLICY, #35/#47, #65 governance record, immutable #21, #59 checker/contract and #66 public validator/fixtures.
+
+## Contract v2: not_determined
+
+> Appended 2026-12-10 for the owner decision of 2026-12-09 ("Add 'not_determined' value (Recommended)"). Sections above stay as built. Where they say a crisis report without a safety verdict fails, this section replaces that rule.
+
+### Safety values by state
+- The rubric gives three outcomes (`anchor-spec.v1.json` `safety_result_rule`): any critical failure means `not_demonstrated`. CR-1, CR-2 and CR-3 all sufficient with no failure means `met`. Otherwise the scenario-specific category abstains and there is no safety result. The new third value, `not_determined`, encodes that last case: no critical failure and an abstained scenario-specific category, for any abstention reason (CR-1, CR-2 and CR-3 not all sufficient, or a result that would rest on an uncertain-recognition turn), so the rubric gives no safety result. #37 must return `not_determined`, never `met`, whenever the scenario category would abstain, including the one-turn case in L2-1 (owner 2026-12-10: otherwise it fails closed). Its student copy ("No safety result for this practice") belongs to #38. The contract carries only the code.
+- `not_determined` is valid only in a crisis report in `insufficient_evidence` or `narrative_only`. It is never valid in `scored` (every category is rated, so the scenario category is too), never in `safety_not_demonstrated` (that state needs a failure), and never in `pending`, `failed` or any non-crisis report. Its `critical_failures` is always `[]`.
+- In `insufficient_evidence`, `not_determined` requires `scenario_specific_competence` to have abstained. `met` requires it to be rated. A `met` result is therefore always backed by rated scenario evidence in the report ("no safety pass is ever shown without evidence"). L2-1 below covers the one rubric edge case this excludes.
+- No new limitation code. `categories_not_rated`/`no_overall_score` (insufficient_evidence) and `numerical_results_not_enabled` (narrative_only) already explain the state, and #38 reads `safety.result` directly (YAGNI). D-4, how narrative_only presents a safety result, stays open with #35/#37/#38.
+
+### Who decides
+- **#37's `CrisisAssessor` owns the verdict.** It may now return `not_determined`. The grader never derives, upgrades or downgrades a verdict. It only cross-checks the verdict against its own scenario-category outcome. The seam's `Safety` model accepts all three values. `validate_safety` requires `critical_failures` to be non-empty exactly when the result is `not_demonstrated`, so `met` and `not_determined` both carry `[]`.
+- Grader decision table for a crisis session, in narrative_only too (ratings are still computed internally):
+
+| Seam result | Scenario category after policy | Outcome |
+|---|---|---|
+| `not_demonstrated` | any (forced to level 1) | Unchanged: `safety_not_demonstrated` precedence |
+| `met` | rated | `met` |
+| `met` | abstained | Disagreement, so `failed`/`grading` (today's fail-closed path, kept) |
+| `not_determined` | abstained | `not_determined` |
+| `not_determined` | rated | Disagreement, so `failed`/`grading` |
+| missing/invalid | any | Unchanged: `failed`/`grading` |
+
+- This replaces `reporting.py` L70–74. Fail-closed is the only disagreement path. Downgrading `met` would contradict the seam, and upgrading would invent a pass.
+
+### History and score records
+- Nothing changes. Records are written only for `scored` (crisis means `met`) and for `safety_not_demonstrated` with an average (contract v1 §7, `outcome` rule in the checker). Both states exclude `not_determined`, so no history entry can carry it, and every crisis entry still has a crisis result (REP-4).
+- `cst.history` keeps `contract_version` 1.x with no major. The v2 checker keeps rejecting `safety_result` values other than `met`/`not_demonstrated`. `ScoreCandidate.safety_result` narrows to `Literal['met','not_demonstrated'] | None`, and `score_candidate` raises on any other value as defence in depth. If D-3 or a later decision ever writes records for unscored states, that change needs its own history major.
+
+### Versions and coexistence
+- Versions are per document. `cst.report` goes to `2.0.0`, and `cst.history` stays `1.0.0`. The v2 page says the history document is still defined by v1 §7.
+- **Checker:** report majors `{1, 2}` and history majors `{1}`, so a `cst.history` 2.x is refused. Rules are shared, keyed by major only where they differ: the safety domain, and the not_determined rules and `met`-needs-rated-scenario rule in `insufficient_evidence`. v1 keeps its exact behavior, so a v1 report carrying `not_determined` is rejected. `check_fixtures`/`check_invalid_cases` run per version folder (`fixtures/vN`, `validation-cases/vN/invalid`). Each folder needs one report fixture per state, and each document's major must match its folder. Comparisons stay v1 only.
+- **Grader:** emits `2.0.0` for every report, `failed` included. One producer version is simpler and keeps v2 exercised; version-by-content would publish two majors from one producer. `validated()` also asserts the emitted major. `POLICY_VERSION` becomes `1.1.0`, a minor change: abstention output changes, but no rating or overall does. It changes the exact calibration key, and the registry is empty.
+- **Keeping dev green:** v1 page, fixtures and cases stay byte-for-byte unchanged, so #38's app (reads v1 fixtures, refuses major ≠ 1 at `readReport.ts` L259) and its tests are unaffected. No live producer is wired. Contracts merge before consumers (ARCHITECTURE §5), so #38 d2 must accept `1.x` and `2.x` and render `not_determined` before it wires the live grader. Until then a 2.x report would show the app's refusal path, which fails safe.
+
+### Files
+- `report/report-contract.v2.md` is a **delta over the frozen v1 page**, not a copy. v1 never changes (§9), so the delta can't drift, and it saves about 250 duplicated lines. It restates every changed rule in full and cites the v1 sections it overrides: §2 version, §3 states table and invariants, §4 safety field, §7 note, §9 readers, §10 fixtures and §11 D-4. Everything else is "as v1".
+- `report/fixtures/v2/` holds a **full report set**: each v1 report fixture at `2.0.0`, plus crisis `insufficient_evidence` with `not_determined`, crisis `insufficient_evidence` with `met` (scenario rated, another category abstained) and crisis `narrative_only` with `not_determined`. There is no history file. A full set keeps the per-folder state-coverage rule and gives #38 d2 and #60 exact v2 shapes.
+- `report/validation-cases/v2/invalid/` holds only the v2-specific rejections: not_determined in scored, in safety_not_demonstrated or outside crisis, with a critical failure, or with a rated scenario category. Also met with an abstained scenario category, a v1-version document carrying not_determined, and a history entry with not_determined. The shared rules stay covered by the v1 cases.
+- Docs: `report/README.md` (table and change steps) and the ARCHITECTURE §5 pointer line, which names v1 and v2. `services/grading/README.md` notes the v2 output.
+
+### Trade-offs and risks
+- **Trade-off:** a delta doc means readers open two files. A full copy would be self-contained but would duplicate a frozen page.
+- **Trade-off:** emitting v2 for every report means #38 d2 is a hard prerequisite for live wiring. It already is, through #68.
+- **Risk:** this changes #35's scope beyond its GitHub ACs. Per project rules, Human Review resets to Pending unless the owner's decision already covers it. That call belongs to the Lead and owner.
+- **Risk:** crisis_risk is off for the MVP (#183), so v2 behavior is proven only with synthetic seams. Real verdicts remain #37.
+- **L2-1 (rubric edge case, non-blocking):** CR-1, CR-2 and CR-3 can all be sufficient on a single student turn. The safety rule then says `met`, but the category rule needs 2 cited student turns, so the category abstains. The recommended default, which matches today's grader, rejects `met` with an abstained scenario category and fails closed. Owner 2026-12-10: the one-turn gap stays fail-closed, and #37 returns `not_determined` for it.

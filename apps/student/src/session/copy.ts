@@ -162,6 +162,17 @@ export const sessionCopy = {
       title: "Your last turn didn't go through.",
       body: "Your conversation is still here. Say it again when you're ready. If it keeps happening, check your internet connection.",
     },
+    // Voice or transcription dropped, with the conversation still intact in app memory (#44, REC-1, row 12).
+    // `body` adds REC-4's explicit "No score has been saved."; `retrying` and `stillUnavailable` are new
+    // recovery strings for #44 Deep review.
+    interrupted: {
+      eyebrow: 'Connection interrupted',
+      title: 'Voice connection dropped. Your conversation is safe.',
+      body: 'Everything said so far is still here. No score has been saved.',
+      retry: 'Retry voice',
+      retrying: 'Checking voice…',
+      stillUnavailable: 'Voice connection is still unavailable. Retry voice, or continue in text.',
+    },
     // Offline in voice, under the existing "You're offline." title: listening waits for the connection.
     offline: {
       body: "Practice requires an internet connection. Your conversation is still here, and the time keeps running. You can keep talking when you're back online.",
@@ -182,6 +193,17 @@ export const sessionCopy = {
       modes: 'Voice and text are available',
       temporary: 'Audio and conversation are temporary. Only scores are retained.',
     },
+  },
+  // The strip under the session header once a turn drew the conduct warning, for the rest of the
+  // session (#33, SAF-2, capture *-15).
+  conductWarning: { title: 'Please keep language respectful.', body: 'Repeating this will end the session.' },
+  // The safeguards ended the session (#33, SAF-1, SAF-2, capture *-16). The report's conduct card
+  // reads the same eyebrow, heading and body (W65, W76, W79).
+  conductEnded: {
+    eyebrow: 'Session ended',
+    title: 'This session has ended. No score was generated or saved.',
+    body: "Your conversation has been cleared and wasn't saved.",
+    action: 'Return to scenarios',
   },
   lost: {
     eyebrow: 'Attempt interrupted',

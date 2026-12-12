@@ -147,15 +147,7 @@ class AgentPlatformPersona:
         self._url = endpoint_url(project=project, location=location, model=model)
         self._tokens = tokens
         self._deadline_s = deadline_s
-        # One pooled client. No redirects and no proxy or CA settings from the
-        # environment: the request may only reach the closed host map (T4).
-        self._client = httpx.AsyncClient(
-            transport=transport,
-            follow_redirects=False,
-            trust_env=False,
-            verify=True,
-            timeout=httpx.Timeout(deadline_s),
-        )
+        self._client = pinned_client(transport, deadline_s)
 
     def __repr__(self) -> str:
         return "AgentPlatformPersona()"
@@ -188,27 +180,50 @@ class AgentPlatformPersona:
         await self._client.aclose()
 
     async def _post(self, token: str, body: dict[str, Any]) -> tuple[int, bytes | None]:
-        """The status and, for a 2xx only, the decoded body up to the cap.
+        return await post_capped(self._client, self._url, token, body)
 
-        Any other status, or a body over the cap, gives ``None``: a failed
-        call's body is never read.
-        """
-        async with self._client.stream(
-            "POST",
-            self._url,
-            json=body,
-            headers={"Authorization": f"Bearer {token}"},
-        ) as response:
-            if not 200 <= response.status_code < 300:
+
+def pinned_client(
+    transport: httpx.AsyncBaseTransport | None, deadline_s: float
+) -> httpx.AsyncClient:
+    """One pooled client for the closed host map, shared by the conduct adapter.
+
+    No redirects and no proxy or CA settings from the environment: the request
+    may only reach the closed host map (T4).
+    """
+    return httpx.AsyncClient(
+        transport=transport,
+        follow_redirects=False,
+        trust_env=False,
+        verify=True,
+        timeout=httpx.Timeout(deadline_s),
+    )
+
+
+async def post_capped(
+    client: httpx.AsyncClient, url: str, token: str, body: dict[str, Any]
+) -> tuple[int, bytes | None]:
+    """The status and, for a 2xx only, the decoded body up to the cap.
+
+    Any other status, or a body over the cap, gives ``None``: a failed call's
+    body is never read. Shared by the conduct adapter.
+    """
+    async with client.stream(
+        "POST",
+        url,
+        json=body,
+        headers={"Authorization": f"Bearer {token}"},
+    ) as response:
+        if not 200 <= response.status_code < 300:
+            return response.status_code, None
+        chunks: list[bytes] = []
+        size = 0
+        async for chunk in response.aiter_bytes():
+            size += len(chunk)
+            if size > MAX_RESPONSE_BYTES:
                 return response.status_code, None
-            chunks: list[bytes] = []
-            size = 0
-            async for chunk in response.aiter_bytes():
-                size += len(chunk)
-                if size > MAX_RESPONSE_BYTES:
-                    return response.status_code, None
-                chunks.append(chunk)
-            return response.status_code, b"".join(chunks)
+            chunks.append(chunk)
+        return response.status_code, b"".join(chunks)
 
 
 def _reply_text(raw: bytes, status: int) -> str:

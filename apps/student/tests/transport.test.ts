@@ -170,6 +170,7 @@ describe('session service codes', () => {
     [409, 'session_expired'],
     [409, 'turn_limit_reached'],
     [503, 'persona_unavailable'],
+    [503, 'conduct_unavailable'],
   ];
 
   describe.each(sessionRoutes)('on %s', (route) => {
@@ -197,6 +198,7 @@ describe('session service codes', () => {
     [409, 'persona_unavailable'],
     [404, 'state_invalid'],
     [503, 'session_expired'],
+    [409, 'conduct_unavailable'],
     [400, 'scenario_unavailable'],
     [403, 'invalid_turn'],
     [409, 'opt_in_required'],

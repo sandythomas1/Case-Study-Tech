@@ -1,12 +1,13 @@
 """Strict proposal parsing tests: extra-forbid, no policy fields, bounded repr."""
 
 import json
+from typing import Literal, get_type_hints
 
 import pytest
 from pydantic import ValidationError
 
 from cst_grading.contracts import accept_handoff, load_anchors
-from cst_grading.models import Proposal, parse_proposal, strict_json
+from cst_grading.models import Proposal, Safety, parse_proposal, strict_json
 from cst_grading.ports import ScoreCandidate
 from tests.fakes import handoff, proposal_dict
 
@@ -114,6 +115,23 @@ def test_abstained_proposal_rejects_unresolved_conflict_shortcut() -> None:
     }
     with pytest.raises(ValidationError):
         parse_proposal(json.dumps(data).encode("utf-8"))
+
+
+@pytest.mark.parametrize("result", ["met", "not_demonstrated", "not_determined"])
+def test_safety_seam_accepts_the_three_contract_v2_results(result: str) -> None:
+    safety = Safety.model_validate_json(json.dumps({"result": result, "critical_failures": []}))
+    assert safety.result == result
+
+
+@pytest.mark.parametrize("result", ["undetermined", "unknown", "", None, True])
+def test_safety_seam_rejects_any_other_result(result: object) -> None:
+    with pytest.raises(ValidationError):
+        Safety.model_validate_json(json.dumps({"result": result, "critical_failures": []}))
+
+
+def test_score_candidate_safety_result_never_admits_not_determined() -> None:
+    hints = get_type_hints(ScoreCandidate)
+    assert hints["safety_result"] == Literal["met", "not_demonstrated"] | None
 
 
 def test_repr_hides_transcript_quotes_feedback_and_routing_identity() -> None:

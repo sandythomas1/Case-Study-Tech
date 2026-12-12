@@ -31,13 +31,15 @@ const preparationHeading = "This scenario isn't available.";
 // The screens whose title is a heading rather than a preview header.
 // A session opened without a start from Preparation says none is open (#32).
 const sessionHeading = 'No practice session is open.';
-const headingTitles = [libraryHeading, preparationHeading, sessionHeading];
+// A report opened with none in memory says none is open (#38).
+const reportHeading = 'No feedback report is open.';
+const headingTitles = [libraryHeading, preparationHeading, sessionHeading, reportHeading];
 
 const protectedRoutes = [
   ['/library', libraryHeading],
   ['/library/preparation', preparationHeading],
   ['/library/session', sessionHeading],
-  ['/library/report', 'Report'],
+  ['/library/report', reportHeading],
   ['/history', 'Score history'],
   ['/account', 'Account'],
 ];

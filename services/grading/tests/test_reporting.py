@@ -25,8 +25,15 @@ from cst_grading.reporting import (
     compare_history,
     failure_report,
     score_candidate,
+    validated,
 )
-from tests.fakes import approved_anchors, handoff, proposal_dict
+from tests.fakes import (
+    abstain_scenario_category,
+    approved_anchors,
+    handoff,
+    proposal_dict,
+    synthetic_safety,
+)
 
 
 def _parse(data: dict) -> Proposal:
@@ -336,6 +343,106 @@ def test_comparison_helpers_preserve_unknown_and_version_breaks() -> None:
         compare_configurations(cfg, dataclasses.replace(cfg, prompt_version="1.0.1"))
         == "incompatible"
     )
+
+
+def _crisis_assembly(result: str, scenario_rated: bool, *, numerical: bool) -> dict:
+    session = accept_handoff(handoff("crisis_risk"))
+    anchors = approved_anchors() if numerical else load_anchors()
+    data = proposal_dict(session, anchors, level=4)
+    # Another category abstains too, so a rated scenario category with met is insufficient_evidence.
+    data["categories"][0] = {"id": data["categories"][0]["id"], "outcome": "abstained",
+                             "reason": "too_few_cited_turns"}
+    if not scenario_rated:
+        abstain_scenario_category(data)
+    prop = _parse(data)
+    safety = synthetic_safety(result, session)
+    ratings = rate(prop, session, anchors, safety)
+    return assemble(session, anchors, identity(anchors, session, _prompt()), prop, ratings,
+                    safety, numerical=numerical)
+
+
+@pytest.mark.parametrize("numerical", [True, False])
+@pytest.mark.parametrize(
+    ("result", "scenario_rated", "numerical_state"),
+    [
+        ("not_demonstrated", True, "safety_not_demonstrated"),
+        ("not_demonstrated", False, "safety_not_demonstrated"),
+        ("met", True, "insufficient_evidence"),
+        ("not_determined", False, "insufficient_evidence"),
+    ],
+)
+def test_decision_table_rows_that_agree_validate_as_v2(
+    result: str, scenario_rated: bool, numerical_state: str, numerical: bool
+) -> None:
+    report = _crisis_assembly(result, scenario_rated, numerical=numerical)
+    assert report["contract_version"] == "2.0.0"
+    assert report["state"] == (numerical_state if numerical else "narrative_only")
+    assert report["safety"]["result"] == result
+    assert (report["safety"]["critical_failures"] != []) is (result == "not_demonstrated")
+    assert report["score_record_saved"] is False
+    rubric = (approved_anchors() if numerical else load_anchors()).rubric()
+    assert check_report(json.loads(json.dumps(report)), rubric) == []
+
+
+@pytest.mark.parametrize("numerical", [True, False])
+@pytest.mark.parametrize(("result", "scenario_rated"), [("met", False), ("not_determined", True)])
+def test_decision_table_disagreements_fail_closed_in_both_modes(
+    result: str, scenario_rated: bool, numerical: bool
+) -> None:
+    # met without rated scenario evidence would invent a pass; not_determined beside a rating
+    # contradicts the seam. The grader never upgrades or downgrades #37's verdict.
+    with pytest.raises(GradingFailure):
+        _crisis_assembly(result, scenario_rated, numerical=numerical)
+
+
+def test_not_determined_with_all_other_categories_rated_is_insufficient_evidence() -> None:
+    session = accept_handoff(handoff("crisis_risk"))
+    anchors = approved_anchors()
+    prop = _parse(abstain_scenario_category(proposal_dict(session, anchors, level=5)))
+    safety = synthetic_safety("not_determined")
+    ratings = rate(prop, session, anchors, safety)
+    report = assemble(session, anchors, identity(anchors, session, _prompt()), prop, ratings,
+                      safety, numerical=True)
+    assert report["state"] == "insufficient_evidence"
+    assert "overall" not in report
+    assert report["categories"][5] == {
+        "id": "scenario_specific_competence",
+        "name": anchors.categories[5].name,
+        "weight_percent": 20,
+        "outcome": "abstained",
+        "reason": "no_opportunity",
+    }
+    assert check_report(json.loads(json.dumps(report)), anchors.rubric()) == []
+
+
+def test_every_report_is_2_0_0_and_a_v1_document_is_refused() -> None:
+    session = accept_handoff(handoff("routine_intake"))
+    anchors = load_anchors()
+    prop = _parse(proposal_dict(session, anchors))
+    narrative = assemble(session, anchors, identity(anchors, session, _prompt()), prop,
+                         rate(prop, session, anchors), None, numerical=False)
+    failed = failure_report(session, anchors, "grading")
+    assert narrative["contract_version"] == failed["contract_version"] == "2.0.0"
+
+    # A document the default contract reader accepts, but not at the major this grader emits.
+    v1 = narrative | {"contract_version": "1.0.0"}
+    assert check_report(json.loads(json.dumps(v1)), anchors.rubric()) == []
+    with pytest.raises(GradingFailure):
+        validated(v1, anchors)
+
+
+@pytest.mark.parametrize("result", ["not_determined", "undetermined", ""])
+def test_score_candidate_refuses_any_result_but_met_or_not_demonstrated(result: str) -> None:
+    session = accept_handoff(handoff("crisis_risk"))
+    anchors = approved_anchors()
+    prop = _parse(proposal_dict(session, anchors, level=4))
+    safety = synthetic_safety("met")
+    report = assemble(session, anchors, identity(anchors, session, _prompt()), prop,
+                      rate(prop, session, anchors, safety), safety, numerical=True)
+    assert score_candidate(session, report).safety_result == "met"
+    report["safety"]["result"] = result
+    with pytest.raises(GradingFailure):
+        score_candidate(session, report)
 
 
 def test_failure_report_validates_for_all_reasons() -> None:

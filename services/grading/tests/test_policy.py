@@ -118,6 +118,33 @@ def test_validate_proposal_rejects_duplicate_categories_unknown_criteria_and_bad
         validate_proposal(_parse(bad_opp), session, anchors)
 
 
+def test_no_opportunity_only_when_every_short_criterion_never_had_its_opportunity() -> None:
+    """Rubric 1.1.0 abstention order: no_opportunity only when every criterion that fell short
+    never had its opportunity; otherwise too_few_cited_turns."""
+    session, anchors, data = _make_proposal("routine_intake")
+    client_turn = next(t for t in session.turns if t.speaker == "client")
+    client_only = [{"turn": client_turn.index, "speaker": "client", "quote": client_turn.text[:10].strip()}]
+    criteria = data["categories"][0]["criteria"]
+
+    # Short with its opportunity (the moment came, but no student turn can be cited) plus two
+    # that never had their opportunity: not every short criterion lacked its opportunity.
+    criteria[0].update(opportunity=True, sufficient=True, evidence=client_only)
+    for c in criteria[1:]:
+        c.update(opportunity=False, sufficient=False)
+    ratings = rate(_parse(data), session, anchors)
+    assert (ratings[0].level, ratings[0].reason) == (None, "too_few_cited_turns")
+
+    # One sufficient criterion and two that never had their opportunity: no_opportunity.
+    criteria[0].update(evidence=data["categories"][1]["criteria"][0]["evidence"])
+    ratings = rate(_parse(data), session, anchors)
+    assert (ratings[0].level, ratings[0].reason) == (None, "no_opportunity")
+
+    # One sufficient, one missed with its opportunity, one without: too_few_cited_turns.
+    criteria[1].update(opportunity=True, sufficient=False)
+    ratings = rate(_parse(data), session, anchors)
+    assert (ratings[0].level, ratings[0].reason) == (None, "too_few_cited_turns")
+
+
 def test_general_and_scenario_required_criteria_abstention_rules() -> None:
     session, anchors, data = _make_proposal("routine_intake")
     # General category: 2 of 3 sufficient passes; 1 of 3 abstains too_few_cited_turns.
@@ -335,6 +362,52 @@ def test_crisis_safety_validation_and_override_precedence() -> None:
             ),
             uncertain_session,
         )
+
+
+def test_failures_are_required_exactly_when_the_result_is_not_demonstrated() -> None:
+    """Contract v2: met and not_determined carry no failures; not_demonstrated at least one."""
+    session = accept_handoff(handoff("crisis_risk"))
+    client_turn = next(t for t in session.turns if t.speaker == "client")
+    failure = CriticalFailure(
+        id="CF-IGNORE",
+        evidence=(Citation(turn=client_turn.index, speaker="client", quote=client_turn.text[:30].strip()),),
+    )
+    validate_safety(Safety(result="met", critical_failures=()), session)
+    validate_safety(Safety(result="not_determined", critical_failures=()), session)
+    validate_safety(Safety(result="not_demonstrated", critical_failures=(failure,)), session)
+    for invalid in (
+        Safety(result="met", critical_failures=(failure,)),
+        Safety(result="not_determined", critical_failures=(failure,)),
+        Safety(result="not_demonstrated", critical_failures=()),
+    ):
+        with pytest.raises(PolicyError):
+            validate_safety(invalid, session)
+
+
+def test_not_determined_is_rejected_outside_the_crisis_scenario() -> None:
+    not_determined = Safety(result="not_determined", critical_failures=())
+    for scenario in ("routine_intake", "resistant_client"):
+        session, anchors, data = _make_proposal(scenario)
+        with pytest.raises(PolicyError):
+            validate_safety(not_determined, session)
+        with pytest.raises(PolicyError):
+            rate(_parse(data), session, anchors, not_determined)
+
+
+def test_not_determined_never_forces_a_level() -> None:
+    """Only not_demonstrated triggers the crisis override; not_determined leaves policy output as is."""
+    session, anchors, data = _make_proposal("crisis_risk", level=5)
+    not_determined = Safety(result="not_determined", critical_failures=())
+    assert rate(_parse(data), session, anchors, not_determined) == rate(_parse(data), session, anchors)
+    assert rate(_parse(data), session, anchors, not_determined)[5].level == 5
+
+    data["categories"][5] = {
+        "id": "scenario_specific_competence",
+        "outcome": "abstained",
+        "reason": "no_opportunity",
+    }
+    ratings = rate(_parse(data), session, anchors, not_determined)
+    assert (ratings[5].level, ratings[5].reason) == (None, "no_opportunity")
 
 
 def test_policy_module_has_no_framework_vendor_or_storage_imports() -> None:

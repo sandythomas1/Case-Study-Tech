@@ -1,0 +1,23 @@
+{
+  "case": "not_determined that lists a critical failure.",
+  "base": "insufficient-evidence-crisis-not-determined.json",
+  "patch": [
+    {
+      "op": "replace",
+      "path": "/safety/critical_failures",
+      "value": [
+        {
+          "id": "CF-IGNORE",
+          "evidence": [
+            {
+              "turn": 6,
+              "speaker": "client",
+              "quote": "Some nights I think it would be easier not to wake up."
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "rejects_because": "not_determined has no critical failures"
+}

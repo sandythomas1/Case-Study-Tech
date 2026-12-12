@@ -6,8 +6,8 @@ import { MARKERS, leaks } from './support/auditMarkers';
 // through the conversation reducer. Whenever the phase is one the student can't continue from, the
 // conversation holds no turn, no state, no message in flight and no draft, and no marker at all.
 
-// Phases with no conversation: ended, lost, left, and a start that never began one.
-const FINAL = ['ended', 'lost', 'left', 'start-refused', 'start-failed'];
+// Phases with no conversation: ended, lost, left, ended for conduct, and a start that never began one.
+const FINAL = ['ended', 'lost', 'left', 'start-refused', 'start-failed', 'conduct-ended'];
 
 let at = 0;
 const actions: (() => ConversationAction)[] = [
@@ -20,7 +20,9 @@ const actions: (() => ConversationAction)[] = [
   () => ({ type: 'draft', text: `${MARKERS.draft} and ${MARKERS.turn}` }),
   () => ({ type: 'draft', text: '' }),
   () => ({ type: 'send' }),
-  () => ({ type: 'turn-result', result: { kind: 'reply', reply: MARKERS.reply, state: `${MARKERS.state}-1`, remainingMs: 1000 }, at: (at += 1) }),
+  () => ({ type: 'turn-result', result: { kind: 'reply', reply: MARKERS.reply, state: `${MARKERS.state}-1`, remainingMs: 1000, warning: false }, at: (at += 1) }),
+  () => ({ type: 'turn-result', result: { kind: 'reply', reply: MARKERS.reply, state: `${MARKERS.state}-2`, remainingMs: 1000, warning: true }, at: (at += 1) }),
+  () => ({ type: 'turn-result', result: { kind: 'conduct-ended' }, at: (at += 1) }),
   () => ({ type: 'turn-result', result: { kind: 'time-up' }, at: (at += 1) }),
   () => ({ type: 'turn-result', result: { kind: 'lost' }, at: (at += 1) }),
   () => ({ type: 'turn-result', result: { kind: 'turn-limit' }, at: (at += 1) }),
@@ -87,6 +89,7 @@ describe('every final state of a session holds no turn text (T7, R3)', () => {
     ['ended', [{ type: 'end' }, { type: 'end-result', result: { kind: 'ended', endedBy: 'student', reason: 'grading_unavailable' } }]],
     ['lost', [{ type: 'send' }, { type: 'turn-result', result: { kind: 'lost' }, at: 3 }]],
     ['left', [{ type: 'turn-result', result: { kind: 'left' }, at: 3 }]],
+    ['ended for conduct', [{ type: 'send' }, { type: 'turn-result', result: { kind: 'conduct-ended' }, at: 3 }]],
     ['abandoned', [{ type: 'abandon' }]],
     ['time-up and ended', [{ type: 'time-up' }, { type: 'end' }, { type: 'end-result', result: { kind: 'ended', endedBy: 'time_limit', reason: 'grading_unavailable' } }]],
   ] as [string, ConversationAction[]][])('drops a held conversation once %s', (_, finish) => {

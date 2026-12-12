@@ -1,5 +1,7 @@
 """Fakes for lifecycle tests: a settable clock, a scripted persona and a spy grader.
 
+The conduct classifier double lives in ``tests/conduct_fakes.py``.
+
 Everything is synthetic, and nothing touches the network or a store.
 """
 
@@ -10,7 +12,7 @@ from typing import Any
 
 from cst_session.grading import GradingUnavailable
 from cst_session.handoff import CompletedSession
-from cst_session.lifecycle import Sessions
+from cst_session.lifecycle import Sessions, Turned
 from cst_session.persona import (
     PersonaFailure,
     PersonaMessage,
@@ -20,6 +22,7 @@ from cst_session.persona import (
 from cst_session.scenarios import Catalogue, load_catalogue
 from cst_session.scenarios.prompts import Prompts, load_prompts
 from cst_session.state import StateCodec
+from tests.conduct_fakes import FakeConduct
 from tests.state_fixtures import KEY
 
 OWNER = "synthUid001"
@@ -88,6 +91,7 @@ class Harness:
     clock: FakeClock
     persona: FakePersona
     grader: SpyGrader
+    conduct: FakeConduct
     catalogue: Catalogue
     prompts: Prompts
     codec: StateCodec
@@ -97,12 +101,14 @@ def harness(
     *,
     catalogue: Catalogue | None = None,
     persona: FakePersona | None = None,
+    conduct: FakeConduct | None = None,
     key: bytes = KEY,
 ) -> Harness:
     clock = FakeClock()
     persona = persona if persona is not None else FakePersona()
     persona.clock = clock
     grader = SpyGrader()
+    conduct = conduct if conduct is not None else FakeConduct()
     catalogue = catalogue if catalogue is not None else load_catalogue()
     prompts = load_prompts()
     codec = StateCodec(key)
@@ -112,9 +118,10 @@ def harness(
         codec=codec,
         persona=persona,
         grader=grader,
+        conduct=conduct,
         clock=clock,
     )
-    return Harness(sessions, clock, persona, grader, catalogue, prompts, codec)
+    return Harness(sessions, clock, persona, grader, conduct, catalogue, prompts, codec)
 
 
 def with_release(catalogue: Catalogue, scenario_id: str, released: bool) -> Catalogue:
@@ -126,6 +133,15 @@ def with_release(catalogue: Catalogue, scenario_id: str, released: bool) -> Cata
             for scenario in catalogue.scenarios
         )
     )
+
+
+def crisis_released_catalogue() -> Catalogue:
+    """The committed catalogue with ``crisis_risk`` released, for crisis-path tests.
+
+    The shipped config holds crisis_risk back (owner decision CD-6, #183), but its
+    opt-in, persona, safeguards and refusals stay built and tested against this.
+    """
+    return with_release(load_catalogue(), "crisis_risk", released=True)
 
 
 def with_version(catalogue: Catalogue, scenario_id: str, version: str) -> Catalogue:
@@ -151,9 +167,11 @@ def started(h: Harness, scenario_id: str = "routine_intake", **kwargs: Any) -> s
 def take_turns(h: Harness, token: str, count: int, step_ms: int = 1_000) -> str:
     for number in range(count):
         h.clock.now += step_ms
-        token = run(
+        result = run(
             h.sessions.turn(
                 owner_uid=OWNER, state=token, text=f"Student turn {number}."
             )
-        ).state
+        )
+        assert isinstance(result, Turned)
+        token = result.state
     return token

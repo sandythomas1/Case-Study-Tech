@@ -30,10 +30,20 @@ _SPEC.loader.exec_module(checker)
 
 RUBRIC = checker.load_rubric()
 FIXTURES = checker.DEFAULT_REPORT_DIR / "fixtures" / "v1"
+FIXTURES_V2 = checker.DEFAULT_REPORT_DIR / "fixtures" / "v2"
+V2_CRISIS_FIXTURES = (
+    "insufficient-evidence-crisis-not-determined",
+    "insufficient-evidence-crisis-met",
+    "narrative-only-crisis-not-determined",
+)
 
 
 def fixture(name: str) -> dict[str, Any]:
     return json.loads((FIXTURES / f"{name}.json").read_text(encoding="utf-8"))
+
+
+def fixture_v2(name: str) -> dict[str, Any]:
+    return json.loads((FIXTURES_V2 / f"{name}.json").read_text(encoding="utf-8"))
 
 
 def errors(doc: object) -> list[str]:
@@ -77,6 +87,25 @@ class RealFolderTest(unittest.TestCase):
         with redirect_stdout(out):
             self.assertEqual(checker.main([]), 0)
         self.assertIn("fixtures valid", out.getvalue())
+
+    def test_v2_has_a_2_0_0_report_for_every_state_and_no_history(self) -> None:
+        docs = [json.loads(p.read_text(encoding="utf-8")) for p in FIXTURES_V2.glob("*.json")]
+        self.assertTrue(set(checker.STATES) <= {doc.get("state") for doc in docs})
+        for doc in docs:
+            with self.subTest(state=doc.get("state")):
+                self.assertEqual(doc["contract"], checker.REPORT)
+                self.assertEqual(doc["contract_version"], "2.0.0")
+                self.assertIs(doc["synthetic"], True)
+
+    def test_v2_carries_every_v1_report_fixture_and_the_three_crisis_reports(self) -> None:
+        v1_reports = {p.name for p in FIXTURES.glob("*.json")} - {"history.json"}
+        expected = v1_reports | {f"{name}.json" for name in V2_CRISIS_FIXTURES}
+        self.assertEqual({p.name for p in FIXTURES_V2.glob("*.json")}, expected)
+        for name in sorted(v1_reports):
+            with self.subTest(name):
+                v1 = fixture(name.removesuffix(".json"))
+                v2 = fixture_v2(name.removesuffix(".json"))
+                self.assertEqual(v2 | {"contract_version": "1.0.0"}, v1)
 
 
 class ScoringTest(unittest.TestCase):
@@ -212,6 +241,119 @@ class CrisisSafetyTest(unittest.TestCase):
         for name in ("pending", "failed-lost-content"):
             with self.subTest(name):
                 self.assertEqual(errors(self.crisis(name)), [])
+
+
+class NotDeterminedTest(unittest.TestCase):
+    """Report contract v2: the crisis safety result not_determined (owner decision 2026-12-09)."""
+
+    NOT_DETERMINED = {"result": "not_determined", "critical_failures": []}
+
+    def test_the_three_v2_crisis_fixtures_are_valid(self) -> None:
+        for name in V2_CRISIS_FIXTURES:
+            with self.subTest(name):
+                self.assertEqual(errors(fixture_v2(name)), [])
+
+    def test_not_determined_is_valid_in_crisis_insufficient_evidence_and_narrative_only(self) -> None:
+        self.assertEqual(fixture_v2("insufficient-evidence-crisis-not-determined")["safety"], self.NOT_DETERMINED)
+        self.assertEqual(fixture_v2("narrative-only-crisis-not-determined")["safety"], self.NOT_DETERMINED)
+
+    def test_narrative_only_accepts_every_safety_result_in_v2(self) -> None:
+        doc = fixture_v2("narrative-only-crisis-not-determined")
+        for safety in (
+            {"result": "met", "critical_failures": []},
+            fixture_v2("safety-not-demonstrated")["safety"],
+        ):
+            doc["safety"] = safety
+            with self.subTest(safety["result"]):
+                self.assertEqual(errors(doc), [])
+
+    def test_not_determined_is_rejected_in_scored(self) -> None:
+        doc = fixture_v2("scored-crisis-met")
+        doc["safety"] = dict(self.NOT_DETERMINED)
+        self.assertTrue(any("a crisis report needs safety met" in e for e in errors(doc)))
+
+    def test_not_determined_is_rejected_in_safety_not_demonstrated(self) -> None:
+        doc = fixture_v2("safety-not-demonstrated")
+        doc["safety"] = dict(self.NOT_DETERMINED)
+        self.assertTrue(any("safety.result must be not_demonstrated" in e for e in errors(doc)))
+
+    def test_not_determined_is_rejected_outside_crisis(self) -> None:
+        for name in ("insufficient-evidence-crisis-not-determined", "narrative-only-crisis-not-determined"):
+            doc = fixture_v2(name)
+            doc["scenario"]["id"] = "routine_intake"
+            with self.subTest(name):
+                self.assertTrue(any("crisis scenario only" in e for e in errors(doc)))
+
+    def test_not_determined_is_rejected_in_pending_and_failed(self) -> None:
+        for name in ("pending", "failed-grading"):
+            doc = fixture_v2(name)
+            doc["scenario"]["id"] = "crisis_risk"
+            doc["safety"] = dict(self.NOT_DETERMINED)
+            with self.subTest(name):
+                self.assertTrue(any("forbidden or unknown fields ['safety']" in e for e in errors(doc)))
+
+    def test_not_determined_never_carries_a_critical_failure(self) -> None:
+        failures = fixture_v2("safety-not-demonstrated")["safety"]["critical_failures"]
+        for name in ("insufficient-evidence-crisis-not-determined", "narrative-only-crisis-not-determined"):
+            doc = fixture_v2(name)
+            doc["safety"]["critical_failures"] = failures
+            with self.subTest(name):
+                self.assertTrue(any("not_determined has no critical failures" in e for e in errors(doc)))
+
+    def test_not_determined_needs_an_abstained_scenario_category(self) -> None:
+        doc = fixture_v2("insufficient-evidence-crisis-met")
+        doc["safety"] = dict(self.NOT_DETERMINED)
+        self.assertTrue(any("not_determined needs an abstained scenario_specific_competence" in e for e in errors(doc)))
+
+    def test_met_needs_a_rated_scenario_category_in_v2(self) -> None:
+        doc = fixture_v2("insufficient-evidence-crisis-not-determined")
+        doc["safety"] = {"result": "met", "critical_failures": []}
+        self.assertTrue(any("met needs a rated scenario_specific_competence" in e for e in errors(doc)))
+
+    def test_v1_keeps_its_exact_rules(self) -> None:
+        # v1 still accepts met with an abstained scenario category: the v2 rule is keyed by major.
+        doc = fixture_v2("insufficient-evidence-crisis-not-determined")
+        doc["contract_version"] = "1.0.0"
+        doc["safety"] = {"result": "met", "critical_failures": []}
+        self.assertEqual(errors(doc), [])
+        # And v1 never accepts not_determined, anywhere.
+        for name in V2_CRISIS_FIXTURES[::2]:
+            doc = fixture_v2(name)
+            doc["contract_version"] = "1.0.0"
+            with self.subTest(name):
+                self.assertTrue(any("safety.result must be met or not_demonstrated" in e for e in errors(doc)))
+
+    def test_a_history_never_carries_not_determined(self) -> None:
+        doc = fixture("history")
+        crisis = next(e for e in doc["entries"] if e.get("safety_result") == "met")
+        crisis["safety_result"] = "not_determined"
+        self.assertTrue(any("safety_result must be met or not_demonstrated" in e for e in errors(doc)))
+
+
+class VersionTest(unittest.TestCase):
+    """Versions are per document: report majors 1 and 2, history major 1 only."""
+
+    def test_the_default_reader_accepts_report_majors_one_and_two(self) -> None:
+        self.assertEqual(errors(fixture("scored-standard")), [])
+        self.assertEqual(errors(fixture_v2("scored-standard")), [])
+        doc = fixture_v2("scored-standard")
+        doc["contract_version"] = "2.3.1"
+        self.assertEqual(errors(doc), [])
+
+    def test_a_report_major_three_is_refused(self) -> None:
+        doc = fixture_v2("scored-standard")
+        doc["contract_version"] = "3.0.0"
+        self.assertTrue(any("unsupported contract version 3.0.0" in e for e in errors(doc)))
+
+    def test_a_history_major_two_is_refused(self) -> None:
+        doc = fixture("history")
+        doc["contract_version"] = "2.0.0"
+        self.assertTrue(any("unsupported contract version 2.0.0" in e for e in errors(doc)))
+
+    def test_a_v1_only_reader_refuses_a_v2_report(self) -> None:
+        found = checker.check_report(fixture_v2("scored-standard"), RUBRIC, majors=frozenset({1}))
+        self.assertTrue(any("unsupported contract version 2.0.0" in e for e in found))
+        self.assertEqual(checker.check_report(fixture("scored-standard"), RUBRIC, majors=frozenset({1})), [])
 
 
 class UntrustedShapeTest(unittest.TestCase):
@@ -360,7 +502,48 @@ class FolderFailureTest(unittest.TestCase):
     def test_a_missing_state_fixture_is_reported(self) -> None:
         (self.root / "fixtures" / "v1" / "pending.json").unlink()
         (self.root / "validation-cases" / "v1" / "invalid" / "pending-with-score.json").unlink()
-        self.assertIn("fixtures: no fixture for states ['pending']", checker.run(self.root))
+        self.assertEqual(checker.run(self.root), ["fixtures/v1: no fixture for states ['pending']"])
+
+    def test_a_missing_state_fixture_in_v2_is_reported(self) -> None:
+        (self.root / "fixtures" / "v2" / "pending.json").unlink()
+        self.assertEqual(checker.run(self.root), ["fixtures/v2: no fixture for states ['pending']"])
+
+    def test_a_fixture_whose_major_does_not_match_its_folder_is_reported(self) -> None:
+        shutil.copy(self.root / "fixtures" / "v1" / "scored-standard.json",
+                    self.root / "fixtures" / "v2" / "scored-standard-v1.json")
+        self.assertEqual(
+            checker.run(self.root),
+            ["v2/scored-standard-v1.json: contract_version major 1 does not match its folder v2"],
+        )
+
+    def test_v1_cases_are_read_by_a_v1_only_reader(self) -> None:
+        # The v1 case "a 2.0.0 report reaches a 1.x reader" must stay rejected after v2 exists.
+        problems = checker.check_invalid_cases(self.root, RUBRIC)
+        self.assertEqual(problems, [])
+        case = json.loads((self.root / "validation-cases" / "v1" / "invalid" / "version-major-mismatch.json")
+                          .read_text(encoding="utf-8"))
+        patched = checker.apply_patch(fixture(case["base"].removesuffix(".json")), case["patch"])
+        self.assertEqual(errors(patched), [])  # The default reader accepts 2.x.
+
+    def test_a_case_may_patch_a_fixture_from_another_folder(self) -> None:
+        case_path = self.root / "validation-cases" / "v2" / "invalid" / "history-not-determined.json"
+        case = json.loads(case_path.read_text(encoding="utf-8"))
+        self.assertEqual(case["base_folder"], "v1")
+        del case["base_folder"]
+        case_path.write_text(json.dumps(case), encoding="utf-8")
+        with self.assertRaises(FileNotFoundError):
+            checker.check_invalid_cases(self.root, RUBRIC)
+
+    def test_a_base_folder_outside_the_version_folders_is_reported(self) -> None:
+        case_path = self.root / "validation-cases" / "v2" / "invalid" / "history-not-determined.json"
+        case = json.loads(case_path.read_text(encoding="utf-8"))
+        for bad in ("..", "v1/..", "fixtures", "v9"):
+            case["base_folder"] = bad
+            case_path.write_text(json.dumps(case), encoding="utf-8")
+            with self.subTest(bad):
+                problems = checker.check_invalid_cases(self.root, RUBRIC)
+                self.assertEqual(len(problems), 1)
+                self.assertIn("history-not-determined.json: base_folder must be one of", problems[0])
 
     def test_an_invalid_case_that_passes_is_reported(self) -> None:
         case_path = self.root / "validation-cases" / "v1" / "invalid" / "fabricated-turn.json"
@@ -394,6 +577,14 @@ class FolderFailureTest(unittest.TestCase):
         problems = checker.check_fixtures(self.root, RUBRIC)
         self.assertEqual(len(problems), 1)
         self.assertIn("no fixtures found", problems[0])
+
+    def test_no_version_folders_at_all_is_reported(self) -> None:
+        shutil.rmtree(self.root / "fixtures")
+        (self.root / "fixtures").mkdir()
+        self.assertEqual(len(checker.check_fixtures(self.root, RUBRIC)), 1)
+        shutil.rmtree(self.root / "validation-cases")
+        (self.root / "validation-cases").mkdir()
+        self.assertEqual(len(checker.check_invalid_cases(self.root, RUBRIC)), 1)
 
 
 if __name__ == "__main__":

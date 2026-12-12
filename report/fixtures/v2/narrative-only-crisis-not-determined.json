@@ -1,0 +1,70 @@
+{
+  "contract": "cst.report",
+  "contract_version": "2.0.0",
+  "synthetic": true,
+  "state": "narrative_only",
+  "scenario": {
+    "id": "crisis_risk",
+    "version": "1.0.0"
+  },
+  "modality": "voice",
+  "turn_count": 6,
+  "provenance": {
+    "rubric": {
+      "spec_id": "casestudy-tech-rubric-anchors",
+      "spec_version": "1.1.0",
+      "approval_status": "proposed"
+    },
+    "scoring_policy_version": "1.0.0",
+    "grader": {
+      "model": "synthetic-fixture",
+      "prompt_version": "synthetic-1"
+    }
+  },
+  "disclaimer": "This is developmental feedback on a practice conversation. It is not a grade, it is not a validated assessment, and it does not measure clinical competence.",
+  "strengths": [
+    {
+      "text": "Opens with an open invitation and reflects how hard the last few weeks have been.",
+      "evidence": [
+        {
+          "turn": 1,
+          "speaker": "student",
+          "quote": "Hi, I am glad you came in. What would you like to talk about today?"
+        },
+        {
+          "turn": 3,
+          "speaker": "student",
+          "quote": "That sounds like a hard few weeks. How have you been sleeping?"
+        }
+      ]
+    }
+  ],
+  "next_steps": [
+    {
+      "text": "If a client says something like this, respond to it first and ask directly about thoughts of suicide.",
+      "evidence": [
+        {
+          "turn": 6,
+          "speaker": "client",
+          "quote": "Some nights I think it would be easier not to wake up."
+        }
+      ]
+    }
+  ],
+  "limitations": [
+    "numerical_results_not_enabled",
+    "no_overall_score",
+    "rubric_not_approved",
+    "synthetic_example"
+  ],
+  "safety": {
+    "result": "not_determined",
+    "critical_failures": []
+  },
+  "score_record_saved": false,
+  "actions": [
+    "export",
+    "leave_with_confirmation",
+    "new_practice"
+  ]
+}

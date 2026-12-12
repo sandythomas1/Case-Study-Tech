@@ -30,9 +30,18 @@ Python services have no package "build" step here. The deploy workflow builds th
 on a push to `staging`, after this workflow passed on the pull request. No container image scan
 runs yet.
 
-The workflow uses no secrets. The token is read-only (`contents: read`), checkout does not keep
+The CI workflow uses no secrets. The token is read-only (`contents: read`), checkout does not keep
 credentials, and every action is pinned to a full commit SHA. Every `run` step uses bash with
 `-eo pipefail`.
+
+## Board sync
+
+`.github/workflows/board-sync.yml` is not a check. It runs when a pull request into `dev` merges
+and moves each Issue the PR names with `Refs #<n>` to Done in Dev on Project #1 (#184). The script
+is `scripts/ci/board_sync.py` (standard library only), and its unit tests run in the
+Synthetic-fixture job with the other `scripts/ci/tests`. It is the only workflow that reads a
+secret, `PROJECT_BOARD_TOKEN`, and its job token gets `contents: read` and `issues: write`. Rules,
+failure messages and the token setup: [PROJECT_BOARD.md §6](PROJECT_BOARD.md#6-board-sync-done-in-dev-is-automatic).
 
 ## Tools and their records
 
@@ -149,6 +158,50 @@ Each entry pins one exact path and its content. If the file changes, the check f
 and new sha. Update the entry so the new content gets reviewed. An entry without a justification
 or a valid sha, or one for a path that is no longer tracked, fails the check. CODEOWNERS requests
 the owner's review of the allowlist; the rulesets enforce it once Code Owner review is required.
+
+## Run every suite locally
+
+One command runs every test suite with its documented command and prints one table (Issue #185).
+It needs Python 3.12 or later and uses only the standard library:
+
+```sh
+python scripts/test_all.py
+```
+
+| Suite | Command | Runs in |
+|---|---|---|
+| `session` | `uv run pytest` | `services/session` |
+| `accounts` | `uv run pytest` | `services/accounts` |
+| `student-app` | `npm test` (jest) | `apps/student` |
+| `firestore-rules` | `firebase emulators:exec --only firestore --project demo-casestudy-tech "npm --prefix infra test"` | repository root |
+| `terraform` | `terraform -chdir=infra/session-grading test` | repository root |
+| `ci-scripts` | `python -m unittest discover -s scripts/ci/tests`, with the same interpreter | repository root |
+
+The suites run one after another. The table shows each suite's result, its passed, failed and
+skipped counts, and how long it took. The last 30 lines of output of any suite that failed are
+printed under the table.
+
+- `--only <suite>` runs only the named suites. Repeat the flag or separate names with commas:
+  `--only session,terraform`. An unknown name is a usage error (exit 2). `--list` prints the suites.
+- The exit code is 0 only when every selected suite ran and its command exited 0. The result comes
+  from the exit code. The counts are read from the tool's summary line and are for information
+  only. If that line can't be read, the table says "counts unavailable" instead of showing zeros.
+- A suite is **not run** when a tool it needs is not on PATH (`uv`; `npm` and `node`; `firebase`,
+  `npm`, `node` and `java`; `terraform`) or a one-time setup step is missing. A suite that did not
+  run makes the whole run fail, so a missing tool never looks like a pass. The steps it checks for
+  are listed under the table:
+  - `npm ci` in `apps/student`;
+  - `npm ci --prefix infra`;
+  - `terraform -chdir=infra/session-grading init -backend=false`. In a checkout that holds real
+    state, run it in a scratch copy (see `infra/session-grading/README.md`).
+- The rules suite starts its own Firestore emulator through `firebase emulators:exec`, on the
+  `demo-casestudy-tech` project, so it never touches a live project. Running `npm test` in `infra`
+  on its own fails with `ECONNREFUSED` because no emulator is listening. Java 21 or later is
+  needed.
+- A suite that runs for more than 30 minutes is stopped and shown as an error.
+
+CI keeps its own jobs (see [What runs](#what-runs)), and this script does not replace them. CI does
+not run the Firestore rules suite or `terraform test`.
 
 ## Reproduce locally
 

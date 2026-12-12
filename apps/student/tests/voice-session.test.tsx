@@ -33,7 +33,7 @@ const started = (remaining = 600000) => ({ session_id: 'test-session-id', state:
 let replies: (unknown | (() => Promise<unknown>))[] = [];
 // The answers to each end, in order; the last one repeats.
 let ends: unknown[] = [];
-const reply = (text: string, n: number, remaining = 500000) => ({ reply: text, state: `state-${n}`, remaining_ms: remaining });
+const reply = (text: string, n: number, remaining = 500000) => ({ reply: text, state: `state-${n}`, remaining_ms: remaining, conduct: 'none' });
 
 function held() {
   let settle!: (value: unknown) => void;

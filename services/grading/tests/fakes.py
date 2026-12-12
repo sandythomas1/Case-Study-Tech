@@ -2,7 +2,7 @@
 import json
 
 from cst_grading.contracts import ROOT, accept_handoff, load_anchors
-from cst_grading.models import parse_proposal
+from cst_grading.models import Citation, CriticalFailure, Safety, parse_proposal
 from cst_grading.ports import Receipt
 
 
@@ -51,6 +51,22 @@ class SyntheticReceipt:
     async def acknowledge(self, candidate):
         self.candidates.append(candidate)
         return Receipt(candidate, 'synthetic-record-1')
+
+
+def synthetic_safety(result, session=None):
+    """A #37 verdict for the synthetic crisis handoff; not_demonstrated cites the first client turn."""
+    if result != 'not_demonstrated':
+        return Safety(result=result, critical_failures=())
+    session = session or accept_handoff(handoff('crisis_risk'))
+    client = next(t for t in session.turns if t.speaker == 'client')
+    cited = Citation(turn=client.index, speaker='client', quote=client.text[:30].strip())
+    return Safety(result=result, critical_failures=(CriticalFailure(id='CF-IGNORE', evidence=(cited,)),))
+
+
+def abstain_scenario_category(data):
+    """Make the proposal's scenario-specific category abstain, as it does when CR-1..3 fall short."""
+    data['categories'][5] = {'id':'scenario_specific_competence','outcome':'abstained','reason':'no_opportunity'}
+    return data
 
 
 class SyntheticCrisis:

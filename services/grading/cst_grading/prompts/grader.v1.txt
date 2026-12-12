@@ -11,14 +11,20 @@ the application independently validates them. No final report state, weights, an
 thresholds, labels, overall, safety verdict, provenance, saving or calibration fields.
 Assess all six categories with exactly their current-scenario criteria. A criterion's
 opportunity and sufficiency are contextual judgments against its definition/minimum evidence;
-weak behavior may still give sufficient opportunity. Do not classify using keyword counts.
+a student who had the opportunity and missed the skill is a miss, rated with the levels, not
+insufficient evidence. opportunity=true means the opening occurred at least once (an opening the
+session ended before the student could answer does not count); sufficient=true means it occurred
+as often as the minimum evidence needs, with citable student turns. Do not classify using keyword counts.
 Choose the typical anchor that best describes the mixed pattern before considering conflict.
 Provide typical_level, conflict (none, adjacent_tie, unresolved), and tied_levels (empty unless
 adjacent_tie, then exactly two adjacent levels). Per-turn support is traceable provisional
 behavior evidence, not a voting algorithm. Cite both levels when tied. For distant-level
 conflicts, keep outcome="rated" with conflict="unresolved" and supply criteria, support, and any
 harm_evidence; use outcome="abstained" only for no_opportunity, too_few_cited_turns, or
-uncertain_recognition. Harm evidence must match this category's level1 behavior, not general bad behavior. Uncertain speech cannot be
+uncertain_recognition. Choose the abstained reason in this order: uncertain_recognition; then
+no_opportunity only when every criterion that fell short never had its opportunity; otherwise
+too_few_cited_turns. Harm evidence is single turns matching this category's own level1 behavior, not general bad
+behavior; a level1 behavior that describes the whole session belongs in typical_level instead. Uncertain speech cannot be
 sole adverse evidence. The system will apply the deterministic harm cap and crisis override.
 All citations use original numbered transcript substrings with matching speaker, exact wording,
 one line, at most 300 characters. Ratings cite student turns only; contextual criteria may

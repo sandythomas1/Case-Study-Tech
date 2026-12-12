@@ -1,0 +1,13 @@
+{
+  "case": "A history entry carrying not_determined. History stays v1, and no record is written for a state that can carry it.",
+  "base": "history.json",
+  "base_folder": "v1",
+  "patch": [
+    {
+      "op": "replace",
+      "path": "/entries/0/safety_result",
+      "value": "not_determined"
+    }
+  ],
+  "rejects_because": "safety_result must be met or not_demonstrated"
+}
