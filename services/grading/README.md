@@ -48,10 +48,35 @@ python scripts/ci/check_report_contract.py
 python -m unittest discover -s scripts/ci/tests -v
 ```
 
+## Grounded feedback (#36)
+
+Every generated strength and next step requires at least one citation to an existing turn,
+with the exact speaker and an original, single-line transcript excerpt. Put quotations
+and numbered turn references in the structured evidence. Use original prose for the
+feedback text, including advice about future practice.
+The shared #59 schema is unchanged; this grader requires citations even for future advice.
+
+Missing or invalid citations, quotations or turn numbers in feedback prose, and explicit rejection
+by the contextual evidence validator produce `evidence_check` with no score or
+receipt call. An unavailable contextual validator still permits grounded narrative feedback
+and never enables numerical output. Literal traceability cannot prove that a paraphrase or
+judgment is contextually relevant; that remains the contextual validator's responsibility.
+
+Instrument-name checks inspect a separate NFKC/case-normalized copy with invisible format and
+combining characters removed, including separator-delimited MITI variants. Transcript text, quoted evidence,
+and returned feedback retain their original characters. Deterministic checks cannot establish
+the originality of all prose; the prompt and contextual review retain that responsibility.
+Prompt and scoring policy versions are `1.1.0`; the `grader.v1.txt` path remains stable within
+the major version. Earlier exact-configuration approvals do not authorize this policy.
+
+`tests/test_grounding.py` exercises rejected turn/speaker/excerpt references, missing evidence,
+inline quote styles, contractions, literal Unicode preservation, instrument-name variants,
+and rejection before calibration or score acknowledgement, using synthetic handoffs only.
+
 ## Pending release and integration gates
 
-- **#36 (Evidence validation):** Exact substring traceability in `policy.py` proves quote presence
-  only; semantic attestation defaults unavailable and blocks numerical output.
+- **Contextual evidence validation:** Semantic attestation defaults unavailable and blocks
+  numerical output; deterministic traceability alone never grants numerical authorization.
 - **#47 (Calibration & frozen labels):** Numerical scoring is disabled unless the rubric is approved
   and an exact-configuration approval record is injected (`calibration.py`). Any change to model,
   prompt, rubric, scoring policy, scenario, or generation settings invalidates calibration.

@@ -1,5 +1,6 @@
-"""Deterministic candidate policy. Traceability is not semantic validation (#36)."""
+"""Deterministic candidate policy. Traceability does not establish contextual relevance."""
 
+import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal
@@ -64,6 +65,15 @@ def certain(citation: Citation, session: CompletedSession) -> bool:
     return isinstance(turn, StudentTurn) and not turn.uncertain_recognition
 
 
+# Put numbered references and quotations in evidence, where speaker and text
+# are checked together. Preserve contractions and plural possessives in prose.
+_PROSE_QUOTATION = re.compile(
+    r"""["“”‘„‟«»‹›「」『』〝〞＂`]"""
+    r"""|(?<!\w)['’]|(?<![sS])['’](?!\w)"""
+)
+_PROSE_TURN = re.compile(r"\bturns?\s*#?\s*[0-9]", re.IGNORECASE)
+
+
 def validate_proposal(proposal: Proposal, session: CompletedSession, anchors: Anchors) -> None:
     """Close category/criterion sets and trace every supplied citation, even unused ones."""
     ids = [c.id for c in proposal.categories]
@@ -91,10 +101,12 @@ def validate_proposal(proposal: Proposal, session: CompletedSession, anchors: An
         for citation in category.harm_evidence:
             trace(citation, session, student=True)
     for item in (*proposal.strengths, *proposal.next_steps):
+        if not item.evidence:
+            raise EvidenceError()
         for citation in item.evidence:
             trace(citation, session)
-    if any(not item.evidence for item in proposal.strengths):
-        raise EvidenceError()
+        if _PROSE_QUOTATION.search(item.text) or _PROSE_TURN.search(item.text):
+            raise EvidenceError()
 
 
 def _abstain(category_id: str, reason: Reason) -> Rating:

@@ -68,6 +68,8 @@ class GradingApplication:
                                                              anchors=self._anchors, configuration=configuration)
                     if type(semantic) is not bool:
                         raise GradingFailure()
+                    if not semantic:
+                        raise EvidenceError()
                 numerical = semantic and self._calibration.allows(configuration, self._anchors)
                 report = assemble(session, self._anchors, configuration, proposal, ratings,
                                   safety, numerical=numerical)

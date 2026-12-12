@@ -2,6 +2,7 @@
 
 import json
 import re
+import unicodedata
 from typing import Any
 
 from check_anchor_spec import BANNED_LABEL_TERMS
@@ -45,18 +46,20 @@ def failure_report(session: CompletedSession, anchors: Anchors, reason: str) -> 
 
 def _safe_feedback(proposal: Proposal) -> None:
     for item in (*proposal.strengths, *proposal.next_steps):
-        # #36 still owns full semantic/original-language evaluation. This narrow
-        # guard prevents explicit instrument/score naming from bypassing gating.
-        if (BANNED_LABEL_TERMS.search(item.text)
+        # Inspect a copy; emitted prose and literal transcript citations stay intact.
+        text = ''.join(c for c in unicodedata.normalize('NFKC', item.text).casefold()
+                       if unicodedata.category(c) not in {'Cf', 'Mn'})
+        if (BANNED_LABEL_TERMS.search(text)
+                or re.search(r'(?<![^\W_])m[.\s_-]*i[.\s_-]*t[.\s_-]*i(?=\b|[_0-9])', text)
                 or re.search(
                     r'\b(score|scores|rating|ratings|composite)\b'
                     r'|\b(category\s+levels?|overall\s+scores?)\b'
                     r'|\blevel\s*[1-5]\b'
                     r'|\bpercent(?:age|ages)?\b',
-                    item.text,
+                    text,
                     re.I,
                 )
-                or re.search(r'\d\s*(/\s*5\b|out of\s*5\b)', item.text, re.I)):
+                or re.search(r'\d\s*(/\s*5\b|out of\s*5\b)', text, re.I)):
             raise GradingFailure()
 
 

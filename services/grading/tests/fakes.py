@@ -28,7 +28,7 @@ def proposal_dict(session=None, anchors=None, level=4):
                            'criteria':[{'id':i,'opportunity':True,'sufficient':True,'evidence':refs} for i in c.criterion_ids(session.scenario.id)],
                            'support':[{'level':level,'evidence':ref} for ref in refs], 'harm_evidence':[]})
     return {'categories':categories,'strengths':[{'text':'You invited the client to share their perspective.','evidence':refs[:1]}],
-            'next_steps':[{'text':'Explore the concern in more depth.','evidence':[]}]}
+            'next_steps':[{'text':'Explore the concern in more depth.','evidence':refs[:1]}]}
 
 
 class SyntheticGrader:

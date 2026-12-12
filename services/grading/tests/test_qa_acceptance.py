@@ -619,8 +619,8 @@ def test_ac7_provenance_score_candidate_and_comparisons() -> None:
             "spec_version": "1.0.0",
             "approval_status": "approved",
         },
-        "scoring_policy_version": "1.0.0",
-        "grader": {"model": "gemini-4-argon", "prompt_version": "1.0.0"},
+        "scoring_policy_version": "1.1.0",
+        "grader": {"model": "gemini-4-argon", "prompt_version": "1.1.0"},
     }
     assert rep["scenario"] == {"id": "routine_intake", "version": "1.0.0"}
     assert rep["modality"] == "text"
