@@ -28,16 +28,18 @@ WIF_PROVIDER = re.compile(
     r"/providers/[a-z0-9-]{4,32}$"
 )
 
-# Grading may run only Google's public hello placeholder, digest-pinned (owner decision
-# 2026-11-22, #105), until security finding S12 (#104) is resolved. Session may also be "built":
-# the image this deploy builds from services/session into the practice repository (#171, after
-# #72's approval check reached staging). scripts/ci/deploy/session_rollout.py then keeps the
-# state signing key off the placeholder (docs/runbooks/session-grading-deploy.md step 3).
+# Each service image is either "built" (the image this deploy builds into the practice repository)
+# or Google's public hello placeholder, digest-pinned (owner decision 2026-11-22, #105). Nothing
+# else: no hand-picked image can reach a service through this file.
+# - Session (#171, after #72's approval check reached staging): scripts/ci/deploy/session_rollout.py
+#   keeps the state signing key off the placeholder (docs/runbooks/session-grading-deploy.md step 3).
+# - Grading (#204): security finding S12 (#104) is closed. cst-grading holds no Firestore
+#   permission (owner decision 2026-12-12, infra/session-grading), so a grading bug can no longer
+#   write a deletion marker. The owner applies that Terraform change before this reaches staging.
 # CODEOWNERS requests the owner's review for any change here.
 PLACEHOLDER_REPOSITORY = "us-docker.pkg.dev/cloudrun/container/hello"
-PLACEHOLDER_IMAGE = re.compile(rf"^{re.escape(PLACEHOLDER_REPOSITORY)}{DIGEST}$")
-SESSION_BUILT = "built"
-SESSION_IMAGE = re.compile(rf"^(?:{SESSION_BUILT}|{re.escape(PLACEHOLDER_REPOSITORY)}{DIGEST})$")
+BUILT = "built"
+SERVICE_IMAGE = re.compile(rf"^(?:{BUILT}|{re.escape(PLACEHOLDER_REPOSITORY)}{DIGEST})$")
 
 
 class ConfigError(ValueError):
@@ -55,6 +57,7 @@ class DeployConfig:
     private_accounts_service_url: str
     accounts_repository: str
     session_repository: str
+    grading_repository: str
     session_image: str
     grading_image: str
 
@@ -69,6 +72,7 @@ class DeployConfig:
             "private_accounts_service_url": self.private_accounts_service_url,
             "accounts_repository": self.accounts_repository,
             "session_repository": self.session_repository,
+            "grading_repository": self.grading_repository,
             "session_image": self.session_image,
             "grading_image": self.grading_image,
         }
@@ -105,8 +109,9 @@ def parse(data: Any) -> DeployConfig:
         private_accounts_service_url=_field(data, "privateAccountsServiceUrl", RUN_URL),
         accounts_repository=f"{region}-docker.pkg.dev/{project_id}/accounts/accounts",
         session_repository=f"{region}-docker.pkg.dev/{project_id}/practice/session",
-        session_image=_field(data, "sessionImage", SESSION_IMAGE),
-        grading_image=_field(data, "gradingImage", PLACEHOLDER_IMAGE),
+        grading_repository=f"{region}-docker.pkg.dev/{project_id}/practice/grading",
+        session_image=_field(data, "sessionImage", SERVICE_IMAGE),
+        grading_image=_field(data, "gradingImage", SERVICE_IMAGE),
     )
 
 
