@@ -188,4 +188,6 @@ The same drift #191 fixed recurred: Expo published more SDK 58 patch releases, s
 
 **Limitation:** expo-dev-client and expo-router include native code. As before, the JavaScript exports prove bundling only. No installed Android or iOS build was made for this patch bump.
 
+**Lockfile:** regenerate it with the npm that CI's Node 24 ships (here `npx npm@11 install --package-lock-only`, npm 11.21.3). The first push used the local npm 11.6.2, which left out the optional peer dependencies `@emnapi/core` and `@emnapi/runtime` (1.11.3). CI's `npm ci` then refused the lockfile as out of sync.
+
 **Recurrence:** this is the second time in three days. `expo install --check` fails whenever Expo ships a patch, independent of our changes. A scheduled dependency-alignment job, or making this step advisory, would stop it from blocking unrelated PRs. That is a CI policy choice for the owner (`.github/`).
