@@ -1,4 +1,5 @@
-"""Fakes for lifecycle tests: a settable clock, a scripted persona and a spy grader.
+"""Fakes for lifecycle tests: a settable clock, a scripted persona, a spy grader
+and an in-memory grading record (#68).
 
 The conduct classifier double lives in ``tests/conduct_fakes.py``.
 
@@ -6,11 +7,12 @@ Everything is synthetic, and nothing touches the network or a store.
 """
 
 import asyncio
-from collections.abc import Coroutine, Sequence
+from collections.abc import Coroutine, Mapping, Sequence
 from dataclasses import dataclass, field, replace
+from datetime import datetime
 from typing import Any
 
-from cst_session.grading import GradingUnavailable
+from cst_session.grading import GradingRecordUnavailable, GradingUnavailable
 from cst_session.handoff import CompletedSession
 from cst_session.lifecycle import Sessions, Turned
 from cst_session.persona import (
@@ -74,15 +76,69 @@ class FakePersona:
         return PersonaReply(text=self.reply_text)
 
 
+def synthetic_report(scenario_id: str = "routine_intake") -> dict[str, object]:
+    """A minimal live-shaped ``cst.report`` 2.x stand-in. The lifecycle never reads it."""
+    return {
+        "contract": "cst.report",
+        "contract_version": "2.0.0",
+        "synthetic": False,
+        "state": "pending",
+        "scenario": {"id": scenario_id, "version": "1.0.0"},
+        "modality": "text",
+    }
+
+
 @dataclass
 class SpyGrader:
     received: list[CompletedSession] = field(default_factory=list)
     available: bool = False
+    failure: GradingUnavailable | None = None
+    report: Mapping[str, object] | None = None
+    capacity: bool = True
 
-    async def submit(self, session: CompletedSession) -> None:
+    def has_capacity(self) -> bool:
+        return self.capacity
+
+    async def grade(self, session: CompletedSession) -> Mapping[str, object]:
         self.received.append(session)
+        if self.failure is not None:
+            raise self.failure
         if not self.available:
             raise GradingUnavailable()
+        return self.report or synthetic_report(session.scenario.id)
+
+
+@dataclass
+class FakeGradingRecords:
+    """The grading record in memory: create-only, first writer wins.
+
+    ``claim_failures`` and ``close_failures`` make that many calls fail first.
+    """
+
+    records: dict[str, datetime] = field(default_factory=dict)
+    calls: list[tuple[str, str, datetime]] = field(default_factory=list)
+    claim_failures: int = 0
+    close_failures: int = 0
+
+    async def claim(self, session_id: str, expires_at: datetime) -> bool:
+        self.calls.append(("claim", session_id, expires_at))
+        if self.claim_failures:
+            self.claim_failures -= 1
+            raise GradingRecordUnavailable()
+        return self._create(session_id, expires_at)
+
+    async def close(self, session_id: str, expires_at: datetime) -> bool:
+        self.calls.append(("close", session_id, expires_at))
+        if self.close_failures:
+            self.close_failures -= 1
+            raise GradingRecordUnavailable()
+        return self._create(session_id, expires_at)
+
+    def _create(self, session_id: str, expires_at: datetime) -> bool:
+        if session_id in self.records:
+            return False
+        self.records[session_id] = expires_at
+        return True
 
 
 @dataclass
@@ -95,6 +151,7 @@ class Harness:
     catalogue: Catalogue
     prompts: Prompts
     codec: StateCodec
+    records: FakeGradingRecords | None = None
 
 
 def harness(
@@ -103,7 +160,9 @@ def harness(
     persona: FakePersona | None = None,
     conduct: FakeConduct | None = None,
     key: bytes = KEY,
+    records: FakeGradingRecords | None = None,
 ) -> Harness:
+    """The lifecycle with fakes. ``records`` set means live grading is configured."""
     clock = FakeClock()
     persona = persona if persona is not None else FakePersona()
     persona.clock = clock
@@ -120,8 +179,18 @@ def harness(
         grader=grader,
         conduct=conduct,
         clock=clock,
+        records=records,
     )
-    return Harness(sessions, clock, persona, grader, conduct, catalogue, prompts, codec)
+    return Harness(
+        sessions, clock, persona, grader, conduct, catalogue, prompts, codec, records
+    )
+
+
+def live_harness(**kwargs: Any) -> Harness:
+    """Live grading configured: a reporting grader and an empty grading record."""
+    h = harness(records=FakeGradingRecords(), **kwargs)
+    h.grader.available = True
+    return h
 
 
 def with_release(catalogue: Catalogue, scenario_id: str, released: bool) -> Catalogue:

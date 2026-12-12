@@ -12,6 +12,16 @@ mock_provider "google" {
       member = "serviceAccount:mock@casestudy-tech-dev-2e03d0.iam.gserviceaccount.com"
     }
   }
+  mock_data "google_project" {
+    defaults = { number = "123456789012" }
+  }
+}
+
+# check "grading_url_is_served" (#68) needs known urls; tests/grading_records.tftest.hcl checks them.
+override_resource {
+  target          = google_cloud_run_v2_service.grading
+  override_during = plan
+  values          = { urls = ["https://grading-123456789012.us-central1.run.app"] }
 }
 
 override_resource {

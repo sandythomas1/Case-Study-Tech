@@ -18,6 +18,7 @@ import { spacing } from '../theme/spacing';
 import type { VoicePort } from '../voice/port';
 import type { Conversation } from './conversation';
 import { sessionCopy as copy } from './copy';
+import type { EndReason } from './sessionApi';
 import { SessionCard } from './SessionCard';
 import type { StartRequest } from './startRequest';
 import { TextSession } from './TextSession';
@@ -374,7 +375,7 @@ function Outside(props: OutsideProps) {
         <SessionCard
           title={ended.title}
           level={2}
-          body={[ended.body(name), copy.ended.unscored[phase.reason] ?? copy.ended.unscored.unknown]}
+          body={[ended.body(name), unscoredSentence(phase.reason)]}
           headingRef={cardHeading}
         >
           <Button label={copy.backToLibrary} onPress={props.onBackToLibrary} />
@@ -386,6 +387,13 @@ function Outside(props: OutsideProps) {
       // The sign-in or access screens are taking over.
       return null;
   }
+}
+
+// Why the ended session wasn't scored, in existing words only: a session that had already ended
+// can't be scored, so it says so as not_gradable does (#68).
+function unscoredSentence(reason: EndReason): string {
+  const shown = reason === 'already_ended' ? 'not_gradable' : reason;
+  return shown === 'grading_failed' ? copy.ended.unscored.unknown : (copy.ended.unscored[shown] ?? copy.ended.unscored.unknown);
 }
 
 const styles = StyleSheet.create({

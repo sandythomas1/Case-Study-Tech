@@ -340,8 +340,11 @@ class UserProjectTransport(httpx.AsyncBaseTransport):
 class NoopGrader:
     """The harness grades nothing: an ended session is dropped."""
 
-    async def submit(self, session: CompletedSession) -> None:
-        return None
+    def has_capacity(self) -> bool:
+        return True
+
+    async def grade(self, session: CompletedSession) -> Mapping[str, object]:
+        return {}
 
 
 class NoConductCheck:

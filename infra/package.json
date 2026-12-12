@@ -3,7 +3,7 @@
     "private":  true,
     "type":  "module",
     "scripts":  {
-                    "test":  "node --test rules.test.mjs data-audit.test.mjs",
+                    "test":  "node --test --test-concurrency=1 rules.test.mjs grading-records-rules.test.mjs data-audit.test.mjs",
                     "test:static":  "node --test data-audit.test.mjs"
                 },
     "devDependencies":  {

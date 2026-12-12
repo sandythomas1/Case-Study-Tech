@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { AccessUnavailable } from '../src/auth/session';
 import { ApiError } from '../src/auth/transport';
-import { TURN_TIMEOUT_MS, endSession, sendTurn, startSession } from '../src/session/sessionApi';
+import { END_TIMEOUT_MS, TURN_TIMEOUT_MS, endSession, sendTurn, startSession } from '../src/session/sessionApi';
 import { callsTo, resetSession, respond, signInForTest, testApi, testSession } from './support/auth';
 
 beforeEach(resetSession);
@@ -298,7 +298,7 @@ describe('sendTurn', () => {
 });
 
 describe('endSession', () => {
-  it('ends with the held state at the default timeout', async () => {
+  it('ends with the held state, waiting longer than the gateway waits for grading (#68)', async () => {
     await signInForTest('approved');
     answer('/v1/sessions/end', ended);
     await expect(endSession(testSession, 'signed-state-2')).resolves.toEqual({
@@ -307,14 +307,62 @@ describe('endSession', () => {
       reason: 'grading_unavailable',
     });
     expect(callsTo('/v1/sessions/end')).toEqual([
-      ['/v1/sessions/end', 'POST', { state: 'signed-state-2' }, 'test-id-token'],
+      ['/v1/sessions/end', 'POST', { state: 'signed-state-2' }, 'test-id-token', { timeoutMs: END_TIMEOUT_MS }],
     ]);
+    // The gateway gives grading 190 seconds.
+    expect(END_TIMEOUT_MS).toBe(200_000);
+  });
+
+  const report = { contract: 'cst.report', contract_version: '2.0.0', synthetic: false, state: 'pending' };
+  const graded = { outcome: 'report', ended_by: 'student', report };
+
+  it.each(['student', 'time_limit'])('hands back the report of an end by %s as it arrived, for the reader to judge (#68)', async (endedBy) => {
+    await signInForTest('approved');
+    answer('/v1/sessions/end', { ...graded, ended_by: endedBy });
+    const result = await endSession(testSession, 'signed-state-2');
+    expect(result).toEqual({ kind: 'reported', document: report });
+    expect(result.kind === 'reported' && result.document).toBe(report);
+  });
+
+  it.each([
+    ['nothing a reader would take', null],
+    ['a string', 'not a report'],
+    ['an unknown contract', { contract: 'other' }],
+  ])('leaves a report that is %s to the reader, which refuses it', async (_label, document) => {
+    await signInForTest('approved');
+    answer('/v1/sessions/end', { ...graded, report: document });
+    await expect(endSession(testSession, 'signed-state-2')).resolves.toEqual({ kind: 'reported', document });
+  });
+
+  it.each([
+    ['a report under an unscored outcome', withValue(graded, 'outcome', 'unscored')],
+    ['a report under an unknown outcome', withValue(graded, 'outcome', 'scored')],
+    ['a report with an unknown ender', withValue(graded, 'ended_by', 'conduct')],
+    ['a report with a missing ender', without(graded, 'ended_by')],
+    ['a report with a reason too', withValue(graded, 'reason', 'not_gradable')],
+    ['a report with an extra key', withValue(graded, 'score', 4)],
+    ['an unscored outcome with a report too', withValue(ended, 'report', report)],
+  ])('fails on %s', async (_label, body) => {
+    await signInForTest('approved');
+    answer('/v1/sessions/end', body);
+    await expect(endSession(testSession, 'signed-state-2')).resolves.toEqual({ kind: 'failed' });
+  });
+
+  it('sends the end once, and never again on its own after a timeout', async () => {
+    await signInForTest('approved');
+    answer('/v1/sessions/end', timedOut);
+    await expect(endSession(testSession, 'signed-state-2')).resolves.toEqual({ kind: 'failed' });
+    expect(callsTo('/v1/sessions/end')).toHaveLength(1);
   });
 
   it.each([
     ['time_limit', 'empty_session'],
     ['student', 'not_gradable'],
     ['time_limit', 'grading_unavailable'],
+    // An earlier end or a conduct ending already closed it: unscored, not lost (#68, R3).
+    ['student', 'already_ended'],
+    // Grading was tried and no report came back: unscored, not lost (#68, R7).
+    ['time_limit', 'grading_failed'],
   ])('reads an end by %s with reason %s', async (endedBy, reason) => {
     await signInForTest('approved');
     answer('/v1/sessions/end', { outcome: 'unscored', reason, ended_by: endedBy });

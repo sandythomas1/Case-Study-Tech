@@ -220,7 +220,9 @@ export const sessionCopy = {
       body: (name: string) => `Your practice time with ${name} is over, and the session has ended.`,
     },
     // Why the session wasn't scored, by the reason the session service gave. Each one says that no
-    // score was saved and what happened to the conversation (REC-4). Until feedback reports (#38).
+    // score was saved and what happened to the conversation (REC-4). A session that had already
+    // ended is told in the not_gradable words, and a failed grading opens the report screen's own
+    // card instead (#68), so neither has words here.
     unscored: {
       grading_unavailable:
         "Feedback reports aren't available in this version yet, so this session wasn't scored. Your conversation has been cleared and wasn't saved.",
@@ -228,7 +230,7 @@ export const sessionCopy = {
       not_gradable:
         "This session couldn't be scored, and no score was saved. Your conversation has been cleared and wasn't saved.",
       unknown: "This session wasn't scored, and no score was saved. Your conversation has been cleared and wasn't saved.",
-    } satisfies Record<EndReason, string>,
+    } satisfies Record<Exclude<EndReason, 'already_ended' | 'grading_failed'>, string>,
     again: 'Practice this scenario again',
   },
   backToLibrary: 'Back to library',

@@ -29,7 +29,10 @@ from tests.lifecycle_fakes import (
 
 
 def end(h: Harness, token: str, owner: str = OWNER) -> Ended:
-    return run(h.sessions.end(owner_uid=owner, state=token))
+    # Without live grading the lifecycle never reports (R10).
+    result = run(h.sessions.end(owner_uid=owner, state=token))
+    assert isinstance(result, Ended)
+    return result
 
 
 def refused(h: Harness, token: str, owner: str = OWNER) -> StateRejected:

@@ -50,6 +50,9 @@ const STORE_TYPES =
   /^google_(storage_bucket|firestore_[a-z_]+|sql_[a-z_]+|bigquery_(dataset|table)|spanner_[a-z_]+|redis_instance|memcache_instance|bigtable_[a-z_]+|alloydb_[a-z_]+|filestore_instance|pubsub_(topic|subscription))$/;
 const KNOWN_STORES = {
   'accounts/main.tf google_storage_bucket.build': 'Cloud Build source uploads for the accounts image; deleted after 14 days. No session data.',
+  'session-grading/main.tf google_firestore_database.grading_records':
+    'Once-per-session grading claims (#68, owner D1/D2, POLICY DAT-2): claims/{session_id} with created_at and expires_at only. No uid, no turn text.',
+  'session-grading/main.tf google_firestore_field.grading_record_ttl': 'The TTL policy that deletes those claims after expires_at (#68). Holds no data.',
 };
 const AGENT_PLATFORM_WRITE_PERMISSIONS = /aiplatform\.(endpoints\.setPublisherModelConfig|cachedContents\.create|batchPredictionJobs\.create)/;
 

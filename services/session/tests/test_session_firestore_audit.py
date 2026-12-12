@@ -82,6 +82,13 @@ def emulator_target(
     client: firestore.Client, monkeypatch: pytest.MonkeyPatch
 ) -> Iterator[tuple[Api, ScriptedPersona]]:
     """The production app from ``main.app_factory``, reading the emulator."""
+    yield from production_app(monkeypatch)
+
+
+def production_app(
+    monkeypatch: pytest.MonkeyPatch,
+) -> Iterator[tuple[Api, ScriptedPersona]]:
+    """Build the app as ``main.app_factory`` does, with the emulator's clients."""
     for name in (*SPEECH_ENV, *main.REFUSED_DEBUG_ENV):
         monkeypatch.delenv(name, raising=False)
     for name, value in {**ENV, "CST_PROJECT_ID": PROJECT}.items():
@@ -109,7 +116,7 @@ def emulator_target(
     monkeypatch.setattr(main.firestore, "Client", emulator_client)
     _delete_firebase_app()
     app = main.app_factory()
-    assert [made.project for made in created] == [PROJECT]
+    assert {made.project for made in created} == {PROJECT}
     # The app reads Firestore and keeps its own lifecycle, so the fake store and
     # harness slots are unused: the scripted run uses only the HTTP client.
     yield (
@@ -185,3 +192,68 @@ def test_the_scan_finds_a_marker_under_a_parent_that_does_not_exist(
 
     stores = {f"firestore {path}": f"{path} {data}" for path, data in documents.items()}
     assert leaks(stores) == ["firestore students/audit-probe/sessions/probe"]
+
+
+# Live grading (#68): the only new data is the content-free grading record.
+
+LIVE_URL = "https://grading-123456789012.us-central1.run.app"
+
+
+class _ReportingGrader:
+    """Stands in for the grading service; the record path is the real one."""
+
+    def has_capacity(self) -> bool:
+        return True
+
+    async def grade(self, session: Any) -> dict[str, object]:
+        return {
+            "contract": "cst.report",
+            "contract_version": "2.0.0",
+            "synthetic": False,
+            "state": "pending",
+            "scenario": {"id": session.scenario.id, "version": session.scenario.version},
+        }
+
+
+@pytest.fixture
+def live_target(
+    client: firestore.Client, monkeypatch: pytest.MonkeyPatch
+) -> Iterator[tuple[Api, ScriptedPersona, firestore.Client]]:
+    """``emulator_target`` with live grading on: claims in ``grading-records``."""
+    for name, value in {
+        "CST_GRADING_URL": LIVE_URL,
+        "CST_GRADING_AUDIENCE": LIVE_URL,
+        "CST_GRADING_RECORDS_DATABASE": "grading-records",
+    }.items():
+        monkeypatch.setenv(name, value)
+    monkeypatch.setattr(main, "HttpGrader", lambda **_: _ReportingGrader())
+    monkeypatch.setattr(main, "IdTokenSource", lambda _: None)
+    records_db = firestore.Client(
+        project=PROJECT, credentials=AnonymousCredentials(), database="grading-records"
+    )
+    for document in records_db.collection("claims").list_documents():
+        document.delete()
+    with contextlib.contextmanager(production_app)(monkeypatch) as (target, persona):
+        yield target, persona, records_db
+    records_db.close()
+
+
+def test_live_grading_writes_only_content_free_claims(
+    client: firestore.Client,
+    live_target: tuple[Api, ScriptedPersona, firestore.Client],
+) -> None:
+    target, persona, records_db = live_target
+
+    scripted_session(target, persona)
+    claims = every_document(records_db)
+    documents = every_document(client)
+
+    assert claims, "the run claimed no grading record"
+    for path, data in claims.items():
+        assert path.startswith("claims/"), path
+        assert set(json.loads(data)) == {"created_at", "expires_at"}, path
+    stores = {
+        f"firestore {path}": f"{path} {data}"
+        for path, data in {**documents, **claims}.items()
+    }
+    assert leaks(stores) == []

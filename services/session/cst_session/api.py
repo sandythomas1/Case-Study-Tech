@@ -46,6 +46,7 @@ from .lifecycle import (
     EndedBy,
     EndReason,
     InvalidTurn,
+    Reported,
     Sessions,
     StartRefused,
 )
@@ -131,10 +132,29 @@ class TurnResponse(BaseModel):
         return self
 
 
-class EndResponse(BaseModel):
+class UnscoredEnd(BaseModel):
+    """An ending with no report. ``reason`` is a fixed code."""
+
     outcome: Literal["unscored"]
     reason: EndReason
     ended_by: EndedBy
+
+
+class ReportedEnd(BaseModel):
+    """An ending with the grader's report (#68 R4).
+
+    Documents the shape only. The route sends the report as an opaque object
+    through ``JSONResponse``: the service never reads, filters or re-validates
+    it, and the app's #38 reader validates it in memory.
+    """
+
+    outcome: Literal["report"]
+    ended_by: EndedBy
+    report: dict[str, object]
+
+
+# ``POST /v1/sessions/end`` answers one of these two shapes.
+EndResponse = UnscoredEnd | ReportedEnd
 
 
 class LibraryScenario(BaseModel):
@@ -463,13 +483,22 @@ def create_app(
             conduct=turned.conduct,
         )
 
-    @app.post("/v1/sessions/end", response_model=EndResponse)
+    @app.post("/v1/sessions/end", response_model=None)
     async def end_session(
         body: EndRequest, student: Annotated[Student, Depends(approved)]
-    ) -> EndResponse:
+    ) -> JSONResponse:
         ended = await sessions.end(owner_uid=student.uid, state=body.state)
-        return EndResponse(
+        if isinstance(ended, Reported):
+            return JSONResponse(
+                content={
+                    "outcome": ended.outcome,
+                    "ended_by": ended.ended_by,
+                    "report": ended.report,
+                }
+            )
+        unscored = UnscoredEnd(
             outcome=ended.outcome, reason=ended.reason, ended_by=ended.ended_by
         )
+        return JSONResponse(content=unscored.model_dump(mode="json"))
 
     return app

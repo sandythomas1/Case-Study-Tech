@@ -142,7 +142,8 @@ describe('writing and sending', () => {
     expect(conversation.draft).toBe('  How are you feeling today?  ');
     expect(canSend(conversation)).toBe(false);
     expect(canEdit(conversation)).toBe(false);
-    expect(canEnd(conversation)).toBe(true);
+    // End session waits for the reply (#68, owner decision R9).
+    expect(canEnd(conversation)).toBe(false);
   });
 
   it('allows one turn in flight: a second send and edits wait', () => {
@@ -342,7 +343,6 @@ describe('the timer', () => {
 describe('ending', () => {
   it.each([
     ['active', () => typed('Draft'), 'active'],
-    ['sending', () => sending(), 'retry'],
     ['retry', () => turnResult(sending(), { kind: 'retryable' }), 'retry'],
     ['turn-limit', () => turnResult(sending(), { kind: 'turn-limit' }), 'turn-limit'],
     ['time-up', () => run([{ type: 'time-up' }], active()), 'time-up'],
@@ -387,11 +387,30 @@ describe('ending', () => {
     expect(canEnd(failed)).toBe(true);
   });
 
-  it('keeps the unsent message for a retry when ending during a send fails', () => {
-    const failed = run([{ type: 'end' }, { type: 'end-result', result: { kind: 'failed' } }], sending('Still here'));
+  it('keeps a message that did not go through for a retry when the end fails', () => {
+    const retry = turnResult(sending('Still here'), { kind: 'retryable' });
+    const failed = run([{ type: 'end' }, { type: 'end-result', result: { kind: 'failed' } }], retry);
     expect(failed.phase).toEqual({ name: 'retry' });
     expect(failed.pending).toBe('Still here');
     expect(failed.notice).toBe('end-failed');
+  });
+
+  // Owner decision R9 (#68): an end never races a turn the safeguards might end for conduct.
+  it.each([
+    ['a typed turn', () => sending()],
+    ['a spoken turn', () => run([{ type: 'voice-sent' }], active())],
+    ['a turn in flight when the time ran out', () => run([{ type: 'time-up' }], sending())],
+    ['a spoken turn in flight when the time ran out', () => run([{ type: 'voice-sent' }, { type: 'time-up' }], active())],
+  ])('cannot end while %s is on its way', (_label, from) => {
+    const conversation = from();
+    expect(canEnd(conversation)).toBe(false);
+    expect(mustEndNow(conversation)).toBe(false);
+    expect(run([{ type: 'end' }], conversation)).toBe(conversation);
+  });
+
+  it('can end again once the turn in flight comes back', () => {
+    expect(canEnd(replied(sending()))).toBe(true);
+    expect(canEnd(replied(run([{ type: 'time-up' }], sending()), 'Late', 'state-2', 9_000, 0))).toBe(true);
   });
 
   it('does not end again on its own after a failed end at the time limit', () => {
@@ -402,8 +421,56 @@ describe('ending', () => {
   });
 
   it('ignores a turn reply that arrives while ending', () => {
-    const ending = run([{ type: 'end' }], sending());
+    const ending = run([{ type: 'end' }], replied(sending()));
     expect(replied(ending)).toBe(ending);
+  });
+
+  describe('graded (#68)', () => {
+    const document = { contract: 'cst.report', state: 'scored' };
+    const endWith = (result: Extract<ConversationAction, { type: 'end-result' }>['result'], from = typed('Unsent', replied(sending('One')))) =>
+      run([{ type: 'end' }, { type: 'end-result', result }], from);
+
+    it('drops the conversation and the state, and holds the report as it arrived for the report screen', () => {
+      const conversation = endWith({ kind: 'reported', document });
+      expect(conversation.phase).toEqual({ name: 'reported', document });
+      expect(conversation.phase.name === 'reported' && conversation.phase.document).toBe(document);
+      expect(content(conversation)).toEqual(cleared);
+      expect(conversation.notice).toBeUndefined();
+      expect(conversation.warned).toBe(false);
+      expect(canEnd(conversation)).toBe(false);
+      expect(canEdit(conversation)).toBe(false);
+      expect(mustEndNow(conversation)).toBe(false);
+      expect(remainingMsAt(conversation, 10)).toBeUndefined();
+    });
+
+    it('drops everything when grading failed, for the report screen to say so (R7)', () => {
+      const conversation = endWith({ kind: 'ended', endedBy: 'student', reason: 'grading_failed' });
+      expect(conversation.phase).toEqual({ name: 'grading-failed' });
+      expect(content(conversation)).toEqual(cleared);
+    });
+
+    it('ends unscored, not lost, when the session had already ended', () => {
+      const conversation = endWith({ kind: 'ended', endedBy: 'time_limit', reason: 'already_ended' });
+      expect(conversation.phase).toEqual({ name: 'ended', endedBy: 'time_limit', reason: 'already_ended' });
+      expect(content(conversation)).toEqual(cleared);
+    });
+
+    it('is final: late results, a new end, a start and the time running out change nothing', () => {
+      const conversation = endWith({ kind: 'reported', document });
+      expect(run([{ type: 'end-result', result: { kind: 'failed' } }], conversation)).toBe(conversation);
+      expect(run([{ type: 'end' }], conversation)).toBe(conversation);
+      expect(run([{ type: 'start' }], conversation)).toBe(conversation);
+      expect(run([{ type: 'time-up' }], conversation)).toBe(conversation);
+      expect(replied(conversation)).toBe(conversation);
+    });
+
+    it('ignores a report that lands after a conduct ending or after the page was abandoned', () => {
+      const ending = run([{ type: 'end' }], replied(sending('One')));
+      const conduct = turnResult(ending, { kind: 'conduct-ended' });
+      expect(run([{ type: 'end-result', result: { kind: 'reported', document } }], conduct)).toBe(conduct);
+      const abandoned = run([{ type: 'abandon' }], ending);
+      expect(run([{ type: 'end-result', result: { kind: 'reported', document } }], abandoned)).toBe(abandoned);
+    });
   });
 
   it('ignores an end result that arrives when not ending', () => {
@@ -582,7 +649,8 @@ describe('a spoken turn (#43, R4)', () => {
     expect(conversation.voiceTurn).toBe(true);
     expect(conversation.pending).toBeUndefined();
     expect(canEdit(conversation)).toBe(false);
-    expect(canEnd(conversation)).toBe(true);
+    // End session waits for the reply (#68, owner decision R9).
+    expect(canEnd(conversation)).toBe(false);
   });
 
   it('starts nothing new while a turn is in flight, or before the session starts', () => {
@@ -656,12 +724,9 @@ describe('a spoken turn (#43, R4)', () => {
     },
   );
 
-  it('has nothing to send again when an end during a spoken turn fails', () => {
-    const failed = run([{ type: 'end' }, { type: 'end-result', result: { kind: 'failed' } }], speaking());
-    expect(failed.phase).toEqual({ name: 'active' });
-    expect(failed.voiceTurn).toBe(false);
-    expect(failed.pending).toBeUndefined();
-    expect(failed.notice).toBe('end-failed');
+  it('cannot end during a spoken turn, so nothing of it is left to send again (R9)', () => {
+    const inFlight = speaking();
+    expect(run([{ type: 'end' }], inFlight)).toBe(inFlight);
   });
 
   it('drops a spoken turn in flight when the page is abandoned', () => {

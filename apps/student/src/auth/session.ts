@@ -5,6 +5,7 @@ import {
   isProfileUnusable,
   isUnauthorized,
 } from "./errors";
+import { clearReport } from "../report/handoff";
 import { clearStartRequest } from "../session/startRequest";
 
 export type TokenStore = {
@@ -155,8 +156,11 @@ export class Session {
         state.access === "approved" &&
         state.account === was.account
       )
-    )
+    ) {
       this.approvalEpoch++;
+      // A report handed to the report screen belongs to this approved student only (REP-1).
+      clearReport();
+    }
     this.snapshot = state;
     this.listeners.forEach((listener) => listener());
   }
@@ -464,8 +468,10 @@ export class Session {
   }
   async signOut() {
     this.nextGeneration();
-    // A start handed to the session screen belongs to this student, so it ends with the sign-in.
+    // A start handed to the session screen, or a report handed to the report screen, belongs to
+    // this student, so it ends with the sign-in.
     clearStartRequest();
+    clearReport();
     this.bundle = undefined;
     this.refreshing = undefined;
     this.update({ status: "anonymous" });

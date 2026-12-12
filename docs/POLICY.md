@@ -142,7 +142,11 @@ or technical jargon (SDD §6.3).
   one access request holding the Google display name, Google email, state, and request and decision
   times (**owner, 2026-10-31**). Each stays until it expires or the account is deleted. During a
   deletion, a marker keyed by UID holds only the request, deadline and progress times. It is removed
-  two hours after the deletion completes. These are recorded exceptions to RC-04's "scores only".
+  two hours after the deletion completes. Per session, not per student, a grading record keyed by
+  the random session id holds only its creation and expiry times: no UID, no reason and no session
+  content. It makes a session gradable at most once and never after a conduct ending. It expires
+  about an hour after the session could last have ended, and Firestore's TTL deletes it, usually within a day of expiry (**owner, 2026-12-11,
+  #68**). These are recorded exceptions to RC-04's "scores only".
 - DAT-3. Account deletion needs explicit confirmation. Access ends as soon as it is confirmed, and
   the account, score records, saved transcripts and access request are gone within 30 days (RC-04).
 - DAT-4. A speech or AI provider may process session content only under written terms and settings
@@ -232,7 +236,9 @@ SSO, LMS or EHR integration, billing or payments; other disciplines and language
 
 | Risk | Rule | Revisit |
 |---|---|---|
-| A student may resend an older signed state and undo a turn or reset the conduct warning. After End session or a persona-model failure, a kept earlier state may still send turns until the scenario time limit; the ended attempt is graded at most once per session id (#68). Owner, 2026-11-25: "Accept as AD-2 risk (Recommended)". After a session ends for conduct (SAF-1, SAF-2), a kept earlier state may also send turns until the time limit, and it is never graded once #68 records a conduct-ended marker for that session id. Until then it could be graded. Owner, 2026-12-10 (#33): "Marker in #68 (Recommended)" | `docs/ARCHITECTURE.md` AD-2 | Before any instructor or cohort feature |
+| A student may resend an older signed state and undo a turn or reset the conduct warning. After End session or a persona-model failure, a kept earlier state may still send turns until the scenario time limit; the ended attempt is graded at most once per session id (#68). Owner, 2026-11-25: "Accept as AD-2 risk (Recommended)". After a session ends for conduct (SAF-1, SAF-2), a kept earlier state may also send turns until the time limit, and it is never graded, because the conduct ending creates the session's grading record (#68). Owner, 2026-12-10 (#33): "Marker in #68 (Recommended)". If the student taps End and a conduct-ending turn races it, whichever claims the record first wins, and a graded transcript never contains the abusive turn; the app disables End while a turn is sending. Owner, 2026-12-11 (#68): "First wins + lock End (Recommended)" | `docs/ARCHITECTURE.md` AD-2 | Before any instructor or cohort feature |
+| If Firestore fails both attempts to write the grading record during a conduct ending, the session still ends at once (SAF-1), but an app that kept an earlier state could later get that session graded. Owner, 2026-12-11 (#68): "Accept both in POLICY §10 (Recommended)" | SAF-1, AD-2 | Before real students are enabled |
+| One approved student can start many sessions and end them together, holding grading capacity and model cost for up to about two minutes; a per-instance cap makes other students' grading fail fast instead of queueing. There is no per-student limit. Owner, 2026-12-11 (#68): "Accept both in POLICY §10 (Recommended)" | AD-3, REC-3 | Before real students are enabled |
 | With no contextual evidence verdict, written feedback ships as `narrative_only` when every quote and turn reference traces to the transcript. Nothing confirms that a cited turn supports the strength or next step written about it, or that a paraphrase is faithful, and prose originality (SCO-7) rests on the grading prompt. No numbers ship on this path. Owner, 2026-12-11 (#36): "Allow citation-only (Recommended)" | SCO-4, SCO-7 (implementation plan §3.5) | When a contextual validator is injected (#47), and at the release gate (#70) before real students |
 | A student's own real distress goes undetected | ETH-3 | Before institutional use |
 | Name and email are kept beyond RC-04's "scores only" | DAT-2 | At the FERPA review (ETH-6) |

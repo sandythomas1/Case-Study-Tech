@@ -37,6 +37,23 @@ variable "inject_state_signing_key" {
     error_message = "inject_state_signing_key=true needs session_image to be the CI-built practice image, never the hello placeholder."
   }
 }
+# Live grading (#68, owner decision R10). CST_GRADING_RECORDS_DATABASE alone is the session's switch.
+# Without it, live grading is off and any CST_GRADING_URL is ignored; with it, CST_GRADING_URL and
+# CST_GRADING_AUDIENCE are required, or the session refuses to start. This flag sets all three or
+# none. False keeps today's "feedback not available yet".
+# Turn it on only once grading runs the reviewed grading image (the follow-up Issue that builds and
+# rolls it): the placeholder answers /v1/grade with HTML, so every End would fail.
+variable "live_grading_enabled" {
+  type        = bool
+  default     = false
+  description = "Give the session service the three live-grading settings together (#68 R10)."
+  validation {
+    condition = !var.live_grading_enabled || (
+      var.inject_state_signing_key && !startswith(var.grading_image, "us-docker.pkg.dev/cloudrun/container/hello")
+    )
+    error_message = "live_grading_enabled=true needs inject_state_signing_key=true and grading_image set to the live reviewed grading image, never the hello placeholder."
+  }
+}
 variable "allowed_origins" {
   type    = list(string)
   default = ["https://casestudy-tech-dev-2e03d0.web.app", "https://casestudy-tech-dev-2e03d0.firebaseapp.com"]
@@ -84,8 +101,21 @@ locals {
   services = toset([
     "run.googleapis.com", "artifactregistry.googleapis.com", "secretmanager.googleapis.com",
     "iam.googleapis.com", "aiplatform.googleapis.com", "firestore.googleapis.com",
-    "speech.googleapis.com", "texttospeech.googleapis.com"
+    "speech.googleapis.com", "texttospeech.googleapis.com", "firebaserules.googleapis.com"
   ])
+  # Once-per-session grading record (#68, owner decisions D1/D2): a separate database holding
+  # documents `claims/{session_id}` with `created_at` and `expires_at` only. The session's
+  # grading_record.py writes this collection; the TTL policy below is on the same collection group.
+  grading_records = {
+    database   = "grading-records"
+    collection = "claims"
+  }
+  # Grading's deterministic URL, https://<service>-<project number>.<region>.run.app. The session
+  # pins it as CST_GRADING_URL (T4), and both sides use it as the ID-token audience. It is built
+  # here, not read from the grading resource, because grading needs its own URL as an env value,
+  # which would be a self-reference. check "grading_url_is_served" confirms Cloud Run serves it.
+  grading_service_name = "grading"
+  grading_url          = "https://${local.grading_service_name}-${data.google_project.current.number}.${var.region}.run.app"
   # AD-3 timeout chain (innermost fires first so the session returns a controlled
   # lost-content error instead of a gateway 504):
   #   grading request (120s) < session's call to grading (130s)
@@ -107,6 +137,10 @@ data "google_service_account" "gateway" {
 }
 data "google_service_account" "build" {
   account_id = "cst-build"
+}
+# For the project number in grading's deterministic URL.
+data "google_project" "current" {
+  project_id = var.project_id
 }
 
 resource "google_service_account" "identity" {
@@ -188,6 +222,71 @@ resource "google_project_iam_member" "runtime" {
   member  = "serviceAccount:${google_service_account.identity[each.key].email}"
 }
 
+# Grading record store (#68, owner decisions D1/D2). A separate database, so the session's create
+# permission cannot reach the access records, deletion markers or scores in (default). Documents
+# hold timestamps only (POLICY DAT-2), and the TTL policy deletes each one after expires_at.
+# PITR stays off: these claims are disposable and need no 7-day version history.
+resource "google_firestore_database" "grading_records" {
+  project                           = var.project_id
+  name                              = local.grading_records.database
+  location_id                       = var.region
+  type                              = "FIRESTORE_NATIVE"
+  delete_protection_state           = "DELETE_PROTECTION_ENABLED"
+  point_in_time_recovery_enablement = "POINT_IN_TIME_RECOVERY_DISABLED"
+  # Losing the database would drop the replay guard (R3), so no plan may replace or destroy it.
+  lifecycle { prevent_destroy = true }
+  depends_on = [google_project_service.required]
+}
+# TTL on claims.expires_at. Firestore deletes an expired document, usually within 24 hours of
+# expiry. The empty index_config turns off this field's single-field indexes: nothing queries it,
+# and an index on a monotonically increasing timestamp would only add write hotspots.
+resource "google_firestore_field" "grading_record_ttl" {
+  project    = var.project_id
+  database   = google_firestore_database.grading_records.name
+  collection = local.grading_records.collection
+  field      = "expires_at"
+  ttl_config {}
+  index_config {}
+}
+# Explicit deny-all for client SDKs on this database (infra/grading-records.rules). The release
+# name for a named database is cloud.firestore/<database id>, as firebase-tools also releases it.
+resource "google_firebaserules_ruleset" "grading_records" {
+  project = var.project_id
+  source {
+    files {
+      name    = "grading-records.rules"
+      content = file("${path.module}/../grading-records.rules")
+    }
+  }
+  # A release always points at a ruleset, so a changed file needs the new one first.
+  lifecycle { create_before_destroy = true }
+  depends_on = [google_project_service.required]
+}
+resource "google_firebaserules_release" "grading_records" {
+  project      = var.project_id
+  name         = "cloud.firestore/${google_firestore_database.grading_records.name}"
+  ruleset_name = "projects/${var.project_id}/rulesets/${google_firebaserules_ruleset.grading_records.name}"
+}
+# The session claims each session once, with create() only (no get-then-set, no update, no delete).
+# Firestore IAM cannot be scoped below a database, so the condition limits this role to the
+# grading-records database; (default) stays read-only for cst-session (cstSessionIdentity).
+resource "google_project_iam_custom_role" "grading_record_create" {
+  role_id     = "cstGradingRecordCreate"
+  title       = "CaseStudy grading record claim"
+  description = "Create once-per-session grading records. Bound to the grading-records database only."
+  permissions = ["datastore.entities.create"]
+}
+resource "google_project_iam_member" "grading_record_create" {
+  project = var.project_id
+  role    = google_project_iam_custom_role.grading_record_create.name
+  member  = "serviceAccount:${google_service_account.identity["session"].email}"
+  condition {
+    title       = "grading-records database only"
+    description = "Create grading records in the grading-records database, never in (default) (#68)."
+    expression  = "resource.name == \"projects/${var.project_id}/databases/${local.grading_records.database}\""
+  }
+}
+
 resource "google_artifact_registry_repository" "practice" {
   location      = var.region
   repository_id = "practice"
@@ -246,10 +345,13 @@ resource "google_secret_manager_secret_iam_binding" "deepgram_api_key" {
 # Ingress stays ALL because the gateway and the session service reach Cloud Run
 # over Google's public front end; IAM invoker bindings are the access boundary.
 resource "google_cloud_run_v2_service" "grading" {
-  name                = "grading"
+  name                = local.grading_service_name
   location            = var.region
   deletion_protection = true
   ingress             = "INGRESS_TRAFFIC_ALL"
+  # Cloud Run IAM accepts an ID token for this audience explicitly (C6), the same value the session
+  # requests and the AG-7 check verifies.
+  custom_audiences = [local.grading_url]
   template {
     service_account                  = google_service_account.identity["grading"].email
     max_instance_request_concurrency = 10
@@ -272,6 +374,20 @@ resource "google_cloud_run_v2_service" "grading" {
       env {
         name  = "CST_GRADER_MODEL"
         value = local.agent_platform.grader_model
+      }
+      # AG-7 caller check (#68): the ID token's aud must be this URL, and its sub the session
+      # identity's unique id (or its verified email). Identifiers only, no secret.
+      env {
+        name  = "CST_GRADING_AUDIENCE"
+        value = local.grading_url
+      }
+      env {
+        name  = "CST_SESSION_INVOKER"
+        value = google_service_account.identity["session"].email
+      }
+      env {
+        name  = "CST_SESSION_INVOKER_ID"
+        value = google_service_account.identity["session"].unique_id
       }
       startup_probe {
         http_get { path = "/health" }
@@ -296,6 +412,14 @@ resource "google_cloud_run_v2_service_iam_binding" "grading" {
   name     = google_cloud_run_v2_service.grading.name
   role     = "roles/run.invoker"
   members  = ["serviceAccount:${google_service_account.identity["session"].email}"]
+}
+# Warns at plan or apply if Cloud Run does not serve the deterministic URL that both services use
+# as the audience (unknown, so skipped, until grading exists).
+check "grading_url_is_served" {
+  assert {
+    condition     = contains(google_cloud_run_v2_service.grading.urls, local.grading_url)
+    error_message = "Cloud Run does not list local.grading_url among the grading service's urls; the session would pin, and both sides would expect, the wrong audience."
+  }
 }
 
 resource "google_cloud_run_v2_service" "session" {
@@ -331,12 +455,20 @@ resource "google_cloud_run_v2_service" "session" {
         value = jsonencode(var.allowed_origins)
       }
       env {
-        name  = "CST_GRADING_URL"
-        value = google_cloud_run_v2_service.grading.uri
-      }
-      env {
         name  = "CST_GRADING_TIMEOUT_SECONDS"
         value = tostring(local.session_grading_client_seconds)
+      }
+      # All three or none (R10, var.live_grading_enabled). The URL is also the audience.
+      dynamic "env" {
+        for_each = var.live_grading_enabled ? {
+          CST_GRADING_URL              = local.grading_url
+          CST_GRADING_AUDIENCE         = local.grading_url
+          CST_GRADING_RECORDS_DATABASE = google_firestore_database.grading_records.name
+        } : {}
+        content {
+          name  = env.key
+          value = env.value
+        }
       }
       env {
         name  = "CST_SPEECH_LOCATION"
@@ -409,6 +541,11 @@ resource "google_cloud_run_v2_service" "session" {
     google_secret_manager_secret_iam_binding.session,
     google_secret_manager_secret_iam_binding.deepgram_api_key,
     google_project_iam_member.speech_recognize,
+    # A revision with live grading on must find its record store, TTL, rules and permission.
+    google_project_iam_member.grading_record_create,
+    google_firestore_field.grading_record_ttl,
+    google_firebaserules_release.grading_records,
+    google_cloud_run_v2_service.grading,
   ]
 }
 # Authoritative: only the gateway identity; no allUsers binding.
@@ -421,6 +558,8 @@ resource "google_cloud_run_v2_service_iam_binding" "session" {
 
 output "session_service_url" { value = google_cloud_run_v2_service.session.uri }
 output "grading_service_url" { value = google_cloud_run_v2_service.grading.uri }
+output "grading_audience" { value = local.grading_url }
+output "grading_records_database" { value = google_firestore_database.grading_records.name }
 output "image_repository" {
   value = "${var.region}-docker.pkg.dev/${var.project_id}/${google_artifact_registry_repository.practice.repository_id}"
 }

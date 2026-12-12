@@ -29,6 +29,7 @@ in the table below.
 | `cst-grading` | `cstGrading`: `datastore.databases.get`, `datastore.entities.get`, `datastore.entities.create` | Project |
 | `cst-session`, `cst-grading` | `cstAgentPlatformInvoke`: `aiplatform.endpoints.predict` | Project |
 | `cst-session` | `cstSpeechRecognize`: `speech.recognizers.recognize` | Project (#20) |
+| `cst-session` | `cstGradingRecordCreate`: `datastore.entities.create` | `grading-records` database only, by IAM condition `resource.name == "projects/<project>/databases/grading-records"` (#68) |
 | `cst-session` | `roles/secretmanager.secretAccessor` | `deepgram-api-key` secret only (authoritative binding, #20) |
 | `cst-build` (from `infra/accounts`) | `roles/artifactregistry.writer` | `practice` repository only |
 
@@ -50,6 +51,31 @@ overwriting a score.
 and training jobs. It is also a zero-retention control: without `cachedContents.create` or
 `batchPredictionJobs.create`, neither service can create a context cache or a batch job. Adding any
 permission needs an owner decision and an update to `docs/decisions/agent-platform-governance.md`.
+
+## Live grading and the grading record (#68)
+
+`grading-records` is a second Firestore database (Native, `us-central1`, delete protection on, PITR
+off, `prevent_destroy`). The session claims each session once in `claims/{session_id}`, with
+`created_at` and `expires_at` only, and a TTL policy on `claims.expires_at` deletes each claim after
+it expires (usually within 24 hours of `expires_at`). `infra/grading-records.rules` is released to it
+as `cloud.firestore/grading-records` and denies every client. `cst-session` gets create, and only
+create, in this database through a conditional binding; in `(default)` it stays read-only. It can
+also read a claim, because `cstSessionIdentity`'s `datastore.entities.get` is project-wide.
+
+`cst-grading`'s existing `cstGrading` role is project-wide too, so its `datastore.entities.create`
+also reaches `grading-records`. The worst it could do there is create a claim early, which makes that
+session's End return `already_ended`: a denial of one report, never a forged grade or a read. This is
+accepted (#68); grading's code never touches the database.
+
+| Variable | Default | Effect when true |
+|---|---|---|
+| `live_grading_enabled` | `false` | Sets `CST_GRADING_URL`, `CST_GRADING_AUDIENCE` and `CST_GRADING_RECORDS_DATABASE` on the session together (R10). Refused unless `inject_state_signing_key=true` and `grading_image` is not the placeholder |
+
+Grading always gets `CST_GRADING_AUDIENCE`, `CST_SESSION_INVOKER` and `CST_SESSION_INVOKER_ID` (the
+session identity's email and unique id) for its AG-7 caller check. The audience is grading's
+deterministic URL `https://grading-<project number>.us-central1.run.app`, built in `local.grading_url`;
+`check "grading_url_is_served"` warns if Cloud Run does not list it. The runbook (step 6) has the
+apply order and live checks.
 
 ## Speech bake-off (#20)
 
