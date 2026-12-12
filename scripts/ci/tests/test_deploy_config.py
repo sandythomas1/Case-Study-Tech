@@ -72,10 +72,10 @@ class ParseTest(unittest.TestCase):
     def test_the_real_development_file_is_valid(self) -> None:
         config = deploy_config.load(_ROOT / "infra" / "environments" / "development.json")
         self.assertEqual(config.project_id, "casestudy-tech-dev-2e03d0")
-        # #171: session runs the image CI builds. #204: grading stays on the placeholder until the
-        # owner has applied the S12 Terraform change; a one-line follow-up then flips it to "built".
+        # #171 and #204: both practice services run the images CI builds. Grading was flipped to
+        # "built" only after the owner's S12 apply and check 10 (2026-12-12).
         self.assertEqual(config.session_image, deploy_config.BUILT)
-        self.assertRegex(config.grading_image, r"^us-docker\.pkg\.dev/cloudrun/container/hello@sha256:")
+        self.assertEqual(config.grading_image, deploy_config.BUILT)
 
     def test_both_practice_services_accept_the_ci_built_image_or_the_placeholder(self) -> None:
         for field, attribute in (("sessionImage", "session_image"), ("gradingImage", "grading_image")):

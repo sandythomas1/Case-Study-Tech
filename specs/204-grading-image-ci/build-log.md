@@ -50,3 +50,21 @@
   copied-path changes change the tag, 7/7 outside edits don't. Validator 54 cases, 0 mismatches. Mutations caught.
   Transcript GIF (27.8 s). AC1–AC3 pending live.
 - review.md written; no open blocking finding. Ship: PR into dev, `Part of #204`, waits for the owner (.github/).
+- Shipped: PR #208 into dev (Part of #204), waits for the owner's review (.github/). #204 → Agent Review. Demo on pr-media 4d593b6.
+- Closed. Roster: devops (1 continuation), security-reviewer, policy-reviewer, qa-tester (1 continuation): 6 dispatches.
+  Lessons: Issue wording understating an inherited gate; ship-dark-then-flip for infra-first ordering; auto-mode apply deny and `!`.
+- 2026-12-12 owner ran the #68 apply: partial. Created cstGradingRecordCreate, firebaserules API, the conditional
+  binding, the grading-records database, the TTL field (~6 min) and grading's env/custom_audiences. Failed:
+  google_firebaserules_ruleset (403: firebaserules needs a quota project with user ADC; consumer was gcloud's
+  OAuth project). Not reached: release, session env change.
+- Lead: fresh plan on feature/204 with GOOGLE_BILLING_PROJECT=casestudy-tech-dev-2e03d0 and USER_PROJECT_OVERRIDE=true:
+  2 add (ruleset, release), 2 change (session drops CST_GRADING_URL; cstGrading → DISABLED), 1 destroy
+  (runtime["grading"]). That is the #68 remainder plus S12, nothing else. Saved as finish.tfplan (gitignored).
+- Owner applied finish.tfplan: 2 added, 2 changed, 1 destroyed. Live: G1 us-central1/NATIVE/delete protection on/PITR
+  off; G2 claims.expires_at ACTIVE; G3 200 (the runbook's %2F form returns 400 and needs x-goog-user-project; fixed);
+  G4 condition on grading-records; check 10 cst-grading = cstAgentPlatformInvoke only; cstGrading DISABLED with
+  databases.get; session env has no CST_GRADING_URL. S12 closed live.
+- Lead (L1): the S12 apply and check 10 are done, so the option-B flip goes into #208 itself instead of a separate PR
+  (the unsafe order is no longer reachable). gradingImage → "built"; test, runbooks updated; PR now `Refs #204`.
+  Runbook: quota-project env (GOOGLE_BILLING_PROJECT + USER_PROJECT_OVERRIDE) added to every token block, G3 fixed.
+  scripts/ci 445 OK, synthetic-fixture check passed. Remaining live: G5–G8, AC1–AC3 after the staging deploy.

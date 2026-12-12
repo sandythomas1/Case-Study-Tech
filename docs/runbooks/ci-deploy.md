@@ -86,9 +86,9 @@ refuses to roll the placeholder onto a service that mounts the key.
 
 Every deploy builds the grading image (#204), and rolls it only when `gradingImage` is `"built"`.
 Security finding S12 (#104) is closed in Terraform: `cst-grading` holds no Firestore permission
-(owner decision 2026-12-12). **Order:** `gradingImage` stays the placeholder until the owner has
-applied that change and check 10 passes (`docs/runbooks/session-grading-deploy.md` step 3,
-"Grading"); a one-line follow-up PR then flips it to `"built"`, and the next deploy rolls it. The validator
+(owner decision 2026-12-12). **Order:** `gradingImage` became `"built"` only after the owner had
+applied that change and check 10 passed (`docs/runbooks/session-grading-deploy.md` step 3,
+"Grading", 2026-12-12). In a new environment, keep the placeholder until the same check passes. The validator
 (`scripts/ci/deploy/deploy_config.py`, CODEOWNERS) still accepts only `"built"` or the placeholder.
 
 ## One-time owner setup

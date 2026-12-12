@@ -33,10 +33,14 @@ Cloud KMS, where the grader encrypts and the accounts service decrypts.
 
 ```powershell
 $env:GOOGLE_OAUTH_ACCESS_TOKEN = (gcloud.cmd auth print-access-token --project=casestudy-tech-dev-2e03d0 --quiet) -join ''
+$env:GOOGLE_BILLING_PROJECT = "casestudy-tech-dev-2e03d0"; $env:USER_PROJECT_OVERRIDE = "true"
 terraform -chdir=infra/session-grading init -backend-config=bucket=casestudy-tech-dev-2e03d0-tfstate -backend-config=prefix=session-grading/development
 ```
 
-Do not echo the token. The state prefix is separate from `accounts/development`.
+Do not echo the token. The state prefix is separate from `accounts/development`. The second line gives
+Terraform a quota project. Without it, the Firebase Rules API refuses your own login with `403
+... requires a quota project` (seen on the #68 apply, 2026-12-12), and the apply stops halfway.
+Keep both settings in the same window for the plan **and** the apply.
 
 ## 2. Bootstrap identities and the empty secret (first time only)
 
@@ -100,9 +104,9 @@ the deploy workflow owns the running images (#105, `docs/runbooks/ci-deploy.md`)
   Step 3a puts the first built image and the key into one revision.
 - **Grading (#204):** every `staging` deploy builds `services/grading/Dockerfile` from the
   repository root into `us-central1-docker.pkg.dev/casestudy-tech-dev-2e03d0/practice/grading`.
-  It rolls that image (before session) only when `gradingImage` is `"built"`. Until the S12 apply
-  below, `gradingImage` stays the placeholder, so a promotion to `staging` can never run the real
-  image while `cst-grading` still holds Firestore create. Security review S12 (#104) is closed: `cst-grading` loses its project-wide Firestore
+  It rolls that image (before session) only when `gradingImage` is `"built"`. `gradingImage` was
+  flipped to `"built"` only after the S12 apply below and check 10 passed (2026-12-12), so no
+  promotion to `staging` could run the real image while `cst-grading` still held Firestore create. Security review S12 (#104) is closed: `cst-grading` loses its project-wide Firestore
   permissions, which could have written deletion markers (owner decision 2026-12-12).
 
 **S12 gate (#204), in this order:**
@@ -113,6 +117,7 @@ the deploy workflow owns the running images (#105, `docs/runbooks/ci-deploy.md`)
 
    ```powershell
    $env:GOOGLE_OAUTH_ACCESS_TOKEN = (gcloud.cmd auth print-access-token --project=casestudy-tech-dev-2e03d0 --quiet) -join ''
+   $env:GOOGLE_BILLING_PROJECT = "casestudy-tech-dev-2e03d0"; $env:USER_PROJECT_OVERRIDE = "true"
    terraform -chdir=infra/session-grading init -backend-config=bucket=casestudy-tech-dev-2e03d0-tfstate -backend-config=prefix=session-grading/development
    $session = gcloud.cmd run services describe session --region=us-central1 --project=casestudy-tech-dev-2e03d0 --format="value(spec.template.spec.containers[0].image)"
    $grading = gcloud.cmd run services describe grading --region=us-central1 --project=casestudy-tech-dev-2e03d0 --format="value(spec.template.spec.containers[0].image)"
@@ -127,8 +132,8 @@ the deploy workflow owns the running images (#105, `docs/runbooks/ci-deploy.md`)
    Stop if anything else changes, above all `google_project_iam_member.runtime["session"]`. Then
    `terraform -chdir=infra/session-grading apply s12.tfplan`, and rerun check 10 in section 5:
    `cst-grading` must list only `cstAgentPlatformInvoke`.
-2. Only after check 10 passes, open the one-line follow-up PR that sets `gradingImage` to
-   `"built"` in `infra/environments/development.json` (`Refs #204`), and merge it through `dev`
+2. Only after check 10 passes, set `gradingImage` to `"built"` in
+   `infra/environments/development.json` (done in #204 on 2026-12-12), and merge through `dev`
    into `staging`. That deploy rolls the grading image. Its summary lists `grading: healthy` with
    the built `practice/grading@sha256:…` image.
 3. Run G5 and G8 (6.2) against the real image.
@@ -260,6 +265,7 @@ never reads it, so nothing changes for students.
 
 ```powershell
 $env:GOOGLE_OAUTH_ACCESS_TOKEN = (gcloud.cmd auth print-access-token --project=casestudy-tech-dev-2e03d0 --quiet) -join ''
+$env:GOOGLE_BILLING_PROJECT = "casestudy-tech-dev-2e03d0"; $env:USER_PROJECT_OVERRIDE = "true"
 terraform -chdir=infra/session-grading init -backend-config=bucket=casestudy-tech-dev-2e03d0-tfstate -backend-config=prefix=session-grading/development
 $hello = "us-docker.pkg.dev/cloudrun/container/hello@" + (gcloud.cmd artifacts docker images describe us-docker.pkg.dev/cloudrun/container/hello:latest --format="value(image_summary.digest)")
 $session = gcloud.cmd run services describe session --region=us-central1 --project=casestudy-tech-dev-2e03d0 --format="value(spec.template.spec.containers[0].image)"
@@ -299,7 +305,7 @@ too (check 10 now lists `cstGradingRecordCreate`).
 |---|---|---|---|
 | G1 | The database is separate and protected | `gcloud.cmd firestore databases describe --database=grading-records --project=casestudy-tech-dev-2e03d0 --format="value(locationId,type,deleteProtectionState,pointInTimeRecoveryEnablement)"` | `us-central1  FIRESTORE_NATIVE  DELETE_PROTECTION_ENABLED  POINT_IN_TIME_RECOVERY_DISABLED` |
 | G2 | The TTL policy is active | `gcloud.cmd firestore fields ttls list --database=grading-records --project=casestudy-tech-dev-2e03d0` | `claims` / `expires_at` with state `ACTIVE` (`CREATING` for a few minutes after apply; rerun) |
-| G3 | The deny-all rules are released to the database | `$t = gcloud.cmd auth print-access-token; curl.exe -s -o NUL -w "%{http_code}" -H "Authorization: Bearer $t" "https://firebaserules.googleapis.com/v1/projects/casestudy-tech-dev-2e03d0/releases/cloud.firestore%2Fgrading-records"; Remove-Variable t` | 200 |
+| G3 | The deny-all rules are released to the database | `$t = (gcloud.cmd auth print-access-token) -join ''; curl.exe -s -o NUL -w "%{http_code}" -H "Authorization: Bearer $t" -H "x-goog-user-project: casestudy-tech-dev-2e03d0" "https://firebaserules.googleapis.com/v1/projects/casestudy-tech-dev-2e03d0/releases/cloud.firestore/grading-records"; Remove-Variable t` (an encoded `%2F` returns 400) | 200 |
 | G4 | The record role is conditional on that database | `gcloud.cmd projects get-iam-policy casestudy-tech-dev-2e03d0 --flatten="bindings[].members" --filter="bindings.members:cst-session@ AND bindings.role:cstGradingRecordCreate" --format="value(bindings.condition.expression)"` | `resource.name == "projects/casestudy-tech-dev-2e03d0/databases/grading-records"` |
 | G5 | Grading refuses a caller that is not the session identity | see the block below | 403 |
 | G6 | `cst-session` cannot create in `(default)` | see the block below | 403 (`PERMISSION_DENIED`) |
