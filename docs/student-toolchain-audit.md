@@ -167,3 +167,27 @@ react-native wasn't in the check's list. The fix moved it because expo 58.1.2 ex
 | `expo export` for web, Android and iOS | All three exported |
 
 **Limitation:** react-native and react-native-screens include native code. As in 2026-11-22, the JavaScript exports prove bundling only. No installed Android or iOS build was made for this patch bump.
+
+## Expo patch alignment, 2026-12-11 (#205)
+
+The same drift #191 fixed recurred: Expo published more SDK 58 patch releases, so `npx expo install --check` in the Student app CI job failed again with no code change. It blocked PR #203. `npx expo install` moved these to the versions the SDK expects:
+
+| Package | Before | After |
+|---|---|---|
+| expo | 58.1.2 | 58.1.3 |
+| expo-dev-client | 58.0.22 | 58.0.23 |
+| expo-router | 58.0.35 | 58.1.0 |
+
+| Check | Result |
+|---|---|
+| `npm ci`, then `npx expo install --check` | Dependencies are up to date |
+| `npm audit --audit-level=high` | Exit 0. 26 moderate findings, 0 high, 0 critical, the same counts as the `dev` lockfile |
+| `npm run lint`, `npm run typecheck` | Clean |
+| `npm test` | 2087 passed, 83 suites |
+| `expo export` for web, Android and iOS | All three exported |
+
+**Limitation:** expo-dev-client and expo-router include native code. As before, the JavaScript exports prove bundling only. No installed Android or iOS build was made for this patch bump.
+
+**Lockfile:** regenerate it with the npm that CI's Node 24 ships (here `npx npm@11 install --package-lock-only`, npm 11.21.3). The first push used the local npm 11.6.2, which left out the optional peer dependencies `@emnapi/core` and `@emnapi/runtime` (1.11.3). CI's `npm ci` then refused the lockfile as out of sync.
+
+**Recurrence:** this is the second time in three days. `expo install --check` fails whenever Expo ships a patch, independent of our changes. A scheduled dependency-alignment job, or making this step advisory, would stop it from blocking unrelated PRs. That is a CI policy choice for the owner (`.github/`).
