@@ -85,7 +85,7 @@ test('R10: without grading configured, End keeps "feedback not available yet" on
   await talkThenEnd(page);
   await expect(page.getByText("Feedback reports aren't available in this version yet", { exact: false })).toBeVisible();
   expect(new URL(page.url()).pathname).toBe('/library/session');
-  await shot(page, 'r10-feedback-not-available', 'desktop');
+  await shot(page, 'r10-grading-not-configured', 'desktop');
 });
 
 test('probe: a double-click on the end confirmation sends one end only', async ({ page }) => {

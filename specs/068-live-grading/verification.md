@@ -15,7 +15,7 @@ All data is synthetic. No production code was changed by QA.
 | AC6 no transcript held after delivery | `test_lifecycle_grading.py::test_ac6_the_session_service_holds_no_transcript_after_end[reported/grader 500/bad body]` (gc walk + canary reachability) and positive control `::test_ac6_the_checks_find_a_grader_that_keeps_the_session` | session pytest | PASS | demo AC6 |
 | AC7 no log line contains turn text | `test_lifecycle_grading.py::test_ac7_no_log_line_carries_turn_text` (report, already_ended, grading_failed, conduct paths; stdout, stderr, logging) | session pytest | PASS | demo AC7 |
 | R9 End locked while sending; first claim wins | `session-report.test.tsx` "End session while a turn is on its way (R9)"; `conversation.test.ts`; e2e End disabled; `test_r9_*` (both orders) | `npm test`; e2e; session pytest | PASS | `screenshots/end-disabled-while-sending-*.png`; forced click opens no dialog, 0 `/end` calls |
-| R10 not configured → "feedback not available yet" | `test_session_end_api.py::test_r10_without_live_grading_the_end_body_is_unchanged`, `test_live_grading_startup.py`, `session-report.test.tsx` "keeps today's words"; e2e R10 | session pytest; `npm test`; e2e | PASS | `screenshots/r10-feedback-not-available-desktop.png` |
+| R10 not configured → "feedback not available yet" | `test_session_end_api.py::test_r10_without_live_grading_the_end_body_is_unchanged`, `test_live_grading_startup.py`, `session-report.test.tsx` "keeps today's words"; e2e R10 | session pytest; `npm test`; e2e | PASS | `screenshots/r10-grading-not-configured-desktop.png` |
 
 ## Commands
 
