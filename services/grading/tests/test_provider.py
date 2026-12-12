@@ -88,6 +88,55 @@ def test_successful_response_parses_single_stop_candidate() -> None:
     assert len(parsed.categories) == 6
 
 
+def _envelope(part: dict[str, object], *extra_parts: dict[str, object]) -> bytes:
+    """A generateContent response with the top-level keys the live endpoint returns (#213)."""
+    return json.dumps(
+        {
+            "candidates": [
+                {
+                    "content": {"role": "model", "parts": [part, *extra_parts]},
+                    "finishReason": "STOP",
+                }
+            ],
+            "usageMetadata": {"promptTokenCount": 1, "totalTokenCount": 2},
+            "modelVersion": "synthetic-model",
+            "createTime": "2026-12-12T22:50:31.000000Z",
+            "responseId": "synthetic-response",
+        }
+    ).encode("utf-8")
+
+
+def test_live_shaped_response_with_thought_signature_parses() -> None:
+    """The live model adds an opaque thoughtSignature beside the text; it is ignored (#213)."""
+    session = accept_handoff(handoff())
+    proposal_json = json.dumps(proposal_dict(session, load_anchors()))
+    parsed = response_proposal(
+        _envelope({"text": proposal_json, "thoughtSignature": "c3ludGhldGljLXNpZ25hdHVyZQ=="})
+    )
+    assert len(parsed.categories) == 6
+    assert "thoughtSignature" not in parsed.model_dump_json()
+    assert "c3ludGhldGljLXNpZ25hdHVyZQ" not in parsed.model_dump_json()
+
+
+@pytest.mark.parametrize(
+    "parts",
+    [
+        ({"text": "{}", "thoughtSignature": 7},),
+        ({"text": "{}", "thoughtSignature": None},),
+        ({"text": "{}", "thoughtSignature": {"nested": "x"}},),
+        ({"thoughtSignature": "c2ln"},),
+        ({"text": "{}", "thoughtSignature": "c2ln", "thought": True},),
+        ({"text": "{}", "thought": True},),
+        ({"text": "{}", "thoughtSignature": "c2ln"}, {"text": "{}"}),
+        ({"thought": True, "text": "thinking"}, {"text": "{}", "thoughtSignature": "c2ln"}),
+    ],
+)
+def test_only_a_string_thought_signature_is_tolerated(parts: tuple[dict[str, object], ...]) -> None:
+    """Every other key, type or part count still fails closed (#213)."""
+    with pytest.raises(ValueError, match="invalid_response"):
+        response_proposal(_envelope(*parts))
+
+
 @pytest.mark.parametrize(
     "payload",
     [
