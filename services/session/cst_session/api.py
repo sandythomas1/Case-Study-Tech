@@ -57,9 +57,12 @@ from .state import MAX_STATE_CHARS, StateRejected
 MAX_BODY_BYTES: Final = 1024 * 1024
 # Per-path caps that differ from MAX_BODY_BYTES, set in code only (#20, T5).
 # The bench turn carries up to 20 s of base64 audio. With the bench off the
-# path does not exist, so its larger cap only reaches a 404.
+# path does not exist, so its larger cap only reaches a 404. A voice turn
+# (#219) carries the same 20 s of audio; with no speech provider configured
+# its path does not exist either.
 PATH_BODY_CAPS: Final[Mapping[str, int]] = {
     "/v1/sessions/speech-bench/turns": 2 * 1024 * 1024,
+    "/v1/sessions/voice-turns": 2 * 1024 * 1024,
 }
 REFUSED_ORIGINS: Final = frozenset({"*", "null"})
 _START_REFUSED_STATUS: Final = {"scenario_unavailable": 404, "opt_in_required": 403}

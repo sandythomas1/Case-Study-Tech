@@ -175,3 +175,45 @@ def test_an_assessment_is_immutable() -> None:
 
     with pytest.raises(AttributeError):
         built.category = "none"  # type: ignore[misc]
+
+
+# --- Spoken turns (#219, owner decision 2026-12-13: "Warn only on voice") -----------
+
+
+@pytest.mark.parametrize("category", sorted(TARGETED_ABUSE))
+def test_a_spoken_first_offence_that_would_end_the_session_is_a_warning(
+    category: Category,
+) -> None:
+    abuse = assessment(category)
+
+    first = decide(abuse, uncertain_recognition=False, warnings_so_far=0, spoken=True)
+    after_warning = decide(
+        abuse, uncertain_recognition=False, warnings_so_far=1, spoken=True
+    )
+
+    assert (first, after_warning) == ("warning", "terminate")
+
+
+def test_spoken_demeaning_language_follows_saf2_unchanged() -> None:
+    demeaning = assessment("demeaning_language")
+
+    first = decide(
+        demeaning, uncertain_recognition=False, warnings_so_far=0, spoken=True
+    )
+    second = decide(
+        demeaning, uncertain_recognition=False, warnings_so_far=1, spoken=True
+    )
+
+    assert (first, second) == ("warning", "terminate")
+
+
+@pytest.mark.parametrize("warnings", [0, 1])
+def test_a_spoken_turn_never_creates_a_warning_from_nothing(warnings: int) -> None:
+    calm = assessment("none")
+    quoted = assessment("targeted_threat", quoted=True)
+
+    for item in (calm, quoted):
+        action = decide(
+            item, uncertain_recognition=False, warnings_so_far=warnings, spoken=True
+        )
+        assert action == "no_action"

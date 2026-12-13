@@ -138,6 +138,27 @@ paths:
         path_translation: APPEND_PATH_TO_ADDRESS
         deadline: 30.0
       responses: { '200': { description: Persona reply and new signed state }, '401': { description: Rejected } }
+  # Live voice turns (#219): what the student said as audio in, the reply as
+  # text and audio out. POST keeps the global firebase JWT check.
+  /v1/sessions/voice-turns:
+    options:
+      operationId: sessionVoiceTurnPreflight
+      security: []
+      x-google-backend:
+        address: ${SESSION_SERVICE_URL}
+        jwt_audience: ${SESSION_SERVICE_URL}
+        path_translation: APPEND_PATH_TO_ADDRESS
+      responses: { '200': { description: CORS preflight } }
+    post:
+      operationId: sessionVoiceTurn
+      # STT + persona + TTS. The service gives up at 26s and the client at 28s,
+      # so this 30s deadline never fires first (AD-3).
+      x-google-backend:
+        address: ${SESSION_SERVICE_URL}
+        jwt_audience: ${SESSION_SERVICE_URL}
+        path_translation: APPEND_PATH_TO_ADDRESS
+        deadline: 30.0
+      responses: { '200': { description: 'Heard text, reply, reply audio and new signed state' }, '401': { description: Rejected }, '403': { description: Not approved } }
   /v1/sessions/end:
     options:
       operationId: sessionEndPreflight

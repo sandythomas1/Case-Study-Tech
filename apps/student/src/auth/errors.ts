@@ -30,8 +30,13 @@ const sessionCodesByStatus = {
     "session_expired",
     "turn_limit_reached",
   ],
+  // A voice turn (Issue 219): `nothing_heard` is silence or noise, `invalid_audio` audio the server
+  // refused, and `scenario_unavailable` a scenario with no cleared speech path (CD-6).
+  422: ["nothing_heard", "invalid_audio", "scenario_unavailable"],
   // `conduct_unavailable`: the safeguard check failed and nothing changed, so a turn can be resent (#33).
-  503: ["persona_unavailable", "conduct_unavailable"],
+  // `speech_unavailable`: speech was briefly unavailable on a voice turn; nothing changed either.
+  // A voice turn's 504 (`speech_timeout`) is read as any 504: retryable, body unread.
+  503: ["persona_unavailable", "conduct_unavailable", "speech_unavailable"],
 } as const;
 
 type SessionStatus = keyof typeof sessionCodesByStatus;

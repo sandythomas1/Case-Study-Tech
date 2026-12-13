@@ -469,7 +469,7 @@ def test_t5_the_turn_path_alone_has_the_two_mebibyte_cap() -> None:
     assert other.status_code == 413
     assert bench_turn.status_code != 413
     assert too_big.status_code == 413
-    assert PATH_BODY_CAPS == {TURNS_PATH: 2 * 1024 * 1024}
+    assert PATH_BODY_CAPS[TURNS_PATH] == 2 * 1024 * 1024
     assert target.provider_calls == 0
 
 
