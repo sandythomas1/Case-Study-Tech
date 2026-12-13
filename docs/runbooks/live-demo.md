@@ -127,7 +127,7 @@ switch to its backup slide, then come back to the browser for the next step.
 | 4 | A new session, ended normally | #32 | Live (the dry run used the resistant client) |
 | 5 | Grading of the completed session | #35, #36, #68, #213 | Live: "Ending session…" for 15–30 seconds |
 | 6 | The feedback report | #38 | Live: written feedback with cited turns; no score (#47 deferred) |
-| 7 | Voice failure recovery | #44 | Not tried live yet. Use its backup slide |
+| 7 | Voice failure recovery | #44 | Partly live. The deployed build has no live voice adapter (OQ-01), so **Start voice practice** shows "Voice practice isn't available yet." with **Continue in text**, which starts the same scenario in text. Show that live; the mid-session recovery (#44) stays on its backup slide |
 | 8 | In a terminal: the safeguard test set | #48 | Run it locally. The calibration runner (#47) is deferred to Post-MVP, so don't show it |
 
 For step 8, open a fresh terminal before you record: clear its history, sign in to gcloud and run
@@ -141,7 +141,7 @@ run of the whole table that follows only this runbook.
 
 | Date | Deployed `staging` commit | Steps reached live | Evidence |
 |---|---|---|---|
-| 2026-12-12 | `4675255` (#215) | 1–6 (7 not tried, 8 not run). Account: the dev identity, at the owner's choice; record with the Demo Student | [GIF](https://github.com/sandythomas1/Case-Study-Tech/blob/a1871e4fad40809c0ce77e31a1d436d501dc962b/186-live-demo-dry-run/186-live-demo-dry-run-2026-12-12.gif?raw=true) on the `pr-media` branch |
+| 2026-12-12 | `4675255` (#215) | 1–6; 7 as the voice-unavailable fallback; 8 not run. Account: the dev identity, at the owner's choice; record with the Demo Student | GIFs on the `pr-media` branch: [steps 1–6](https://github.com/sandythomas1/Case-Study-Tech/blob/a1871e4fad40809c0ce77e31a1d436d501dc962b/186-live-demo-dry-run/186-live-demo-dry-run-2026-12-12.gif?raw=true), [step 7](https://github.com/sandythomas1/Case-Study-Tech/blob/00072680aa19fda8302d4c2ae9c40df53e1b37b2/186-live-demo-dry-run/186-step7-voice-unavailable-2026-12-12.gif?raw=true) |
 
 What the first dry run found, all fixed or tracked:
 
