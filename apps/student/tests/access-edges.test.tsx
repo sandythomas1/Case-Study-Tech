@@ -12,6 +12,7 @@ import {
   testApi,
   testSession,
 } from './support/auth';
+import { historyCopy } from '../src/history/copy';
 
 jest.mock('../src/auth/runtime', () => ({ session: jest.requireActual('./support/auth').testSession }));
 jest.mock('@react-native-google-signin/google-signin', () => jest.requireActual('./support/auth').googleSignInMock);
@@ -97,7 +98,7 @@ describe('session changes while a protected screen is open', () => {
     expect(refreshCalls().slice(refreshesBefore)).toEqual([['/v1/auth/refresh', 'POST', { refresh_token: 'test-refresh-token' }]]);
     expect(savedRefreshToken()).toBe('rotated-refresh-token');
     expect(screen).toHavePathname('/history');
-    expect(screen.getByRole('header', { name: 'Score history' })).toBeVisible();
+    expect(await screen.findByRole('heading', { name: historyCopy.title })).toBeVisible();
   });
 
   it('closes the open screen when the session ends outside the Account screen', async () => {
