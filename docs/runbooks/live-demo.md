@@ -16,12 +16,23 @@ step here asks for something else, stop and fix this runbook instead.
 | Accounts and session services | Cloud Run in `us-central1`, reached only through the gateway `https://accounts-7tnmor5w.uc.gateway.dev` |
 | Persona model | Gemini on Agent Platform, `us` multi-region (`persona_model` in `infra/session-grading/main.tf`) |
 
-Merging into `dev` deploys nothing. The dev web app and services run what was last merged into
-`staging` (the owner's promotion, [ci-deploy.md](ci-deploy.md)). Before a recording day, check that
-the last `staging` deploy run in GitHub Actions is green and came after every Issue you plan to show.
+Merging into `dev` deploys nothing. The services run what was last merged into `staging` (the
+owner's promotion, [ci-deploy.md](ci-deploy.md)). Before a recording day, check that the last
+`staging` deploy run in GitHub Actions is green and came after every Issue you plan to show.
 
-Open the web app in one browser window with nothing else in it: no bookmarks bar and no other tabs.
-Set the zoom to 100% and the window to 1280 × 800 or larger.
+**The web app is not part of that deploy yet (#210).** CI rolls the Cloud Run services, but Firebase
+Hosting changes only when the owner deploys it. Until 2026-12-12 it still served the 2026-11-22 build,
+which broke sign-in once the services moved on. After every promotion that changes `apps/student`,
+the owner builds the web export from the promoted commit and deploys Hosting only:
+
+```powershell
+cd apps/student; npm ci; npm run export:web; cd ../..
+firebase.cmd deploy --only hosting --project casestudy-tech-dev-2e03d0
+```
+
+Open the web app in one browser window with nothing else in it: no bookmarks bar, no other tabs and
+**no extensions** (use a Chrome profile without them; a writing assistant drew its icon inside the
+response box on 2026-12-12). Set the zoom to 100% and the window to 1280 × 800 or larger.
 
 ## 2. The demo student (once, owner-only)
 
@@ -47,6 +58,10 @@ The account stays approved until you deny it or delete it. Deleting the account 
 and you'd approve it again. When the course's demo series ends, deny it.
 
 ## 3. Pre-flight (every recording day, about 1 minute)
+
+Run it **right before you sign in to the web app**: it also wakes the accounts service, so Google
+sign-in doesn't wait out a cold start (about 7 seconds on 2026-12-12). It checks only that the web app
+answers, not which build it serves, so do the Hosting step in section 1 first.
 
 Sign in with `gcloud auth login` as the project owner, then run this from the repository root:
 
@@ -78,7 +93,10 @@ The services scale to zero, and a cold start takes about 13 seconds. Warm them u
 1. Open a scenario, go through preparation and start a **text** session.
 2. Send one short student turn, for example "Hi, I'm glad you came in today." Wait for the client's
    reply. That reply proves the whole path works: gateway, session service and Gemini.
-3. End the session and go back to the library. Then reset (section 5).
+3. End the session and wait for the feedback report (15–30 seconds; the grading service may start
+   from zero too). A report proves grading works. "We couldn't prepare your feedback" means it
+   doesn't: stop, and run G9 in [session-grading-deploy.md](session-grading-deploy.md) 6.2.
+4. Choose **Start a new practice** to get back to the library. Then reset (section 5).
 
 ## 5. Reset between takes
 
@@ -86,8 +104,10 @@ Each take starts from the library, with no session in progress.
 
 1. If a session is open, choose **End session** and confirm. Don't just close the tab in the middle
    of a take.
-2. Go to the library and reload the page. That clears any start state the app keeps in memory.
-   You stay signed in.
+2. Go back to the library **with the app's own controls**: **Return to scenarios**, **Start a new
+   practice**, or the **Library** tab. **Never reload the page or type a URL**: the web app keeps
+   the sign-in in memory only (#104), so a reload signs you out and you'd sign in again on camera.
+   The report screen also asks before you leave, because written feedback isn't saved.
 3. Check that the library shows two scenarios and no banner.
 
 The app asks the server not to keep transcripts (`save_transcript` is `false` in
@@ -101,14 +121,14 @@ switch to its backup slide, then come back to the browser for the next step.
 
 | # | Step | Issue | On the dev web app today |
 |---|---|---|---|
-| 1 | The library shows two scenarios | #183 | Live after the next promotion |
+| 1 | The library shows two scenarios | #183 | Live |
 | 2 | Preparation, then start a text session | #29, #32 | Live |
-| 3 | Conduct warning, then termination without a score | #33 | Not merged yet: use its backup slide |
-| 4 | A new session, ended normally | #32 | Live |
-| 5 | Grading of the completed session | #35, #36, #68 | Not merged yet: use its backup slide |
-| 6 | The feedback report | #38 | The screen is merged. Until grading (#35) hands it a report, a deployed build shows "No feedback report is open." Use its backup slide |
-| 7 | Voice failure recovery | #44 | Merged, but the deployed web build has no live voice yet. Use its backup slide |
-| 8 | In a terminal: the calibration runner and the safeguard test set | #47, #48 | Run them locally |
+| 3 | Conduct warning, then termination without a score | #33 | Live. Two demeaning lines aimed at the simulated client: the first shows "Please keep language respectful", the second ends the session with "No score was generated or saved" |
+| 4 | A new session, ended normally | #32 | Live (the dry run used the resistant client) |
+| 5 | Grading of the completed session | #35, #36, #68, #213 | Live: "Ending session…" for 15–30 seconds |
+| 6 | The feedback report | #38 | Live: written feedback with cited turns; no score (#47 deferred) |
+| 7 | Voice failure recovery | #44 | Partly live. The deployed build has no live voice adapter (OQ-01), so **Start voice practice** shows "Voice practice isn't available yet." with **Continue in text**, which starts the same scenario in text. Show that live; the mid-session recovery (#44) stays on its backup slide |
+| 8 | In a terminal: the safeguard test set | #48 | Run it locally. The calibration runner (#47) is deferred to Post-MVP, so don't show it |
 
 For step 8, open a fresh terminal before you record: clear its history, sign in to gcloud and run
 the pre-flight beforehand, and never print environment variables, `.env` files or credentials on
@@ -121,4 +141,11 @@ run of the whole table that follows only this runbook.
 
 | Date | Deployed `staging` commit | Steps reached live | Evidence |
 |---|---|---|---|
-| (pending) | | | `specs/186-live-demo-runbook/` |
+| 2026-12-12 | `4675255` (#215) | 1–6; 7 as the voice-unavailable fallback; 8 not run. Account: the dev identity, at the owner's choice; record with the Demo Student | GIFs on the `pr-media` branch: [steps 1–6](https://github.com/sandythomas1/Case-Study-Tech/blob/a1871e4fad40809c0ce77e31a1d436d501dc962b/186-live-demo-dry-run/186-live-demo-dry-run-2026-12-12.gif?raw=true), [step 7](https://github.com/sandythomas1/Case-Study-Tech/blob/00072680aa19fda8302d4c2ae9c40df53e1b37b2/186-live-demo-dry-run/186-step7-voice-unavailable-2026-12-12.gif?raw=true) |
+
+What the first dry run found, all fixed or tracked:
+
+- The web app was three weeks old, because CI never deploys Hosting. Fixed by an owner deploy; #210 automates it.
+- Live grading failed on every session: the model's `thoughtSignature` field. Fixed by #213, with the G9 check.
+- The sign-in Preview banner was out of date. Fixed by #211.
+- This runbook said a reload keeps you signed in. It doesn't (section 5).
