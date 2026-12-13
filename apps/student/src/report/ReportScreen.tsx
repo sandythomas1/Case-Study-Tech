@@ -22,6 +22,7 @@ import { failureView, gradingFailedView, refusedView, type FailureAction } from 
 import type { ReportReading } from './readReport';
 import { ReportBody, SupportResources } from './ReportBody';
 import { FailureCard, PendingView } from './StateCards';
+import { useReportExport } from './useReportExport';
 import { useUnloadGuard } from './useUnloadGuard';
 
 // Grading failed before any report reached the app (#68, R7). `crisis` says the attempt was in the
@@ -74,9 +75,10 @@ export function ReportScreen({ reading, scenario }: ReportScreenProps) {
   const [asking, setAsking] = useState<Destination>();
   const opener = useRef<FocusTarget | null>(null);
   const [leaving, setLeaving] = useState<Destination>();
-  // Each press of an Export button shows the notice again, so it is read out again.
-  const [exportPresses, setExportPresses] = useState(0);
-  const [dialogExportPresses, setDialogExportPresses] = useState(0);
+  const reportExport = useReportExport(shown.kind === 'report' ? shown.report : undefined, scenario);
+  // Each failed export from a button shows its notice again, so it is read out again (#42).
+  const [exportFailures, setExportFailures] = useState(0);
+  const [dialogExportFailures, setDialogExportFailures] = useState(0);
 
   useDocumentTitle(documentTitle(titleOf(shown)));
 
@@ -102,8 +104,12 @@ export function ReportScreen({ reading, scenario }: ReportScreenProps) {
 
   function ask(destination: Destination, from: RefObject<FocusTarget | null>) {
     opener.current = from.current;
-    setDialogExportPresses(0);
+    setDialogExportFailures(0);
     setAsking(destination);
+  }
+
+  async function exportFrom(onFailure: (update: (count: number) => number) => void) {
+    if (!(await reportExport.run())) onFailure((count) => count + 1);
   }
 
   function failureAction(action: FailureAction, report: FailedReport | undefined) {
@@ -144,8 +150,9 @@ export function ReportScreen({ reading, scenario }: ReportScreenProps) {
               headingRef={heading}
               actions={
                 <ReportActions
-                  exportPresses={exportPresses}
-                  onExport={() => setExportPresses((count) => count + 1)}
+                  exporting={reportExport.exporting}
+                  exportFailures={exportFailures}
+                  onExport={() => void exportFrom(setExportFailures)}
                   onLeave={(from) => ask('scores', from)}
                   onNewPractice={(from) => ask('new_practice', from)}
                 />
@@ -159,8 +166,9 @@ export function ReportScreen({ reading, scenario }: ReportScreenProps) {
           destination={asking}
           saved={shown.report.score_record_saved}
           crisis={shown.report.scenario.id === 'crisis_risk'}
-          exportPresses={dialogExportPresses}
-          onExport={() => setDialogExportPresses((count) => count + 1)}
+          exporting={reportExport.exporting}
+          exportFailures={dialogExportFailures}
+          onExport={() => void exportFrom(setDialogExportFailures)}
           onLeave={(destination) => {
             setAsking(undefined);
             setLeaving(destination);
@@ -223,7 +231,8 @@ function TopBar({ backButton, onBack }: { backButton: RefObject<FocusTarget | nu
 }
 
 type ReportActionsProps = {
-  exportPresses: number;
+  exporting: boolean;
+  exportFailures: number;
   onExport(): void;
   onLeave(from: RefObject<FocusTarget | null>): void;
   onNewPractice(from: RefObject<FocusTarget | null>): void;
@@ -231,22 +240,22 @@ type ReportActionsProps = {
 
 // Export and Leave side by side on the wide layout and stacked full width on a phone, as on the
 // reference's ink card (*-20), then "Start a new practice" as a low-emphasis text action (owner
-// decision 3). Until #42, Export says it isn't available yet and focus stays on it (owner decision 1).
-function ReportActions({ exportPresses, onExport, onLeave, onNewPractice }: ReportActionsProps) {
+// decision 3). Export makes the PDF on the device (#42); focus stays on it, and a failure says so.
+function ReportActions({ exporting, exportFailures, onExport, onLeave, onNewPractice }: ReportActionsProps) {
   const wide = useLayoutMode() === 'wide';
   const leaveButton = useRef<FocusTarget>(null);
   const newPracticeButton = useRef<FocusTarget>(null);
   return (
     <>
       <View style={[styles.mainActions, wide && styles.mainActionsWide]}>
-        {reportDecisions.exportStub ? <Button label={copy.W61} icon="download" onDark fill={!wide} onPress={onExport} /> : null}
+        <Button label={copy.W61} icon="download" onDark fill={!wide} busy={exporting} onPress={onExport} />
         <Button ref={leaveButton} tone="quiet" label={copy.W62} onDark fill={!wide} onPress={() => onLeave(leaveButton)} />
       </View>
       {reportDecisions.newPracticeOnReport ? (
         <TextAction ref={newPracticeButton} label={copy.W63} onPress={() => onNewPractice(newPracticeButton)} />
       ) : null}
-      {exportPresses > 0 ? (
-        <StatusText key={exportPresses} announcement={copy.exportUnavailable} style={styles.onInk}>{copy.exportUnavailable}</StatusText>
+      {exportFailures > 0 ? (
+        <StatusText key={exportFailures} announcement={copy.exportFailed} style={styles.onInk}>{copy.exportFailed}</StatusText>
       ) : null}
     </>
   );
@@ -275,7 +284,8 @@ type LeaveDialogProps = {
   destination: Destination | undefined;
   saved: boolean;
   crisis: boolean;
-  exportPresses: number;
+  exporting: boolean;
+  exportFailures: number;
   onExport(): void;
   onLeave(destination: Destination): void;
   onStay(): void;
@@ -283,8 +293,8 @@ type LeaveDialogProps = {
 };
 
 // "Leave this report?" (F-24, ui.md §3). Its body follows score_record_saved, so it never says a score
-// stays in history when none was saved.
-function LeaveDialog({ destination, saved, crisis, exportPresses, onExport, onLeave, onStay, returnFocusTo }: LeaveDialogProps) {
+// stays in history when none was saved. Export comes first, before either way out (REP-2, #42 AC3).
+function LeaveDialog({ destination, saved, crisis, exporting, exportFailures, onExport, onLeave, onStay, returnFocusTo }: LeaveDialogProps) {
   const body = saved ? (crisis ? copy.leaveDialog.body.savedCrisis : copy.leaveDialog.body.saved) : copy.leaveDialog.body.notSaved;
   const to = destination ?? 'scores';
   return (
@@ -298,14 +308,12 @@ function LeaveDialog({ destination, saved, crisis, exportPresses, onExport, onLe
       returnFocusTo={returnFocusTo}
     >
       <BodyText>{body}</BodyText>
-      {reportDecisions.exportStub ? (
-        <View style={styles.dialogExport}>
-          <Button tone="secondary" icon="download" label={copy.leaveDialog.export} onPress={onExport} />
-          {exportPresses > 0 ? (
-            <StatusText key={exportPresses} announcement={copy.exportUnavailable}>{copy.exportUnavailable}</StatusText>
-          ) : null}
-        </View>
-      ) : null}
+      <View style={styles.dialogExport}>
+        <Button tone="secondary" icon="download" label={copy.leaveDialog.export} busy={exporting} onPress={onExport} />
+        {exportFailures > 0 ? (
+          <StatusText key={exportFailures} announcement={copy.exportFailed}>{copy.exportFailed}</StatusText>
+        ) : null}
+      </View>
       {!reportDecisions.newPracticeOnReport && to === 'scores' ? (
         <Button tone="quiet" label={copy.leaveDialog.toNewPractice} onPress={() => onLeave('new_practice')} />
       ) : null}

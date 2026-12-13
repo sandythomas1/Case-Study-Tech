@@ -163,6 +163,10 @@ const STORAGE_APIS: [string, RegExp][] = [
 const STORAGE_ALLOWED: Record<string, string[]> = {
   // The refresh token on native devices only (auth/tokenStore.ts). Never session content.
   SecureStore: ['auth/tokenStore.ts'],
+  // The report PDF the student chooses to export (#42; POLICY REP-1 and DAT-1's export exception), on
+  // iOS and Android only. It renames the printed PDF in the cache, shares it and then deletes it, so
+  // the app keeps no copy. tests/report/export-native.test.ts proves the delete.
+  'file system': ['report/exportReport.ts'],
 };
 const SERVICE_WORKER = /serviceWorker|workbox|navigator\.sendBeacon|\bsendBeacon\(|registerSW|vite-plugin-pwa|next-pwa/;
 

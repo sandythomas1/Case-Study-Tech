@@ -14,6 +14,8 @@ import { reportCopy as copy } from "../../src/report/copy";
 import { palette } from "../../src/theme/palette";
 import { previewDocuments } from "../../src/report/preview";
 import { useUnloadGuard } from "../../src/report/useUnloadGuard";
+import { escapeHtml } from "../../src/report/exportDocument";
+import { exportReport, releaseExport } from "../../src/report/exportReport";
 import {
   focusedLabels,
   resetSession,
@@ -36,6 +38,15 @@ jest.mock("../../src/preparation/connectivity", () =>
 jest.mock("../../src/report/useUnloadGuard", () => ({
   useUnloadGuard: jest.fn(),
 }));
+// The platform export (tests/report/export-native.test.ts, tests/web/report-export.test.ts); here
+// only what the screen hands it and when.
+jest.mock("../../src/report/exportReport", () => ({
+  exportReport: jest.fn(() => Promise.resolve()),
+  releaseExport: jest.fn(),
+}));
+
+const exportMock = jest.mocked(exportReport);
+const releaseMock = jest.mocked(releaseExport);
 
 // The report screen (#38) over every report contract v1 state, through the app's own route and the
 // development fixture preview (src/report/preview.ts). Each test reads the screen the way a student
@@ -718,24 +729,90 @@ describe("leaving a report (REP-2, ui.md §3)", () => {
   });
 });
 
-describe("export until #42 (owner decision 1)", () => {
-  it("says politely that exporting is not available yet, on the report and in the dialog", async () => {
-    const { announce } = spyOnAccessibility();
+describe("export to the device (#42)", () => {
+  beforeEach(() => {
+    exportMock.mockReset().mockResolvedValue(undefined);
+    releaseMock.mockClear();
+  });
+
+  it("builds the PDF from the report on screen and stays on the report", async () => {
     await openReport("scored-standard");
     await fireEvent.press(screen.getByRole("button", { name: copy.W61 }));
-    expect(screen.getByRole("status")).toHaveTextContent(
-      copy.exportUnavailable,
-    );
-    expect(announce).toHaveBeenCalledWith(copy.exportUnavailable);
+    await waitFor(() => expect(exportMock).toHaveBeenCalledTimes(1));
+    const [{ html, title }] = exportMock.mock.calls[0];
+    expect(title).toBe(copy.exportFileName);
+    expect(html).toContain(escapeHtml(disclaimer));
+    expect(html).toContain(escapeHtml(copy.W2));
+    expect(screen.queryByText(copy.exportFailed)).toBeNull();
     expect(screen).toHavePathname("/library/report");
+  });
+
+  it("says politely when the export fails, on the report and in the dialog, and stays open", async () => {
+    exportMock.mockRejectedValue(new Error("no share sheet"));
+    const { announce } = spyOnAccessibility();
+    await openReport("narrative-only");
+    await fireEvent.press(screen.getByRole("button", { name: copy.W61 }));
+    expect(await screen.findByRole("status")).toHaveTextContent(copy.exportFailed);
+    expect(announce).toHaveBeenCalledWith(copy.exportFailed);
     await fireEvent.press(screen.getByRole("button", { name: copy.W62 }));
     await fireEvent.press(
       screen.getByRole("button", { name: copy.leaveDialog.export }),
     );
-    expect(screen.getAllByText(copy.exportUnavailable)).toHaveLength(2);
+    await waitFor(() =>
+      expect(screen.getAllByText(copy.exportFailed)).toHaveLength(2),
+    );
     expect(
       screen.getByRole("header", { name: copy.leaveDialog.title }),
     ).toBeVisible();
+    expect(screen).toHavePathname("/library/report");
+  });
+
+  it("runs one export at a time and shows the button as busy meanwhile", async () => {
+    let finish: () => void = () => undefined;
+    exportMock.mockReturnValue(new Promise<void>((resolve) => (finish = resolve)));
+    await openReport("scored-standard");
+    const button = screen.getByRole("button", { name: copy.W61 });
+    await fireEvent.press(button);
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: copy.W61 })).toBeBusy(),
+    );
+    await fireEvent.press(screen.getByRole("button", { name: copy.W61 }));
+    expect(exportMock).toHaveBeenCalledTimes(1);
+    await act(async () => finish());
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: copy.W61 })).not.toBeBusy(),
+    );
+  });
+
+  it("offers export first in the leave dialog, before either way out (REP-2)", async () => {
+    await openReport("narrative-only");
+    await fireEvent.press(screen.getByRole("button", { name: copy.W62 }));
+    const names = buttonNames();
+    const exportAt = names.indexOf(copy.leaveDialog.export);
+    expect(exportAt).toBeGreaterThanOrEqual(0);
+    expect(exportAt).toBeLessThan(names.indexOf(copy.leaveDialog.toScores));
+    expect(exportAt).toBeLessThan(names.indexOf(copy.leaveDialog.cancel));
+    expect(screen.getByText(copy.leaveDialog.body.notSaved)).toBeVisible();
+    await fireEvent.press(
+      screen.getByRole("button", { name: copy.leaveDialog.export }),
+    );
+    await waitFor(() => expect(exportMock).toHaveBeenCalledTimes(1));
+    expect(
+      screen.getByRole("header", { name: copy.leaveDialog.title }),
+    ).toBeVisible();
+  });
+
+  it("releases whatever the export still holds when the student leaves the report", async () => {
+    await openReport("scored-standard");
+    await fireEvent.press(screen.getByRole("button", { name: copy.W61 }));
+    await waitFor(() => expect(exportMock).toHaveBeenCalledTimes(1));
+    expect(releaseMock).not.toHaveBeenCalled();
+    await fireEvent.press(screen.getByRole("button", { name: copy.W62 }));
+    await fireEvent.press(
+      screen.getByRole("button", { name: copy.leaveDialog.toScores }),
+    );
+    await waitFor(() => expect(screen).toHavePathname("/history"));
+    expect(releaseMock).toHaveBeenCalled();
   });
 });
 

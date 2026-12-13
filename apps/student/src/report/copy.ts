@@ -209,7 +209,7 @@ export const reportCopy = {
   // settled: owner decision 8 (2026-12-11): insufficient_evidence only; the category name comes from the report
   W88: (categoryName: string) => `See ${categoryName} in your skill profile for why it wasn't rated.`,
 
-  // The leave dialog until #42 (ui.md §3, owner decision 1).
+  // The leave dialog (ui.md §3, owner decision 1); its Export button exports for real since #42.
   leaveDialog: {
     // settled: F-24
     title: 'Leave this report?',
@@ -231,8 +231,11 @@ export const reportCopy = {
       notSaved: "Your written feedback and examples won't be available again. No score was saved from this practice.",
     },
   },
-  // approved — owner decision 1: both Export buttons until #42 ships the PDF
-  exportUnavailable: "Exporting isn't available in this version yet.",
+  // proposed — #42 (owner to approve in the PR): either Export button, when the PDF couldn't be made
+  // or handed to the device. Same pattern as W67.
+  exportFailed: "We couldn't export your report. Try again.",
+  // proposed — #42 (owner to approve in the PR): the exported PDF's file name, without ".pdf"
+  exportFileName: `${productName} feedback report`,
   // approved — owner decision 7: the ring's caption under the score, so it reads "of 5" (RISK-05)
   ringCaption: (max: number) => `of ${max}`,
   // approved — owner decision 7 (not in ui.md): /library/report with no report in memory, like the
