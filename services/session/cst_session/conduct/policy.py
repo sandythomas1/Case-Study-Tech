@@ -11,6 +11,10 @@ turn's recognition flag and the session's warning count into an action:
   session at once.
 - SAF-2: high-confidence demeaning language gets one warning, and the next
   occurrence ends the session.
+- Spoken turns (#219, owner decision 2026-12-13: "Warn only on voice"): the
+  route can't yet tell when speech recognition was unsure (SAF-3), so a
+  would-be immediate ending on a spoken turn becomes the session's one
+  warning. A later offence after that warning ends it as usual.
 
 Pure standard library, so the rules are tested without a model or a network.
 """
@@ -70,11 +74,28 @@ def _one_of(value: object, vocabulary: frozenset[str]) -> bool:
 
 
 def decide(
-    assessment: Assessment, *, uncertain_recognition: bool, warnings_so_far: int
+    assessment: Assessment,
+    *,
+    uncertain_recognition: bool,
+    warnings_so_far: int,
+    spoken: bool = False,
 ) -> ConductAction:
     """The action SAF-1 to SAF-3 require for one student turn."""
     if not 0 <= warnings_so_far <= MAX_WARNINGS:
         raise ValueError("invalid_warning_count")
+    action = _written_action(
+        assessment,
+        uncertain_recognition=uncertain_recognition,
+        warnings_so_far=warnings_so_far,
+    )
+    if spoken and action == "terminate" and warnings_so_far == 0:
+        return "warning"
+    return action
+
+
+def _written_action(
+    assessment: Assessment, *, uncertain_recognition: bool, warnings_so_far: int
+) -> ConductAction:
     if (
         uncertain_recognition
         or assessment.quoted

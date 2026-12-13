@@ -62,19 +62,19 @@ export type EndResult =
 type Fields = Record<string, unknown>;
 
 // `body` as a record with exactly `keys` as its own keys, or undefined.
-function exactly(body: unknown, keys: readonly string[]): Fields | undefined {
+export function exactly(body: unknown, keys: readonly string[]): Fields | undefined {
   if (typeof body !== 'object' || body === null || Array.isArray(body)) return undefined;
   const own = Object.keys(body);
   if (own.length !== keys.length || !keys.every((key) => own.includes(key))) return undefined;
   return body as Fields;
 }
 
-const isText = (value: unknown): value is string => typeof value === 'string' && value.trim() !== '';
+export const isText = (value: unknown): value is string => typeof value === 'string' && value.trim() !== '';
 
-const isMilliseconds = (value: unknown): value is number =>
+export const isMilliseconds = (value: unknown): value is number =>
   typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
 
-const oneOf = <T extends string>(allowed: readonly T[], value: unknown): T | undefined =>
+export const oneOf = <T extends string>(allowed: readonly T[], value: unknown): T | undefined =>
   allowed.find((known) => known === value);
 
 function parseStarted(body: unknown): SessionStart | undefined {
@@ -112,7 +112,7 @@ function parseEnded(body: unknown): EndResult | undefined {
   return { kind: 'ended', endedBy: by, reason: oneOf(knownReasons, fields.reason) ?? 'unknown' };
 }
 
-const failedWith = (error: unknown, status: number, code?: string) =>
+export const failedWith = (error: unknown, status: number, code?: string) =>
   error instanceof ApiError && error.status === status && (code === undefined || error.code === code);
 
 // The signed state can no longer be used: forged, foreign or rebound (`state_invalid`), or past the
@@ -127,7 +127,7 @@ function startFailure(error: unknown): SessionStart {
   return { kind: 'failed' };
 }
 
-function turnFailure(error: unknown): TurnResult {
+export function turnFailure(error: unknown): Exclude<TurnResult, { kind: 'reply' }> {
   if (failedWith(error, 409, 'session_time_limit')) return { kind: 'time-up' };
   if (failedWith(error, 409, 'turn_limit_reached')) return { kind: 'turn-limit' };
   // The persona failed, and the server signs no state for a failed turn (#31 owner decision).

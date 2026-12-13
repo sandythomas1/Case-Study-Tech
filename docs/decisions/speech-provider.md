@@ -176,11 +176,20 @@ gap here holds the release.
 
 ## Consequences
 
+- **Live voice in development (#219, owner, 2026-12-13).** "Dev + test accounts only (Recommended)":
+  `POST /v1/sessions/voice-turns` runs only in the development project, for test accounts speaking
+  scripted, made-up lines, until #115 confirms the Google terms rows. It narrows D-4's "no microphone
+  capture" and the #20 T3 "no capture" guard to one file, `apps/student/src/voice/liveVoice.ts`.
+- **Conduct on spoken turns (#219, owner, 2026-12-13).** "Warn only on voice (Recommended)": the route
+  can't yet tell when recognition was unsure (SAF-3), so a would-be immediate SAF-1 ending on a spoken
+  turn becomes the session's one warning, and a later offence ends it as usual
+  (`conduct/policy.decide(spoken=True)`). Revisit with the #43 S6 confidence flag.
 - ARCHITECTURE §3, §6 and §10: OQ-01 closes when the owner approves this record (R2).
 - The benchmark is removed before any `staging → main` merge (T2). #156 (blocked by #20)
   removes:
   - `cst_session/bench/` (routes, clips, manifest, script), `scripts/make_bench_clips.py`, the bench
-    wiring in `main.py` and `PATH_BODY_CAPS` in `api.py`;
+    wiring in `main.py` and the bench entry in `PATH_BODY_CAPS` in `api.py` (keep the
+    `/v1/sessions/voice-turns` entry: #219 needs its 2 MiB cap);
   - the client harness in `apps/student/src/bench/`, its flag branch in `(student)/_layout.tsx`, the
     exported `call` in `sessionApi.ts` and, unless #43 keeps it, `react-native-audio-api` and its
     `app.config.ts` plugin (they ship in every native build);

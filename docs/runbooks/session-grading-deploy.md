@@ -407,7 +407,7 @@ placeholder or the signing key is off. G8 (6.2) must have returned 422 first.
 N2). With live grading off, a conduct ending writes no claim, so a session that began before the
 switch could still be ended and graded afterwards from replayed pre-conduct state. After 12
 minutes, no session started before the switch can still be ended. Check Cloud Run's request log for the session service
-(no `POST /v1/sessions/start` in that window) or plan the switch when nobody is practising. The
+(no `POST /v1/sessions` in that window: that is the start route) or plan the switch when nobody is practising. The
 same rule applies when turning it back on after a rollback. To go live:
 
 ```powershell

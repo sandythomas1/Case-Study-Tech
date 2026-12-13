@@ -127,6 +127,26 @@ class RenderTest(unittest.TestCase):
         self.assertIn("      security: []\n", operations["options"])
         self.assertNotIn("security:", operations["get"], "GET keeps the global firebase JWT check")
 
+    def test_voice_turns_route_to_the_session_service_behind_the_jwt(self) -> None:
+        # #219: an open CORS preflight and a JWT-checked POST with the turn deadline.
+        rendered = gateway_config.render(REAL_TEMPLATE, VALUES)
+        operations = path_operations(rendered, "/v1/sessions/voice-turns")
+        self.assertEqual(set(operations), {"options", "post"})
+        backend = (
+            "      x-google-backend:\n"
+            "        address: https://s.run.app\n"
+            "        jwt_audience: https://s.run.app\n"
+            "        path_translation: APPEND_PATH_TO_ADDRESS\n"
+        )
+        for method, body in operations.items():
+            with self.subTest(method):
+                self.assertIn(backend, body)
+        self.assertIn("      security: []\n", operations["options"])
+        self.assertNotIn("security:", operations["post"], "POST keeps the global firebase JWT check")
+        self.assertIn("        deadline: 30.0\n", operations["post"])
+        without = gateway_config.render(REAL_TEMPLATE, {**VALUES, "SESSION_SERVICE_URL": ""})
+        self.assertNotIn("voice-turns", without)
+
     def test_unsupported_constructs_fail_closed(self) -> None:
         cases = {
             "unknown variable": "a: ${OTHER}\n",

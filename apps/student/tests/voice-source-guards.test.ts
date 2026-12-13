@@ -32,8 +32,16 @@ const voiceScreens = [
 ].map((path) => join(src, path));
 
 describe('voice source guards', () => {
-  it('has the voice port, the fake, the demo and the runtime switch', () => {
-    expect(voiceFiles().map(relative).sort()).toEqual(['voice/demo.ts', 'voice/fakeVoice.ts', 'voice/port.ts', 'voice/runtime.ts']);
+  it('has the voice port, the fake, the demo, the live adapter and the runtime switch', () => {
+    expect(voiceFiles().map(relative).sort()).toEqual([
+      'voice/demo.ts',
+      'voice/fakeVoice.ts',
+      'voice/liveVoice.ts',
+      'voice/pcmAudio.ts',
+      'voice/port.ts',
+      'voice/runtime.ts',
+      'voice/voiceTurnApi.ts',
+    ]);
   });
 
   it.each(['console.', 'AsyncStorage', 'SecureStore', 'localStorage', 'sessionStorage', 'FileSystem', 'indexedDB', 'tokenStore'])(
@@ -96,7 +104,7 @@ describe('the voice port a build gets (S7)', () => {
     return port as import('../src/voice/port').VoicePort | null;
   };
 
-  it('is none in a default build', () => {
+  it('is none in a default build without browser audio (native, tests)', () => {
     expect(portFor(undefined)).toBeNull();
   });
 

@@ -293,6 +293,7 @@ class Sessions:
         state: object,
         text: object,
         uncertain_recognition: bool = False,
+        spoken: bool = False,
     ) -> Turned | ConductEnded:
         """Assess the student's turn, then add it and the client's reply, and re-sign.
 
@@ -305,17 +306,22 @@ class Sessions:
         (SAF-3). The text route never sets it, and the signed state is
         text-only, so a voice path must carry the flag in the state before it
         passes ``True`` here.
+
+        ``spoken`` marks a voice turn (#219): a would-be immediate conduct
+        ending becomes the one warning instead (``conduct.policy.decide``).
         """
         verified = self._turnable(owner_uid, state)
         current = verified.state
         student_text = _turn_text(text)
         prior = [PersonaMessage(turn.speaker, turn.text) for turn in current.turns]
         action, assessment = await self._conduct_action(
-            current, prior, student_text, uncertain_recognition
+            current, prior, student_text, uncertain_recognition, spoken
         )
         if action == "terminate":
             _log_conduct("conduct_ended", current, assessment)
-            await self._close_record(verified)
+            # Shielded: a caller's deadline (the voice route's, #219) may cancel
+            # this turn, but never the record that keeps the session ungraded.
+            await asyncio.shield(self._close_record(verified))
             return ConductEnded()
         warned = action == "warning"
         student = StateTurn(
@@ -409,9 +415,7 @@ class Sessions:
             return Ended(claim, ended_by)
         return await self._grade(session, ended_by)
 
-    async def _interim_end(
-        self, session: CompletedSession, ended_by: EndedBy
-    ) -> Ended:
+    async def _interim_end(self, session: CompletedSession, ended_by: EndedBy) -> Ended:
         """Live grading is not configured: always unscored (R10, the #31 behaviour)."""
         try:
             await self._grader.grade(session)
@@ -550,6 +554,7 @@ class Sessions:
         prior: Sequence[PersonaMessage],
         text: str,
         uncertain_recognition: bool,
+        spoken: bool = False,
     ) -> tuple[ConductAction, Assessment]:
         """The SAF action for ``text`` and the assessment it came from.
 
@@ -574,6 +579,7 @@ class Sessions:
             assessment,
             uncertain_recognition=uncertain_recognition,
             warnings_so_far=state.conduct_warnings,
+            spoken=spoken,
         )
         return action, assessment
 
