@@ -15,6 +15,17 @@ pytestmark = pytest.mark.skipif(
 )
 
 
+def stored_record(scenario_id, completed_at=None):
+    """A synthetic score record as #40's grading writer stores it."""
+    return {
+        "scenario_id": scenario_id,
+        "completed_at": completed_at or firestore.SERVER_TIMESTAMP,
+        "overall": {"value": 4.0, "display": "4.0"},
+        "categories": [{"id": f"category_{n}", "level": 4} for n in "abcdef"],
+        "provenance": None,
+    }
+
+
 @pytest.fixture
 def store():
     assert os.environ["FIRESTORE_EMULATOR_HOST"] in {"127.0.0.1:8085", "localhost:8085"}
@@ -40,10 +51,10 @@ def test_erasing_scores_does_not_touch_another_student(store):
     for uid in ["delete-test-a", "delete-test-b"]:
         store.client.collection("students").document(uid).collection("scores").document(
             "one"
-        ).set({"overall": 4})
+        ).set(stored_record("routine_intake"))
     store.erase_student_data("delete-test-a")
     assert store.scores("delete-test-a") == []
-    assert store.scores("delete-test-b") == [{"overall": 4}]
+    assert [record["record_id"] for record in store.scores("delete-test-b")] == ["one"]
 
 
 def test_completed_denial_marker_survives_token_lifetime_then_is_purged(store):
@@ -84,10 +95,10 @@ def test_http_authorization_with_real_firestore_store_blocks_cross_owner_access(
     from cst_accounts.api import create_app
     from cst_accounts.firebase import FirebaseIdentity
 
-    for uid, scenario in [("http-a", "routine"), ("http-b", "resistant")]:
+    for uid, scenario in [("http-a", "routine_intake"), ("http-b", "resistant_client")]:
         store.client.collection("students").document(uid).collection("scores").document(
             "one"
-        ).set({"scenario_id": scenario, "overall": 4, "categories": [4] * 6})
+        ).set(stored_record(scenario))
         # Synthetic pre-approved test accounts (POLICY ACC-9).
         store.client.collection("access").document(uid).set({"state": "approved"})
     provider = FirebaseIdentity(Mock(), "test-project-key", "https://example.invalid")
@@ -104,9 +115,9 @@ def test_http_authorization_with_real_firestore_store_blocks_cross_owner_access(
         headers = {"Authorization": "Bearer verified-by-sdk-boundary"}
         result = client.get("/v1/scores", headers=headers)
         assert result.status_code == 200
-        assert result.json()["scores"] == [
-            {"scenario_id": "routine", "overall": 4, "categories": [4] * 6}
-        ]
+        [entry] = result.json()["entries"]
+        assert entry["record_id"] == "one"
+        assert entry["scenario_id"] == "routine_intake"
         assert (
             client.get("/v1/scores?student_id=http-b", headers=headers).status_code
             == 400
@@ -226,7 +237,7 @@ def test_deletion_cleanup_removes_the_access_record_with_the_scores(store):
         store.request_access(profile, datetime.now(UTC))
         store.client.collection("students").document(profile.uid).collection(
             "scores"
-        ).document("one").set({"scenario_id": "routine", "overall": 3})
+        ).document("one").set(stored_record("routine_intake"))
 
     store.erase_student_data(gone.uid)
 
@@ -248,9 +259,7 @@ def test_the_http_guard_with_the_real_store_follows_the_access_record(store):
     profile = synthetic_profile("http-gate")
     store.client.collection("students").document(profile.uid).collection(
         "scores"
-    ).document("one").set(
-        {"scenario_id": "routine", "overall": 4, "categories": [4] * 6}
-    )
+    ).document("one").set(stored_record("routine_intake"))
     provider = FirebaseIdentity(Mock(), "test-project-key", "https://example.invalid")
     claims = {
         "uid": profile.uid,
@@ -286,3 +295,30 @@ def test_a_deletion_marker_blocks_the_create_inside_the_transaction(store):
     with pytest.raises(DeletionPending):
         store.request_access(profile, datetime.now(UTC))
     assert not store.client.collection("access").document(profile.uid).get().exists
+
+
+# #40: the history read against the real store.
+
+
+def test_history_reads_newest_first_and_skips_a_malformed_record(store):
+    from pydantic import ValidationError
+
+    from cst_accounts.domain import HistoryEntry, history_document
+
+    uid = f"history-{uuid4().hex}"
+    scores = store.client.collection("students").document(uid).collection("scores")
+    now = datetime.now(UTC)
+    scores.document("older").set(stored_record("routine_intake", now - timedelta(days=2)))
+    scores.document("newer").set(stored_record("resistant_client", now - timedelta(days=1)))
+    scores.document("broken").set({"scenario_id": "routine_intake", "completed_at": now,
+                                   "overall": 3.5})
+    records = store.scores(uid)
+    assert [record["record_id"] for record in records] == ["broken", "newer", "older"]
+    entries = []
+    for record in records:
+        try:
+            entries.append(HistoryEntry.model_validate(record))
+        except ValidationError:
+            continue
+    history = history_document(entries)
+    assert [entry["record_id"] for entry in history["entries"]] == ["newer", "older"]

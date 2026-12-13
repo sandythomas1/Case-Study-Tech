@@ -120,14 +120,15 @@ class FirestoreAccounts:
     def scores(self, uid: str) -> list[dict[str, object]]:
         with storage_operation():
             # There is deliberately no caller-supplied owner or collection path.
-            return [
-                doc.to_dict()
-                for doc in self.client.collection("students")
+            # Newest first, so the cap keeps the most recent records (REP-5).
+            newest = (
+                self.client.collection("students")
                 .document(uid)
                 .collection("scores")
+                .order_by("completed_at", direction=firestore.Query.DESCENDING)
                 .limit(100)
-                .stream()
-            ]
+            )
+            return [{**(doc.to_dict() or {}), "record_id": doc.id} for doc in newest.stream()]
 
     def request_deletion(self, uid: str, now: datetime) -> DeletionRequest:
         ref = self.client.collection("account_deletions").document(uid)

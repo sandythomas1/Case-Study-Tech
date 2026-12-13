@@ -1,7 +1,7 @@
 import { after, before, test } from 'node:test';
 import { readFile } from 'node:fs/promises';
 import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebase/rules-unit-testing';
-import { doc, getDoc, setDoc, updateDoc, deleteDoc, collection, getDocs, addDoc } from 'firebase/firestore';
+import { doc, getDoc, setDoc, updateDoc, deleteDoc, collection, collectionGroup, getDocs, addDoc, serverTimestamp } from 'firebase/firestore';
 import { MARKERS } from './audit-markers.mjs';
 let env;
 // Every record that must read nothing. null means no access record at all.
@@ -132,4 +132,35 @@ test('no client can write free text to any path: approved, unapproved or signed 
     }
     if (JSON.stringify((await getDoc(doc(db, 'students/a/scores/one'))).data()).includes('CST-AUDIT-')) throw new Error('a client changed a score');
   });
+});
+
+// #40: a score record as the grading service writes it (report contract v1 §7). Synthetic.
+const record = (scenario, extra = {}) => ({
+  scenario_id: scenario,
+  completed_at: new Date('2026-12-01T09:00:00Z'),
+  overall: { value: 4, display: '4.0' },
+  categories: ['a', 'b', 'c', 'd', 'e', 'f'].map((id) => ({ id: `category_${id}`, level: 4 })),
+  provenance: null,
+  ...extra,
+});
+test('#40 records: the owner reads their own, never another student\'s (AC3)', async () => {
+  await env.withSecurityRulesDisabled(async (context) => {
+    await setDoc(doc(context.firestore(), 'students/a/scores/session-a'), record('crisis_risk', { safety_result: 'met' }));
+    await setDoc(doc(context.firestore(), 'students/b/scores/session-b'), record('routine_intake'));
+  });
+  const own = await assertSucceeds(getDoc(doc(student('a'), 'students/a/scores/session-a')));
+  if (own.data().safety_result !== 'met') throw new Error('the owner could not read the crisis record');
+  await assertFails(getDoc(doc(student('a'), 'students/b/scores/session-b')));
+  await assertFails(getDocs(collection(student('a'), 'students/b/scores')));
+  // A collection-group query would span every student's records.
+  await assertFails(getDocs(collectionGroup(student('a'), 'scores')));
+});
+test('#40 records: no client creates, changes or deletes one, even its owner (AC1, AC3)', async () => {
+  const db = student('a');
+  await assertFails(setDoc(doc(db, 'students/a/scores/forged'), record('routine_intake')));
+  // A client-supplied completion time is rejected along with the rest (REP-5).
+  await assertFails(setDoc(doc(db, 'students/a/scores/timed'), record('routine_intake', { completed_at: serverTimestamp() })));
+  await assertFails(updateDoc(doc(db, 'students/a/scores/session-a'), { 'overall.value': 5 }));
+  await assertFails(deleteDoc(doc(db, 'students/a/scores/session-a')));
+  await assertFails(setDoc(doc(student('b'), 'students/a/scores/planted'), record('routine_intake')));
 });
