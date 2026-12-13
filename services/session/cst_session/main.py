@@ -275,11 +275,16 @@ def add_voice_routes(
 ) -> None:
     """Add the live voice turn route (#219), behind the approval guard.
 
-    Only when a speech provider is selected (``CST_SPEECH_PROVIDER``). Without
-    one the route does not exist, so its path returns 404 and the app stays in
-    text.
+    Only when a speech provider is selected (``CST_SPEECH_PROVIDER``), and only
+    in the development project: live microphone audio is approved there for
+    test accounts speaking scripted, synthetic lines, until the Google terms
+    are confirmed (#115; owner decision 2026-12-13, "Dev + test accounts
+    only"). Anywhere else the route does not exist, so its path returns 404.
     """
     if speech.provider is None:
+        return
+    if speech.project_id != BENCH_PROJECT:
+        log_event("voice_turns_disabled", severity="WARNING")
         return
     from .voice import register_voice_routes
 

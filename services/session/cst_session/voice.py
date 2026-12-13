@@ -23,10 +23,10 @@ import base64
 import math
 import time
 from collections.abc import AsyncIterator, Callable
-from typing import Annotated, Final, Literal, NoReturn
+from typing import Annotated, Final, Literal, NoReturn, Self
 
 from fastapi import Depends, FastAPI, HTTPException
-from pydantic import BaseModel, ConfigDict, Field, StrictStr
+from pydantic import BaseModel, ConfigDict, Field, StrictStr, model_validator
 
 from .content_free_log import log_error, log_event
 from .identity.domain import Student
@@ -50,6 +50,9 @@ VOICE_TURN_DEADLINE_S: Final = 26.0
 # Turns one instance runs at once. A turn past this is refused, never queued,
 # so waiting audio never piles up in memory.
 MAX_CONCURRENT_VOICE_TURNS: Final = 4
+# Time kept back after speech synthesis, so a slow synthesis gives up first and
+# the reply still comes back as text inside the turn deadline (#43 R5).
+_TTS_MARGIN_S: Final = 1.0
 # The request body cap for this path, set in api.PATH_BODY_CAPS.
 VOICE_TURN_BODY_CAP: Final = 2 * 1024 * 1024
 _MAX_AUDIO_B64_CHARS: Final = 4 * math.ceil(MAX_AUDIO_BYTES / 3)
@@ -80,6 +83,16 @@ class VoiceTurnResponse(BaseModel):
     remaining_ms: int | None
     conduct: Literal["none", "warning", "ended"]
     audio: str | None
+
+    @model_validator(mode="after")
+    def _continuing_turns_alone_carry_a_reply_and_state(self) -> Self:
+        carried = (self.reply, self.state, self.remaining_ms)
+        if self.conduct == "ended":
+            if any(value is not None for value in carried) or self.audio is not None:
+                raise ValueError("a conduct ending carries no reply, state or audio")
+        elif any(value is None for value in carried):
+            raise ValueError("a continuing turn carries a reply, state and time left")
+        return self
 
 
 def _refuse(status: int, code: str) -> NoReturn:
@@ -129,16 +142,22 @@ async def _transcript(provider: SpeechProvider, audio: bytes) -> str:
     raise SpeechProviderError("speech provider sent no final transcript")
 
 
-async def _spoken(provider: SpeechProvider, reply: str) -> bytes | None:
-    """The reply as audio, or None when it can't be spoken (#43 R5).
+async def _spoken(
+    provider: SpeechProvider, reply: str, budget_s: float
+) -> bytes | None:
+    """The reply as audio, or None when it can't be spoken in ``budget_s`` (#43 R5).
 
     A stream cut off part-way is dropped whole, so the app never plays half a
     reply.
     """
     chunks: list[bytes] = []
     try:
-        async for chunk in provider.synthesize(reply):
-            chunks.append(chunk)
+        async with asyncio.timeout(max(0.0, budget_s)):
+            async for chunk in provider.synthesize(reply):
+                chunks.append(chunk)
+    except TimeoutError as exc:
+        log_error("voice_reply_unspoken", exc, code="speech_timeout")
+        return None
     except (SpeechProviderError, ValueError) as exc:
         _status, code = _speech_failure(exc)
         log_error("voice_reply_unspoken", exc, code=code)
@@ -161,6 +180,9 @@ def register_voice_routes(
     in ``tests/test_session_access.py`` sees and checks it.
     """
     slots = asyncio.Semaphore(MAX_CONCURRENT_VOICE_TURNS)
+    # One turn per student at a time on this instance, so one account can't
+    # hold every slot or loop paid speech calls in parallel.
+    speaking: set[str] = set()
 
     def speakable(owner_uid: str, state: str) -> None:
         """The state check, then the crisis refusal, before any audio is heard."""
@@ -178,19 +200,25 @@ def register_voice_routes(
         body: VoiceTurnRequest, student: Annotated[Student, Depends(guard)]
     ) -> VoiceTurnResponse:
         started = time.perf_counter()
-        if slots.locked():
+        if slots.locked() or student.uid in speaking:
             log_event("voice_turn_busy", severity="WARNING")
             _refuse(503, "speech_unavailable")
         # Not locked, so this takes a slot without waiting.
-        async with slots:
-            audio = decoded_audio(body.audio)
-            speakable(student.uid, body.state)
-            try:
-                async with asyncio.timeout(VOICE_TURN_DEADLINE_S):
-                    return await spoken_turn(student.uid, body.state, audio, started)
-            except TimeoutError as exc:
-                # Nothing signed reaches the caller: the new state is dropped.
-                _fail(ProviderTimeoutError("voice turn timed out"), exc)
+        speaking.add(student.uid)
+        try:
+            async with slots:
+                audio = decoded_audio(body.audio)
+                speakable(student.uid, body.state)
+                try:
+                    async with asyncio.timeout(VOICE_TURN_DEADLINE_S):
+                        return await spoken_turn(
+                            student.uid, body.state, audio, started
+                        )
+                except TimeoutError as exc:
+                    # Nothing signed reaches the caller: the new state is dropped.
+                    _fail(ProviderTimeoutError("voice turn timed out"), exc)
+        finally:
+            speaking.discard(student.uid)
 
     async def spoken_turn(
         owner_uid: str, state: str, audio: bytes, started: float
@@ -212,7 +240,9 @@ def register_voice_routes(
             _refuse(422, "nothing_heard")
 
         stage = time.perf_counter()
-        turned = await sessions.turn(owner_uid=owner_uid, state=state, text=heard)
+        turned = await sessions.turn(
+            owner_uid=owner_uid, state=state, text=heard, spoken=True
+        )
         persona_ms = _elapsed_ms(stage)
         if isinstance(turned, ConductEnded):
             log_event("voice_turn_conduct_ended", stt_ms=stt_ms, persona_ms=persona_ms)
@@ -226,7 +256,10 @@ def register_voice_routes(
             )
 
         stage = time.perf_counter()
-        reply_audio = await _spoken(provider, turned.reply)
+        budget_s = (
+            VOICE_TURN_DEADLINE_S - (time.perf_counter() - started) - _TTS_MARGIN_S
+        )
+        reply_audio = await _spoken(provider, turned.reply, budget_s)
         tts_ms = _elapsed_ms(stage)
         log_event(
             "voice_turn",

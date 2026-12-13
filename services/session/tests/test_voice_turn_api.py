@@ -44,6 +44,7 @@ from tests.conduct_fakes import DEMEANING, THREAT
 from tests.lifecycle_fakes import (
     LIMIT_MS,
     OWNER,
+    FakeGradingRecords,
     Harness,
     crisis_released_catalogue,
     harness,
@@ -109,11 +110,15 @@ class Voice:
 
 
 def voice_app(
-    provider: SpyProvider | None = None, catalogue: Catalogue | None = None
+    provider: SpyProvider | None = None,
+    catalogue: Catalogue | None = None,
+    h: Harness | None = None,
+    tokens: dict[str, str] | None = None,
 ) -> Voice:
-    h = harness(catalogue=catalogue)
+    h = h if h is not None else harness(catalogue=catalogue)
     store = FakeStore()
-    app = create_app(FakeAuth(), store, h.sessions)
+    auth = FakeAuth() if tokens is None else FakeAuth(tokens=tokens)
+    app = create_app(auth, store, h.sessions)
     spy = provider if provider is not None else SpyProvider()
     register_voice_routes(app, h.sessions, spy, guard=app.state.approval_guard)
     return Voice(TestClient(app, raise_server_exceptions=False), store, h, spy)
@@ -210,11 +215,24 @@ def test_a_first_demeaning_line_warns_and_the_session_continues() -> None:
     assert body["state"] and body["reply"]
 
 
-def test_a_conduct_end_returns_what_was_heard_and_nothing_else() -> None:
+def test_a_first_spoken_threat_is_a_warning_not_an_ending() -> None:
+    # SAF-3 + owner decision 2026-12-13 "Warn only on voice": recognition may be
+    # wrong, so a spoken turn never ends the session on a first offence.
     target = voice_app()
     target.h.conduct.default = THREAT
 
-    response = target.turn(started(target.h))
+    body = target.turn(started(target.h)).json()
+
+    assert body["conduct"] == "warning"
+    assert body["state"] and body["reply"]
+
+
+def test_a_conduct_end_returns_what_was_heard_and_nothing_else() -> None:
+    target = voice_app()
+    target.h.conduct.default = THREAT
+    warned = target.turn(started(target.h)).json()
+
+    response = target.turn(warned["state"])
 
     assert response.status_code == 200
     assert response.json() == {
@@ -225,8 +243,9 @@ def test_a_conduct_end_returns_what_was_heard_and_nothing_else() -> None:
         "conduct": "ended",
         "audio": None,
     }
-    assert target.h.persona.calls == []
-    assert target.provider.spoken == []
+    # The persona answered the warned turn only; the ending turn reached no one.
+    assert len(target.h.persona.calls) == 1
+    assert len(target.provider.spoken) == 1
 
 
 def test_a_second_demeaning_line_ends_the_session() -> None:
@@ -483,8 +502,20 @@ def test_a_turn_past_the_deadline_is_a_timeout_with_no_state(
 def test_a_turn_past_the_concurrency_cap_is_refused_at_once(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    target = voice_app()
-    states = [started(target.h) for _ in range(voice.MAX_CONCURRENT_VOICE_TURNS + 1)]
+    count = voice.MAX_CONCURRENT_VOICE_TURNS + 1
+    tokens = {f"token-{n}": f"synthUid1{n:02d}" for n in range(count)}
+    target = voice_app(tokens=tokens)
+    for uid in tokens.values():
+        target.store.access[uid] = AccessState.APPROVED
+    states = [
+        target.h.sessions.start(
+            owner_uid=uid,
+            scenario_id="routine_intake",
+            crisis_opt_in=False,
+            save_transcript=False,
+        ).state
+        for uid in tokens.values()
+    ]
     gate = asyncio.Event()
     waiting: list[int] = []
 
@@ -500,17 +531,21 @@ def test_a_turn_past_the_concurrency_cap_is_refused_at_once(
         async with httpx.AsyncClient(
             transport=transport, base_url="http://v"
         ) as client:
+            names = list(tokens)
 
-            async def turn(state: str) -> httpx.Response:
-                body = {"state": state, "audio": base64.b64encode(SPEECH).decode()}
-                headers = {"Authorization": f"Bearer {TOKEN}"}
+            async def turn(index: int) -> httpx.Response:
+                body = {
+                    "state": states[index],
+                    "audio": base64.b64encode(SPEECH).decode(),
+                }
+                headers = {"Authorization": f"Bearer {names[index]}"}
                 return await client.post(VOICE_TURNS_PATH, json=body, headers=headers)
 
-            held = [asyncio.create_task(turn(state)) for state in states[:-1]]
+            held = [asyncio.create_task(turn(index)) for index in range(count - 1)]
             async with asyncio.timeout(5):
                 while len(waiting) < len(held):
                     await asyncio.sleep(0.01)
-            refused = await asyncio.wait_for(turn(states[-1]), timeout=5)
+            refused = await asyncio.wait_for(turn(count - 1), timeout=5)
             gate.set()
             return refused, list(await asyncio.gather(*held))
 
@@ -519,3 +554,112 @@ def test_a_turn_past_the_concurrency_cap_is_refused_at_once(
     assert refused.status_code == 503
     assert refused.json() == {"detail": "speech_unavailable"}
     assert [response.status_code for response in done] == [200] * len(done)
+
+
+def test_one_student_has_one_voice_turn_in_flight(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    target = voice_app()
+    first_state, second_state = started(target.h), started(target.h)
+    gate = asyncio.Event()
+    waiting: list[int] = []
+
+    async def held_reply(**_: object) -> PersonaReply:
+        waiting.append(1)
+        await gate.wait()
+        return PersonaReply(text=target.h.persona.reply_text)
+
+    monkeypatch.setattr(target.h.persona, "reply", held_reply)
+
+    async def scenario() -> tuple[httpx.Response, httpx.Response, httpx.Response]:
+        transport = httpx.ASGITransport(app=target.client.app)
+        async with httpx.AsyncClient(
+            transport=transport, base_url="http://v"
+        ) as client:
+
+            async def turn(state: str) -> httpx.Response:
+                body = {"state": state, "audio": base64.b64encode(SPEECH).decode()}
+                headers = {"Authorization": f"Bearer {TOKEN}"}
+                return await client.post(VOICE_TURNS_PATH, json=body, headers=headers)
+
+            first = asyncio.create_task(turn(first_state))
+            async with asyncio.timeout(5):
+                while not waiting:
+                    await asyncio.sleep(0.01)
+            refused = await asyncio.wait_for(turn(second_state), timeout=5)
+            gate.set()
+            done = await first
+            after = await turn(second_state)
+            return refused, done, after
+
+    refused, done, after = asyncio.run(scenario())
+
+    assert refused.status_code == 503
+    assert refused.json() == {"detail": "speech_unavailable"}
+    assert done.status_code == 200
+    assert after.status_code == 200
+
+
+def test_a_slow_synthesis_gives_up_and_the_reply_comes_back_as_text(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    @dataclass
+    class SlowSpeech(SpyProvider):
+        async def synthesize(
+            self, text: str, audio_format: AudioFormat = SYNTHESIS_FORMAT
+        ) -> AsyncIterator[bytes]:
+            self.spoken.append(text)
+            await asyncio.sleep(10)
+            yield REPLY_AUDIO
+
+    monkeypatch.setattr(voice, "VOICE_TURN_DEADLINE_S", 1.2)
+    target = voice_app(SlowSpeech())
+
+    response = target.turn(started(target.h))
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["audio"] is None
+    assert body["reply"] == target.h.persona.reply_text
+    assert body["state"]
+
+
+def test_the_deadline_never_cancels_the_conduct_record(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Security review M1: a conduct ending's record must be written even when
+    # the voice deadline cancels the turn, or the session could be graded.
+    records = FakeGradingRecords()
+    h = harness(records=records)
+    h.grader.available = True
+    target = voice_app(h=h)
+    state = started(target.h)
+    target.h.conduct.default = THREAT
+    warned = target.turn(state).json()
+    original_close = records.close
+
+    async def slow_close(session_id: str, expires_at: Any) -> bool:
+        await asyncio.sleep(0.2)
+        return await original_close(session_id, expires_at)
+
+    monkeypatch.setattr(records, "close", slow_close)
+    monkeypatch.setattr(voice, "VOICE_TURN_DEADLINE_S", 0.05)
+
+    async def scenario() -> httpx.Response:
+        transport = httpx.ASGITransport(app=target.client.app)
+        async with httpx.AsyncClient(
+            transport=transport, base_url="http://v"
+        ) as client:
+            body = {
+                "state": warned["state"],
+                "audio": base64.b64encode(SPEECH).decode(),
+            }
+            headers = {"Authorization": f"Bearer {TOKEN}"}
+            response = await client.post(VOICE_TURNS_PATH, json=body, headers=headers)
+            await asyncio.sleep(0.5)
+            return response
+
+    response = asyncio.run(scenario())
+
+    assert response.status_code == 504
+    assert len(records.records) == 1

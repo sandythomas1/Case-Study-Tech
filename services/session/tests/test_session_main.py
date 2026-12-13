@@ -431,9 +431,26 @@ def test_with_a_speech_provider_the_guarded_voice_route_exists(
     from tests.test_session_access import route_inventory
 
     monkeypatch.setattr(main, "identity", lambda _: (FakeAuth(), FakeStore()))
-    app = start(monkeypatch, {**env, "CST_SPEECH_PROVIDER": "google"})
+    app = start(
+        monkeypatch,
+        {**env, "CST_SPEECH_PROVIDER": "google", "CST_PROJECT_ID": main.BENCH_PROJECT},
+    )
 
     assert ("POST", VOICE_PATH) in route_inventory(app)
+
+
+def test_outside_the_dev_project_the_voice_route_does_not_exist(
+    monkeypatch: pytest.MonkeyPatch, env: dict[str, str]
+) -> None:
+    # Owner decision 2026-12-13 "Dev + test accounts only": live audio goes to
+    # Google only in the development project until #115 confirms the terms.
+    from tests.api_fakes import FakeAuth, FakeStore
+
+    monkeypatch.setattr(main, "identity", lambda _: (FakeAuth(), FakeStore()))
+    app = start(monkeypatch, {**env, "CST_SPEECH_PROVIDER": "google"})
+
+    assert env["CST_PROJECT_ID"] != main.BENCH_PROJECT
+    assert VOICE_PATH not in paths(app)
 
 
 def test_without_a_speech_provider_the_voice_path_does_not_exist(
