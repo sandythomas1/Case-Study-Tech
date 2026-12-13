@@ -42,7 +42,7 @@ test('AC1 · one completed session saves exactly one record with only the allowe
   await caption(page, 'AC1 · one completed session saves exactly one record, allowed fields only');
   const result = JSON.parse(out.written);
   expect(result.records_for_this_student).toBe(1);
-  expect(result.same_session_again).toMatch(/^refused/);
+  expect(result.same_session_again).toBe('refused: AlreadyExists');
   expect(Object.keys(result.record).sort()).toEqual(['categories', 'completed_at', 'overall', 'provenance', 'safety_result', 'scenario_id']);
   expect(lastLine(out.schema)).toMatch(PASSED);
   await showTranscript(page, '#40 · the grading service saves a synthetic crisis score (Firestore emulator)', [

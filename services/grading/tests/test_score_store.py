@@ -5,6 +5,7 @@ test_score_store_emulator.py.
 """
 
 import asyncio
+import dataclasses
 import json
 import re
 from pathlib import Path
@@ -95,6 +96,24 @@ def test_the_writer_opens_no_connection_until_the_first_score() -> None:
     with pytest.raises(GradingFailure):
         asyncio.run(receipt.acknowledge(_candidate()))
     assert made == [1]
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [("owner_uid", "victim/../account_deletions"), ("owner_uid", ""), ("session_id", "a/b"),
+     ("session_id", "6F9619FF-8B86-D011-B42D-00C04FC964FF")],
+)
+def test_a_path_is_never_built_from_an_unchecked_id(field: str, value: str) -> None:
+    made: list[int] = []
+
+    def client() -> firestore.AsyncClient:
+        made.append(1)
+        raise AssertionError("no client for a bad id")
+
+    candidate = dataclasses.replace(_candidate(), **{field: value})  # type: ignore[arg-type]
+    with pytest.raises(GradingFailure):
+        asyncio.run(FirestoreScoreReceipt(client).acknowledge(candidate))
+    assert made == []
 
 
 def test_a_writer_failure_fails_the_grade_without_echoing_its_reason() -> None:

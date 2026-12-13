@@ -208,8 +208,9 @@ and rejection before calibration or score acknowledgement, using synthetic hando
 - **#47 (Calibration & frozen labels):** Numerical scoring is disabled unless the rubric is approved
   and an exact-configuration approval record is injected (`calibration.py`). Any change to model,
   prompt, rubric, scoring policy, scenario, or generation settings invalidates calibration.
-- **#40 (Score storage):** No storage client or D-5 comparison schema is implemented; `ScoreCandidate`
-  requires an explicit `#40` receipt before `score_record_saved` can be `true`.
+- **#40 (Score storage):** `score_store.py` saves the record, with `provenance: null` (D-5) and no
+  record for a crisis safety failure without an average (D-3), both owner-approved for the MVP on
+  2026-12-13. `score_record_saved` is `true` only after the record is saved.
 - **#68 (Live session integration):** `POST /v1/grade` is live behind the AG-7 caller check (below).
   The grading CI build and roll is a follow-up Issue.
 - **#115 (Zero-retention terms):** Real student content remains blocked independently of calibration

@@ -24,12 +24,19 @@ candidate = ScoreCandidate(session_id=session, owner_uid=uid, scenario_id="crisi
                            safety_result="met")  # type: ignore[arg-type]
 writer = FirestoreScoreReceipt(lambda: firestore.AsyncClient(project=PROJECT,
                                                               credentials=AnonymousCredentials()))
-asyncio.run(writer.acknowledge(candidate))
-try:
-    asyncio.run(writer.acknowledge(candidate))
-    second = "saved again (wrong)"
-except Exception as error:  # noqa: BLE001
-    second = f"refused: {type(error).__name__}"
+
+
+async def twice() -> str:
+    # One writer and one event loop, so a refusal can only come from Firestore itself.
+    await writer.acknowledge(candidate)
+    try:
+        await writer.acknowledge(candidate)
+    except Exception as error:  # noqa: BLE001
+        return f"refused: {type(error.__cause__).__name__}"
+    return "saved again (wrong)"
+
+
+second = asyncio.run(twice())
 client = firestore.Client(project=PROJECT, credentials=AnonymousCredentials())
 stored = client.collection("students").document(uid).collection("scores").document(session).get()
 records = list(client.collection("students").document(uid).collection("scores").stream())

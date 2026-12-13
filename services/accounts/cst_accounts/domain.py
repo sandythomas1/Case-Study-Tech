@@ -121,23 +121,35 @@ class HistoryEntry(BaseModel):
             raise ValueError("duplicate_category")
         return self
 
-    def as_json(self) -> dict[str, object]:
+    def as_json(self, completed_at: datetime) -> dict[str, object]:
         entry = self.model_dump(mode="json", exclude={"completed_at", "safety_result"})
-        # Whole seconds in UTC, the contract's form; used only for ordering (REP-5).
-        entry["completed_at"] = self.completed_at.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+        entry["completed_at"] = completed_at.strftime("%Y-%m-%dT%H:%M:%SZ")
         if self.safety_result is not None:
             entry["safety_result"] = self.safety_result
         return entry
 
 
 def history_document(entries: list[HistoryEntry]) -> dict[str, object]:
-    """The ``cst.history`` document: newest first by completion time (REP-5)."""
+    """The ``cst.history`` document: newest first by completion time (REP-5).
+
+    Times are whole seconds in UTC (contract v1 §7), which has no ties. Two records saved in the
+    same second would tie, so the older one is shown a second earlier. The time only orders the
+    list and is never displayed (REP-5).
+    """
     newest_first = sorted(entries, key=lambda entry: entry.completed_at, reverse=True)
+    shown: list[dict[str, object]] = []
+    previous: datetime | None = None
+    for entry in newest_first:
+        second = entry.completed_at.astimezone(UTC).replace(microsecond=0)
+        if previous is not None and second >= previous:
+            second = previous - timedelta(seconds=1)
+        shown.append(entry.as_json(second))
+        previous = second
     return {
         "contract": HISTORY_CONTRACT,
         "contract_version": HISTORY_VERSION,
         "synthetic": False,
-        "entries": [entry.as_json() for entry in newest_first],
+        "entries": shown,
     }
 
 

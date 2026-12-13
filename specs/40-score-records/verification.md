@@ -13,13 +13,13 @@ Branch `feature/40-score-records`. All data is synthetic. Firestore runs only in
 
 ## Checks
 
-- `services/grading`: `uv run pytest` 828 passed, 5 skipped (the emulator tests skip without
+- `services/grading`: `uv run pytest` 832 passed, 5 skipped (the emulator tests skip without
   `FIRESTORE_EMULATOR_HOST`). `ruff` and `mypy` clean. pip-audit over the locked runtime
   dependencies: no known vulnerabilities.
-- `services/accounts`: `uv run pytest` 505 passed, 18 skipped. `ruff` and `mypy` clean.
+- `services/accounts`: `uv run pytest` 506 passed, 19 skipped. `ruff` and `mypy` clean.
 - Emulator: grading `test_score_store_emulator.py` 5 passed; accounts `test_store_emulator.py`
   18 passed; `infra/rules.test.mjs` 12 passed.
-- `terraform test` (mocked provider): 22 passed. `terraform validate` and `fmt -check` clean.
+- `terraform test` (mocked provider): 23 passed. `terraform validate` and `fmt -check` clean.
   `test_grading_identity_terraform.py` 5 passed.
 - `scripts/ci/tests`: 445 passed. `infra/data-audit.test.mjs`: 7 passed.
 - Demo (`e2e/`): 3 passed.
@@ -30,11 +30,31 @@ Branch `feature/40-score-records`. All data is synthetic. Firestore runs only in
   `datastore.databases.get`, `entities.create` and `entities.get`, bound to `cst-grading` and
   conditioned on `(default)`. The deletion-marker read is in the same transaction as the create. The
   residual risk is a new POLICY §10 row.
+- 2026-12-13, after both reviews showed that a forged deletion marker can make the hourly deletion job
+  erase an account: "Fix wording + flag off (Recommended)". The §10 row names erasure, a permanent
+  lockout, approving an account and point-reads. The binding needs `score_records_enabled = true`
+  (default false), and #47 re-decides it. `tests/grading_identity.tftest.hcl` checks it is off by
+  default and, when on, that it is conditional and holds exactly the three permissions.
+- 2026-12-13, contract D-3 and D-5: "Keep both defaults (Recommended)". No record for a crisis
+  safety failure without an average, and `provenance: null`. Recorded in contract v1 §7, §9 and §11.
+- 2026-12-13, the new `google-cloud-firestore` dependency in grading: "Yes, covered (Recommended)".
+  It is the same vendor and processor that accounts and session already ship.
+
+## Review
+
+- Policy review: ESCALATE (the three owner items above, all settled). The non-blocking fixes are
+  applied: stale "no Firestore permission" comments, and same-second ties (the older record is
+  shown a second earlier, because the time only orders the list: `test_records_saved_in_the_same_second_never_tie`).
+- Security review: no Critical or High finding. M1 is the §10 wording, now fixed and re-decided by
+  the owner. The Lows are fixed: the grant is behind the flag; the writer checks `owner_uid` and
+  `session_id` itself before building a path (`test_a_path_is_never_built_from_an_unchecked_id`);
+  create-only is proven by `AlreadyExists` in one event loop, in the emulator test and in the demo.
+  Runbook check G10 prints the grant's condition once the flag is on.
 
 ## Not covered here
 
-- Nothing is applied. The owner runs `terraform apply` for `infra/session-grading`. Until #47 adds
-  numbers, live grading is `narrative_only`, so the writer is never called live and the grant is
-  unused.
+- Nothing is applied. An apply with the default `score_records_enabled = false` creates the role but
+  no binding. Until #47 adds numbers, live grading is `narrative_only`, so the writer is never called
+  live.
 - Live: no record was written to the dev project. Seeding synthetic records into the owner's dev
   account for the demo is a separate, owner-approved step.

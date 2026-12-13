@@ -320,5 +320,6 @@ def test_history_reads_newest_first_and_skips_a_malformed_record(store):
             entries.append(HistoryEntry.model_validate(record))
         except ValidationError:
             continue
-    history = history_document(entries)
-    assert [entry["record_id"] for entry in history["entries"]] == ["newer", "older"]
+    shown = history_document(entries)["entries"]
+    assert isinstance(shown, list)
+    assert [entry["record_id"] for entry in shown] == ["newer", "older"]

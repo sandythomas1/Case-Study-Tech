@@ -115,7 +115,7 @@ file differ, this file records the decisions and the code as built (plan PA-11).
   service never computes or shows a score. The grader never runs during a session.
 - **The grader has no gateway route.** Only the session service's service account may invoke it
   (AD-3). It accepts nothing but the completed-session contract (#66).
-- **Only the grading service writes scores.** It creates `students/{uid}/scores/{session_id}` once, in a transaction that first reads `account_deletions/{uid}` (#40). Its grant is create and get only, conditioned on `(default)` (owner, 2026-12-13); the residual risk of creating other documents there is POLICY §10. Client writes are denied by the rules. The accounts
+- **Only the grading service writes scores.** It creates `students/{uid}/scores/{session_id}` once, in a transaction that first reads `account_deletions/{uid}` (#40). Its grant is create and get only, conditioned on `(default)`, and stays off until numbered scores ship (#47; owner, 2026-12-13). The residual risk of creating other documents there, including a deletion marker the deletion job would act on, is POLICY §10. Client writes are denied by the rules. The accounts
   service reads and deletes but never creates scores.
 - **Speech goes through the provider interface** (#64). No session code imports a vendor SDK
   directly, so the vendor can be swapped (RC-16, plan §6 CD-1).

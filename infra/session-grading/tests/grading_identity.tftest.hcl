@@ -121,17 +121,9 @@ run "cst_grading_holds_only_the_score_record_grant" {
     error_message = "cst-grading holds no datastore.* permission outside the #40 score record grant (S12, #204)."
   }
   assert {
-    condition     = google_project_iam_member.score_record_write.member == "serviceAccount:cst-grading@casestudy-tech-dev-2e03d0.iam.gserviceaccount.com" && google_project_iam_member.score_record_write.role == "projects/casestudy-tech-dev-2e03d0/roles/cstScoreRecordWrite"
-    error_message = "The #40 grant goes to cst-grading, through cstScoreRecordWrite."
-  }
-  assert {
-    condition     = google_project_iam_member.score_record_write.condition[0].expression == "resource.name == \"projects/casestudy-tech-dev-2e03d0/databases/(default)\""
-    error_message = "The #40 grant is conditioned on the (default) database only."
-  }
-  assert {
-    # Create and get only: never update, delete, list or an admin permission (#40, owner 2026-12-13).
-    condition     = toset(google_project_iam_custom_role.score_record_write.permissions) == toset(["datastore.databases.get", "datastore.entities.create", "datastore.entities.get"])
-    error_message = "cstScoreRecordWrite holds exactly databases.get, entities.create and entities.get."
+    # Off by default (owner, 2026-12-13): cst-grading holds no Firestore permission until #47.
+    condition     = length(google_project_iam_member.score_record_write) == 0
+    error_message = "The #40 score grant is off unless score_records_enabled is true."
   }
   assert {
     # Grading still calls Gemini, so it keeps the inference-only role.
@@ -162,5 +154,27 @@ run "the_retired_cstGrading_role_is_disabled_and_cannot_create" {
   assert {
     condition     = toset(google_project_iam_custom_role.grading.permissions) == toset(["datastore.databases.get"])
     error_message = "cstGrading keeps only the one harmless permission the API needs."
+  }
+}
+
+run "score_record_grant_when_enabled" {
+  command = plan
+
+  variables {
+    score_records_enabled = true
+  }
+
+  assert {
+    condition     = google_project_iam_member.score_record_write[0].member == "serviceAccount:cst-grading@casestudy-tech-dev-2e03d0.iam.gserviceaccount.com" && google_project_iam_member.score_record_write[0].role == "projects/casestudy-tech-dev-2e03d0/roles/cstScoreRecordWrite"
+    error_message = "The #40 grant goes to cst-grading, through cstScoreRecordWrite."
+  }
+  assert {
+    condition     = google_project_iam_member.score_record_write[0].condition[0].expression == "resource.name == \"projects/casestudy-tech-dev-2e03d0/databases/(default)\""
+    error_message = "The #40 grant is conditioned on the (default) database only."
+  }
+  assert {
+    # Create and get only: never update, delete, list or an admin permission (#40, owner 2026-12-13).
+    condition     = toset(google_project_iam_custom_role.score_record_write.permissions) == toset(["datastore.databases.get", "datastore.entities.create", "datastore.entities.get"])
+    error_message = "cstScoreRecordWrite holds exactly databases.get, entities.create and entities.get."
   }
 }

@@ -70,6 +70,20 @@ def test_the_completion_time_is_whole_seconds_in_utc(setup):
     assert _history(client)["entries"][0]["completed_at"] == "2026-12-01T09:00:00Z"
 
 
+def test_records_saved_in_the_same_second_never_tie(setup):
+    client, store = setup
+    store.records["student-a"] = [
+        score_record("routine_intake", "first", completed_at="2026-12-01T09:00:00.100000Z"),
+        score_record("resistant_client", "second", completed_at="2026-12-01T09:00:00.900000Z"),
+        score_record("routine_intake", "third", completed_at="2026-12-01T09:00:00.500000Z"),
+    ]
+    history = _history(client)
+    assert [e["record_id"] for e in history["entries"]] == ["second", "third", "first"]
+    assert [e["completed_at"] for e in history["entries"]] == [
+        "2026-12-01T09:00:00Z", "2026-12-01T08:59:59Z", "2026-12-01T08:59:58Z"]
+    assert check_history(history, load_rubric()) == []
+
+
 def test_stored_fields_beyond_the_record_never_reach_the_student(setup):
     client, store = setup
     record = score_record("routine_intake", "r")

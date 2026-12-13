@@ -161,7 +161,7 @@ is:
 | `overall` | `{value, display}` | The same rule as section 5 |
 | `categories` | `[{id, level}]` × 6 | Levels only: no name, label, evidence or abstention |
 | `safety_result` | `safety.result` | Crisis entries only, and always present on them (REP-4). A `not_demonstrated` entry has the scenario-specific level 1. |
-| `provenance` | `{rubric_spec_version, scoring_policy_version}` or `null` | **Proposed, not adopted** (decision D-5). #40 decides whether to persist it. A record without it has `null`, and its comparisons are `unknown`. |
+| `provenance` | `{rubric_spec_version, scoring_policy_version}` or `null` | **Not adopted for the MVP** (decision D-5, owner 2026-12-13): #40 writes `null`, and comparisons are `unknown`. |
 
 The history document is `{contract: "cst.history", contract_version, synthetic, entries[]}`.
 Entries are newest first by `completed_at`, with distinct `record_id` values and no ties (REP-5).
@@ -202,7 +202,7 @@ only, in this order:
 | Grading service (#35, with the crisis override #37) | Produces every report state except `pending`, plus `failed` for `grading` and `evidence_check`. Validates its own output against this contract before returning it. |
 | Session service and app | Produce `failed` for `lost_content`, `speech`, `conduct`, `persona`, `timeout` and `connectivity`. The app shows `pending` while it waits. |
 | Report screen (#38) | Shows each state. Leads with the safety result when there is one. Shows no number that the report doesn't carry. |
-| Score records (#40) | Writes the section 7 projection only. Raises D-3 and D-5 for the owner's decision. |
+| Score records (#40) | Writes the section 7 projection only. D-3 and D-5 were decided at #40 (owner, 2026-12-13). |
 | History (#41) | Reads `cst.history`. Shows the safety result before the numbers (REP-4). Never shows the date. |
 | Export (#42) | Renders the displayed report as it is, including its limitations |
 | Verification (#60) | Uses the fixtures to check each screen state |
@@ -244,7 +244,7 @@ version of this contract.
 |---|---|---|---|
 | D-1 | The rounding method for `overall.display` | #35 | Half-up (`ROUND_HALF_UP`, **owner-approved 2026-12-07, #35**) |
 | D-2 | Whether the report shows the rated categories' levels when there is no overall (SCO-3) | #35, with #38 | Carried in report payload, not shown in `#38` (**owner-approved 2026-12-07, #35**) |
-| D-3 | Whether a crisis safety failure without an average writes a score record (REP-4) | Owner, raised by #40 | No record |
+| D-3 | Whether a crisis safety failure without an average writes a score record (REP-4) | Owner, raised by #40 | No record (**owner-approved 2026-12-13, #40**, for the MVP) |
 | D-4 | How #38 presents a safety result in `narrative_only`, before calibration passes. The result itself is always carried (owner, 2026-11-23). | #35 and #37, with #38 | Carried. Presentation is open. |
-| D-5 | Whether score records may keep `rubric_spec_version` and `scoring_policy_version` for comparison. This amends DAT-2 and the ARCHITECTURE §7 score-record row. | Owner, raised by #40 | `null` |
+| D-5 | Whether score records may keep `rubric_spec_version` and `scoring_policy_version` for comparison. This amends DAT-2 and the ARCHITECTURE §7 score-record row. | Owner, raised by #40 | `null` (**owner-approved 2026-12-13, #40**, for the MVP) |
 | D-6 | Whether results from different scenarios are always incompatible | #41 | Incompatible |

@@ -7,11 +7,16 @@ from decimal import Decimal
 from uuid import uuid4
 
 import pytest
+from google.api_core.exceptions import AlreadyExists
 from google.auth.credentials import AnonymousCredentials
 from google.cloud import firestore
 
 from cst_grading.ports import GradingFailure, ScoreCandidate
-from cst_grading.score_store import ALLOWED_FIELDS, FirestoreScoreReceipt
+from cst_grading.score_store import (
+    ALLOWED_FIELDS,
+    DeletionPending,
+    FirestoreScoreReceipt,
+)
 
 pytestmark = pytest.mark.skipif(
     not os.getenv("FIRESTORE_EMULATOR_HOST"), reason="Firestore emulator required"
@@ -72,10 +77,17 @@ def test_a_crisis_record_keeps_its_safety_result() -> None:
 def test_the_same_session_is_never_written_twice() -> None:
     uid = _uid()
     candidate = _candidate(uid)
-    writer = FirestoreScoreReceipt(_client)
-    asyncio.run(writer.acknowledge(candidate))
-    with pytest.raises(GradingFailure):
-        asyncio.run(FirestoreScoreReceipt(_client).acknowledge(candidate))
+
+    async def twice() -> GradingFailure:
+        # One writer, one event loop, so the second refusal can only come from Firestore.
+        writer = FirestoreScoreReceipt(_client)
+        await writer.acknowledge(candidate)
+        with pytest.raises(GradingFailure) as refused:
+            await writer.acknowledge(candidate)
+        return refused.value
+
+    refused = asyncio.run(twice())
+    assert isinstance(refused.__cause__, AlreadyExists)
     assert _read(uid, candidate.session_id) is not None
 
 
@@ -85,7 +97,7 @@ def test_no_score_is_written_once_the_account_deletion_has_begun() -> None:
     client.collection("account_deletions").document(uid).set({"state": "pending"})
     client.close()
     candidate = _candidate(uid)
-    with pytest.raises(GradingFailure):
+    with pytest.raises(DeletionPending):
         asyncio.run(FirestoreScoreReceipt(_client).acknowledge(candidate))
     assert _read(uid, candidate.session_id) is None
 

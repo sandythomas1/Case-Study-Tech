@@ -16,12 +16,18 @@ IAM (owner, 2026-12-13): the grading identity holds ``datastore.entities.create`
 deletes or lists, and touches exactly two paths.
 """
 
+import re
 from collections.abc import Callable
 from typing import Any, Final
 
 from google.cloud import firestore
 
 from cst_grading.ports import GradingFailure, Receipt, ScoreCandidate
+
+# The handoff schema's patterns (cst_session handoff contract): a canonical lowercase UUID and the
+# Identity Platform uid. Neither can hold a "/".
+_SESSION_ID: Final = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", re.ASCII)
+_OWNER_UID: Final = re.compile(r"[A-Za-z0-9]{1,128}", re.ASCII)
 
 SCORES: Final = "scores"
 STUDENTS: Final = "students"
@@ -68,18 +74,22 @@ class FirestoreScoreReceipt:
         return self._client
 
     async def acknowledge(self, candidate: ScoreCandidate) -> Receipt:
+        # The handoff schema already limits both ids; checked again here because this identity can
+        # create anything in (default), so a path is never built from an unchecked id.
+        if not (_OWNER_UID.fullmatch(candidate.owner_uid) and _SESSION_ID.fullmatch(candidate.session_id)):
+            raise GradingFailure()
         try:
             client = self._connected()
+            record = score_record(candidate)
+            marker = client.collection(DELETIONS).document(candidate.owner_uid)
+            score = (
+                client.collection(STUDENTS)
+                .document(candidate.owner_uid)
+                .collection(SCORES)
+                .document(candidate.session_id)
+            )
         except Exception as error:  # noqa: BLE001 -- e.g. no credentials; fail closed, echo nothing
             raise GradingFailure() from error
-        record = score_record(candidate)
-        marker = client.collection(DELETIONS).document(candidate.owner_uid)
-        score = (
-            client.collection(STUDENTS)
-            .document(candidate.owner_uid)
-            .collection(SCORES)
-            .document(candidate.session_id)
-        )
 
         @firestore.async_transactional
         async def write(transaction: firestore.AsyncTransaction) -> None:
