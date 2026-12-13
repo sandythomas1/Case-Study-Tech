@@ -9,6 +9,7 @@ import type { ExportRequest } from './exportReport.shared';
 
 let frame: HTMLIFrameElement | undefined;
 
+// The web keeps no file, so the name the native build sweeps by isn't needed here.
 export function releaseExport(): void {
   frame?.remove();
   frame = undefined;
@@ -43,6 +44,7 @@ export async function exportReport({ html }: ExportRequest): Promise<void> {
   page.addEventListener('afterprint', () => {
     if (frame === loaded) releaseExport();
   }, { once: true });
-  page.focus();
+  // Focus stays on the Export button: the frame is hidden from assistive tech and removed after
+  // printing, so moving focus into it would lose the student's place.
   page.print();
 }

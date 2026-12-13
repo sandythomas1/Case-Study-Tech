@@ -15,8 +15,20 @@ frame, and the student saves it with "Save as PDF".
 
 ## Checks
 
-- `apps/student`: `npm test` 88 suites passed, 1 skipped; 2178 tests passed, 2 skipped (both skips predate this change). `npm run typecheck` and `npm run lint` are clean.
+- `apps/student`: `npm test` 88 suites passed, 1 skipped; 2181 tests passed, 2 skipped (both skips predate this change). `npm run typecheck` and `npm run lint` are clean.
 - Browser (`e2e/`, preview export, synthetic data): 5 passed.
+
+## Review
+
+- Policy review: ESCALATE, with no blocking finding. The owner settled both items on 2026-12-13.
+  (1) The three Expo packages are accepted as on-device libraries, not data processors, so no DAT-5
+  record is needed ("Accept as on-device libs (Recommended)"). (2) Leftover PDFs from a killed app
+  are swept ("Sweep it on report open (Recommended)"). The native build deletes the renamed PDF and
+  every `<cache>/Print/*.pdf` when a report screen opens and closes, and before each export
+  (`tests/report/export-native.test.ts`).
+- Security review: Low findings only. The sweep fixes the killed-app residue. The safety class
+  attribute is now escaped. Focus no longer moves into the hidden print frame. The Android timing note
+  stays with #69.
 
 ## Not covered here
 

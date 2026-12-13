@@ -77,7 +77,7 @@ function safetySection(report: NarrativeReport, clientName: string): string {
   if (report.state === 'safety_not_demonstrated' && report.overall) {
     parts.push(paragraph(copy.W24(report.overall.display, report.scale.max), 'secondary'));
   }
-  return section(`safety safety-${safety.result}`, parts);
+  return section(`safety safety-${escapeHtml(safety.result)}`, parts);
 }
 
 function scoreSection(report: NarrativeReport): string {

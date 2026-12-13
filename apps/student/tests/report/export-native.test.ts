@@ -1,6 +1,6 @@
 import { printToFileAsync } from "expo-print";
 import { isAvailableAsync, shareAsync } from "expo-sharing";
-import { exportReport } from "../../src/report/exportReport";
+import { exportReport, releaseExport } from "../../src/report/exportReport";
 import { ExportUnavailableError } from "../../src/report/exportReport.shared";
 
 // A file system held in memory: which paths exist, and every delete.
@@ -26,7 +26,21 @@ jest.mock("expo-file-system", () => {
       this.uri = target.uri;
     }
   }
-  return { File, Paths: { cache: { uri: "file:///cache" } } };
+  class Directory {
+    uri: string;
+    constructor(...parts: (string | { uri: string })[]) {
+      this.uri = parts.map((part) => (typeof part === "string" ? part : part.uri)).join("/");
+    }
+    get exists() {
+      return [...mockFiles].some((path) => path.startsWith(`${this.uri}/`));
+    }
+    list() {
+      return [...mockFiles]
+        .filter((path) => path.startsWith(`${this.uri}/`) && !path.slice(this.uri.length + 1).includes("/"))
+        .map((path) => new File(path));
+    }
+  }
+  return { Directory, File, Paths: { cache: { uri: "file:///cache" } } };
 });
 jest.mock("expo-print", () => ({ printToFileAsync: jest.fn() }));
 jest.mock("expo-sharing", () => ({ isAvailableAsync: jest.fn(), shareAsync: jest.fn() }));
@@ -92,5 +106,31 @@ describe("export on iOS and Android (#42)", () => {
     await expect(exportReport(request)).rejects.toBeInstanceOf(ExportUnavailableError);
     expect(print).not.toHaveBeenCalled();
     expect(mockFiles.size).toBe(0);
+  });
+
+  it("sweeps export PDFs a killed app left behind, before it prints", async () => {
+    const leftover = "file:///cache/Print/old.pdf";
+    mockFiles.add(leftover);
+    mockFiles.add(named);
+    await exportReport(request);
+    expect(mockDeleted).toEqual(expect.arrayContaining([leftover, named]));
+    expect(mockFiles.size).toBe(0);
+  });
+});
+
+describe("the sweep when a report screen opens or closes (#42, owner 2026-12-13)", () => {
+  it("deletes the renamed PDF and every printed PDF, and nothing else", () => {
+    mockFiles.add(named);
+    mockFiles.add("file:///cache/Print/a.pdf");
+    mockFiles.add("file:///cache/Print/B.PDF");
+    mockFiles.add("file:///cache/Print/notes.txt");
+    mockFiles.add("file:///cache/other.pdf");
+    releaseExport(request.title);
+    expect([...mockFiles].sort()).toEqual(["file:///cache/Print/notes.txt", "file:///cache/other.pdf"]);
+  });
+
+  it("does nothing when nothing was left", () => {
+    expect(() => releaseExport(request.title)).not.toThrow();
+    expect(mockDeleted).toEqual([]);
   });
 });

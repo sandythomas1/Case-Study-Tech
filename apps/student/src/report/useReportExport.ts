@@ -20,11 +20,13 @@ export function useReportExport(report: NarrativeReport | undefined, scenario: S
   const running = useRef(false);
   const mounted = useRef(true);
 
+  // Opening a report clears any export a killed app left behind; closing it releases this one's.
   useEffect(() => {
     mounted.current = true;
+    releaseExport(copy.exportFileName);
     return () => {
       mounted.current = false;
-      releaseExport();
+      releaseExport(copy.exportFileName);
     };
   }, []);
 

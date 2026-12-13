@@ -802,17 +802,19 @@ describe("export to the device (#42)", () => {
     ).toBeVisible();
   });
 
-  it("releases whatever the export still holds when the student leaves the report", async () => {
+  it("sweeps leftover exports when the report opens, and releases this one when the student leaves", async () => {
     await openReport("scored-standard");
     await fireEvent.press(screen.getByRole("button", { name: copy.W61 }));
     await waitFor(() => expect(exportMock).toHaveBeenCalledTimes(1));
-    expect(releaseMock).not.toHaveBeenCalled();
+    // Once on opening: a leftover from a killed app is swept.
+    expect(releaseMock).toHaveBeenCalledTimes(1);
+    expect(releaseMock).toHaveBeenCalledWith(copy.exportFileName);
     await fireEvent.press(screen.getByRole("button", { name: copy.W62 }));
     await fireEvent.press(
       screen.getByRole("button", { name: copy.leaveDialog.toScores }),
     );
     await waitFor(() => expect(screen).toHavePathname("/history"));
-    expect(releaseMock).toHaveBeenCalled();
+    expect(releaseMock).toHaveBeenCalledTimes(2);
   });
 });
 
