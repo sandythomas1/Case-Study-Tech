@@ -21,6 +21,8 @@ service keeps no session content: the whole conversation travels in the signed `
 | `cst_session/handoff/export.py` | Writes `handoff/completed-session.v1.schema.json`. Run `uv run python -m cst_session.handoff.export` after changing the models |
 | `tests/test_handoff_contract.py`, `tests/test_handoff_logging.py`, `tests/test_handoff_schema.py` | Run every fixture in `handoff/fixtures/v1/`, prove validation logs no turn text or UID, and fail when the committed schema is stale |
 | `cst_session/api.py` | `create_app`: `/health`, `GET /v1/scenarios`, `POST /v1/sessions`, `/v1/sessions/turns` and `/v1/sessions/end`, the approval guard, the fixed error codes, and `RequestLimits` (no query string, 1 MiB body cap) |
+| `cst_session/voice.py` | `POST /v1/sessions/voice-turns` (#219): 16 kHz PCM in, transcription with the selected speech provider, the same `Sessions.turn` as text (conduct safeguards included), the reply as text plus 24 kHz PCM. Exists only when `CST_SPEECH_PROVIDER` is set. Refuses the crisis scenario (CD-6), caps audio at 20 s, has a 26 s deadline, and logs numbers only |
+| `tests/test_voice_turn_api.py` | The voice route's guard, state, audio and body checks, conduct, failure codes, deadline, concurrency cap and content-free logs |
 | `cst_session/main.py` | `Settings` and `app_factory`, which refuses a bad key, origin or persona setting before creating any cloud client |
 | `cst_session/identity/` | The token and approval check, copied verbatim from `services/accounts` (`tests/test_identity_copy.py` fails on drift). Reads only |
 | `cst_session/lifecycle.py` | `Sessions`: start, turn and end, the time limit, the 60 s end grace and the handoff |

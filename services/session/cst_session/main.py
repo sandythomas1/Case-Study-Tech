@@ -267,6 +267,27 @@ def add_bench_routes(
     register_bench_routes(app, lifecycle, listed, guard=app.state.approval_guard)
 
 
+def add_voice_routes(
+    app: FastAPI,
+    lifecycle: Sessions,
+    speech: "SpeechSettings",
+    providers: Mapping[str, "SpeechProvider"],
+) -> None:
+    """Add the live voice turn route (#219), behind the approval guard.
+
+    Only when a speech provider is selected (``CST_SPEECH_PROVIDER``). Without
+    one the route does not exist, so its path returns 404 and the app stays in
+    text.
+    """
+    if speech.provider is None:
+        return
+    from .voice import register_voice_routes
+
+    register_voice_routes(
+        app, lifecycle, providers[speech.provider], guard=app.state.approval_guard
+    )
+
+
 def sessions(settings: Settings) -> Sessions:
     """The lifecycle with its production adapters. Opens no connection."""
     codec = StateCodec(
@@ -324,6 +345,7 @@ def app_factory() -> FastAPI:
     app = create_app(auth, store, lifecycle, origins)
     app.state.speech_providers = providers
     add_bench_routes(app, lifecycle, speech, providers)
+    add_voice_routes(app, lifecycle, speech, providers)
     log_event(
         "live_grading_enabled" if lifecycle.live_grading else "live_grading_disabled"
     )

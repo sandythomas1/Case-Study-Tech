@@ -417,3 +417,40 @@ def test_t2_with_the_bench_off_its_paths_do_not_exist(
             path, json={}, headers={"Authorization": f"Bearer {TOKEN}"}
         )
         assert response.status_code == 404
+
+
+# --- Voice turn registration (#219) ------------------------------------------------
+
+VOICE_PATH = "/v1/sessions/voice-turns"
+
+
+def test_with_a_speech_provider_the_guarded_voice_route_exists(
+    monkeypatch: pytest.MonkeyPatch, env: dict[str, str]
+) -> None:
+    from tests.api_fakes import FakeAuth, FakeStore
+    from tests.test_session_access import route_inventory
+
+    monkeypatch.setattr(main, "identity", lambda _: (FakeAuth(), FakeStore()))
+    app = start(monkeypatch, {**env, "CST_SPEECH_PROVIDER": "google"})
+
+    assert ("POST", VOICE_PATH) in route_inventory(app)
+
+
+def test_without_a_speech_provider_the_voice_path_does_not_exist(
+    monkeypatch: pytest.MonkeyPatch, env: dict[str, str]
+) -> None:
+    from fastapi.testclient import TestClient
+
+    from tests.api_fakes import TOKEN, FakeAuth, FakeStore
+
+    monkeypatch.setattr(main, "identity", lambda _: (FakeAuth(), FakeStore()))
+    values = {key: value for key, value in env.items() if key != "CST_SPEECH_PROVIDER"}
+    monkeypatch.delenv("CST_SPEECH_PROVIDER", raising=False)
+    app = start(monkeypatch, values)
+
+    assert VOICE_PATH not in paths(app)
+    client = TestClient(app, raise_server_exceptions=False)
+    response = client.post(
+        VOICE_PATH, json={}, headers={"Authorization": f"Bearer {TOKEN}"}
+    )
+    assert response.status_code == 404

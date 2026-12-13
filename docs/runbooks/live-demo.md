@@ -127,7 +127,7 @@ switch to its backup slide, then come back to the browser for the next step.
 | 4 | A new session, ended normally | #32 | Live (the dry run used the resistant client) |
 | 5 | Grading of the completed session | #35, #36, #68, #213 | Live: "Ending session…" for 15–30 seconds |
 | 6 | The feedback report | #38 | Live: written feedback with cited turns; no score (#47 deferred) |
-| 7 | Voice failure recovery | #44 | Partly live. The deployed build has no live voice adapter (OQ-01), so **Start voice practice** shows "Voice practice isn't available yet." with **Continue in text**, which starts the same scenario in text. Show that live; the mid-session recovery (#44) stays on its backup slide |
+| 7 | A voice session: speak, see what was heard, hear the reply | #219, #43, #44 | Live on the web once #219 is promoted and Hosting is redeployed: **Start voice practice**, allow the microphone, speak, pause about a second, and the reply plays after about 6 s (PA-2). Use a headset or a quiet room. Before #219 is deployed, the same button shows "Voice practice isn't available yet." with **Continue in text**. The mid-session recovery (#44) stays on its backup slide |
 | 8 | In a terminal: the safeguard test set | #48 | Run it locally. The calibration runner (#47) is deferred to Post-MVP, so don't show it |
 
 For step 8, open a fresh terminal before you record: clear its history, sign in to gcloud and run

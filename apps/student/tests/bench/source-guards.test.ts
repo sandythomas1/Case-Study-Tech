@@ -1,8 +1,9 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, resolve, sep } from 'node:path';
 
-// Static guards for the speech bench (#20): no capture anywhere in the app (T3), no vendor hosts or
-// keys in the bench (T1), and nothing logged or stored by it (L3).
+// Static guards for the speech bench (#20): no capture in the bench or anywhere else in the app (T3)
+// except the one live voice adapter (#219), no vendor hosts or keys in the bench (T1), and nothing
+// logged or stored by it (L3).
 
 const src = resolve(__dirname, '../../src');
 
@@ -16,12 +17,23 @@ function files(dir: string): string[] {
 const read = (path: string) => readFileSync(path, 'utf8');
 
 describe('speech bench source guards', () => {
+  // The live voice adapter (#219) is the only file allowed to capture audio.
+  const liveVoice = join(src, 'voice', 'liveVoice.ts');
+
   it.each(['getUserMedia', 'expo-av', 'expo-audio', 'AudioRecorder', 'MediaRecorder', 'createMediaStreamSource', 'RECORD_AUDIO'])(
-    'never captures audio: no %s in the app',
+    'never captures audio outside the live voice adapter: no %s elsewhere in the app',
     (term) => {
-      for (const path of files(src)) expect(`${path}: ${read(path).includes(term)}`).toBe(`${path}: false`);
+      for (const path of files(src).filter((file) => file !== liveVoice)) {
+        expect(`${path}: ${read(path).includes(term)}`).toBe(`${path}: false`);
+      }
     },
   );
+
+  it('captures only through the browser microphone in the live adapter, never a recorder or a native API', () => {
+    const adapter = read(liveVoice);
+    expect(adapter).toContain('getUserMedia');
+    expect(adapter).not.toMatch(/MediaRecorder|expo-av|expo-audio|AudioRecorder|RECORD_AUDIO/);
+  });
 
   it.each(['console.', 'AsyncStorage', 'SecureStore', 'localStorage', 'sessionStorage', 'FileSystem', 'indexedDB'])(
     'logs and stores nothing: no %s in the bench',

@@ -17,6 +17,7 @@ from cst_session import api as api_module
 from cst_session.api import create_app
 from cst_session.bench.routes import CLIPS_PATH, TURNS_PATH, register_bench_routes
 from cst_session.identity.domain import AccessState
+from cst_session.voice import VOICE_TURNS_PATH, register_voice_routes
 from tests.api_fakes import OTHER_TOKEN, TOKEN, Api, FakeAuth, FakeStore, api
 from tests.lifecycle_fakes import OWNER, started
 
@@ -29,6 +30,8 @@ PROTECTED = {
 }
 # Present only when main.py turns the speech bench on (#20, T2).
 BENCH_PROTECTED = {("POST", CLIPS_PATH), ("POST", TURNS_PATH)}
+# Present only when main.py has a speech provider selected (#219).
+VOICE_PROTECTED = {("POST", VOICE_TURNS_PATH)}
 
 
 def calls(target: Api) -> dict[str, Callable[..., Any]]:
@@ -204,6 +207,20 @@ def test_t2_with_the_bench_on_both_bench_routes_are_guarded() -> None:
 
 def test_t2_with_the_bench_off_no_bench_route_exists() -> None:
     assert route_inventory(app()).isdisjoint(BENCH_PROTECTED)
+
+
+def test_t2_with_a_speech_provider_the_voice_route_is_guarded() -> None:
+    target = app()
+    register_voice_routes(
+        target, api().h.sessions, object(), guard=target.state.approval_guard  # type: ignore[arg-type]
+    )
+    assert route_inventory(target) == (
+        ALLOWED_WITHOUT_APPROVAL | PROTECTED | VOICE_PROTECTED
+    )
+
+
+def test_t2_without_a_speech_provider_no_voice_route_exists() -> None:
+    assert route_inventory(app()).isdisjoint(VOICE_PROTECTED)
 
 
 def test_t2_inventory_counts_websocket_routes() -> None:
