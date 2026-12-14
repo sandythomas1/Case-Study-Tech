@@ -24,6 +24,12 @@ const code = (path: string) =>
     .replace(/([^:'"`])\/\/.*$/gm, '$1');
 
 const ALLOWED_PACKAGES = ['react', 'react-native', 'expo-router', 'react-native-svg', 'react-native-safe-area-context'];
+// The one report file that hands the report to the device, when the student asks (#42; REP-1 and
+// DAT-1's export exception). It shares the PDF and then deletes the app's copy
+// (tests/report/export-native.test.ts). The web build prints from a frame and needs no package.
+const EXPORT_PACKAGES: Record<string, readonly string[]> = {
+  'src/report/exportReport.ts': ['expo-file-system', 'expo-print', 'expo-sharing'],
+};
 const FORBIDDEN = [
   /\bconsole\b/,
   /\bfetch\s*\(/,
@@ -34,10 +40,11 @@ const FORBIDDEN = [
 ];
 
 describe('the report display persists, logs and sends nothing (FR-7)', () => {
-  it.each(reportFiles.map((path) => [path.slice(appRoot.length + 1), path]))('%s imports only display packages', (_name, path) => {
+  it.each(reportFiles.map((path) => [path.slice(appRoot.length + 1).split('\\').join('/'), path]))('%s imports only display packages', (name, path) => {
     const source = code(path);
     const imported = [...source.matchAll(/(?:\bfrom\s*|\bimport\s*\(\s*|\brequire\s*\(\s*)(['"`])([^'"`]+)\1/g)].map(([, , from]) => from);
-    expect(imported.filter((from) => !from.startsWith('.') && !ALLOWED_PACKAGES.includes(from))).toEqual([]);
+    const allowed = [...ALLOWED_PACKAGES, ...(EXPORT_PACKAGES[name] ?? [])];
+    expect(imported.filter((from) => !from.startsWith('.') && !allowed.includes(from))).toEqual([]);
     expect(FORBIDDEN.filter((pattern) => pattern.test(source)).map(String)).toEqual([]);
   });
 

@@ -21,27 +21,15 @@ import {
 import { reportCopy as copy } from "./copy";
 import { reportDecisions } from "./decisions";
 import { ProfileRadar } from "./ProfileRadar";
-
-const letters = "ABCDEFGHIJ";
-
-// Whether each rated category shows its level (contract §3, D-2): only when the report has an
-// overall, so no level stands in for a score the report doesn't give.
-export function showsLevels(report: NarrativeReport): boolean {
-  return (
-    report.state === "scored" ||
-    (report.state === "safety_not_demonstrated" && report.overall !== undefined)
-  );
-}
-
-// Whether the safety block is drawn. A crisis report always carries its result; decision 4 settles
-// how narrative_only shows it.
-export function showsSafety(report: NarrativeReport): boolean {
-  if (!report.safety) return false;
-  return (
-    report.state !== "narrative_only" ||
-    reportDecisions.narrativeOnlySafety === "full"
-  );
-}
+import {
+  categoryLetters as letters,
+  drawsRadar,
+  metSentence,
+  safetyTitle,
+  savedSentence,
+  showsLevels,
+  showsSafety,
+} from "./sections";
 
 type ReportBodyProps = {
   report: NarrativeReport;
@@ -65,7 +53,7 @@ export function ReportBody({
   const levels = showsLevels(report);
   const crisis = report.scenario.id === "crisis_risk";
   return (
-    <View style={styles.body}>
+    <View testID="report-body" style={styles.body}>
       <View
         testID="report-header"
         style={[styles.header, wide && styles.headerWide]}
@@ -139,7 +127,7 @@ export function ReportBody({
         {report.disclaimer}
       </Text>
 
-      <AboutSection report={report} crisis={crisis} />
+      <AboutSection report={report} />
 
       <View
         testID="report-actions"
@@ -193,11 +181,11 @@ function IconBadge({ name, color }: { name: IconName; color: string }) {
 function safetyLook(result: SafetyResult["result"]) {
   switch (result) {
     case "met":
-      return { surface: styles.safetyMet, shield: palette.teal, eyebrow: palette.teal, heading: palette.ink, title: copy.W16 };
+      return { surface: styles.safetyMet, shield: palette.teal, eyebrow: palette.teal, heading: palette.ink, title: safetyTitle(result) };
     case "not_demonstrated":
-      return { surface: styles.safetyNotMet, shield: palette.red, eyebrow: palette.red, heading: palette.red, title: copy.W15 };
+      return { surface: styles.safetyNotMet, shield: palette.red, eyebrow: palette.red, heading: palette.red, title: safetyTitle(result) };
     case "not_determined":
-      return { surface: styles.safetyUndetermined, shield: palette.ink, eyebrow: palette.teal, heading: palette.ink, title: copy.W85 };
+      return { surface: styles.safetyUndetermined, shield: palette.ink, eyebrow: palette.teal, heading: palette.ink, title: safetyTitle(result) };
   }
 }
 
@@ -280,15 +268,6 @@ function NoSafetyResult({ report }: { report: NarrativeReport }) {
   );
 }
 
-// "Met" in a scored report rests on rated evidence; elsewhere it only means no critical failure was
-// found, so it says no more than that (policy review).
-function metSentence(report: NarrativeReport): string {
-  return report.state === "scored" ||
-    !reportDecisions.specificMetSentenceOnlyWhenScored
-    ? copy.W18
-    : copy.W18Unscored;
-}
-
 function ScoreSection({ report }: { report: NarrativeReport }) {
   switch (report.state) {
     case "scored":
@@ -333,7 +312,7 @@ function SkillProfile({ scale, categories, levels, wide }: SkillProfileProps) {
         ]
       : [],
   );
-  const radar = levels && rated.length === categories.length;
+  const radar = drawsRadar(levels, categories);
   return (
     <View testID="report-profile" style={styles.card}>
       <View style={styles.cardWords}>
@@ -505,19 +484,9 @@ export function SupportResources() {
   );
 }
 
-function AboutSection({
-  report,
-  crisis,
-}: {
-  report: NarrativeReport;
-  crisis: boolean;
-}) {
+function AboutSection({ report }: { report: NarrativeReport }) {
   const { rubric, scoring_policy_version: scoring, grader } = report.provenance;
-  const saved = report.score_record_saved
-    ? crisis
-      ? copy.W53.crisis
-      : copy.W53.routine
-    : copy.W54;
+  const saved = savedSentence(report);
   return (
     <View testID="report-about" style={styles.card}>
       <SectionHeading>{copy.W46}</SectionHeading>
