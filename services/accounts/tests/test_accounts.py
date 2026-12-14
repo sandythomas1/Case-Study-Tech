@@ -70,19 +70,37 @@ class FakeAuth:
         self.deleted.add(uid)
 
 
+CATEGORY_IDS = (
+    "empathic_engagement",
+    "active_listening_responding",
+    "questioning_exploration",
+    "collaboration_autonomy_cultural_humility",
+    "structure_professionalism",
+    "scenario_specific_competence",
+)
+
+
+def score_record(scenario_id, record_id, *, level=4, completed_at="2026-12-01T10:00:00Z",
+                 safety_result=None):
+    """A synthetic score record as the store returns it: the #40 fields plus its record_id."""
+    record = {
+        "record_id": record_id,
+        "scenario_id": scenario_id,
+        "completed_at": completed_at,
+        "overall": {"value": float(level), "display": f"{level}.0"},
+        "categories": [{"id": category, "level": level} for category in CATEGORY_IDS],
+        "provenance": None,
+    }
+    if safety_result is not None:
+        record["safety_result"] = safety_result
+    return record
+
+
 class FakeStore:
     def __init__(self):
         self.records = {
-            "student-a": [
-                {
-                    "scenario_id": "routine",
-                    "overall": 3.5,
-                    "categories": [3, 4, 3, 4, 3, 4],
-                }
-            ],
-            "student-b": [
-                {"scenario_id": "resistant", "overall": 4.0, "categories": [4] * 6}
-            ],
+            "student-a": [score_record("routine_intake", "record-a1", level=3)],
+            "student-b": [score_record("resistant_client", "record-b1", level=4)],
         }
         self.access = {"student-a": "approved", "student-b": "approved"}
         self.access_unavailable = False
@@ -207,8 +225,8 @@ def test_owner_is_derived_from_verified_token(setup):
     a = client.get("/v1/scores", headers={"Authorization": "Bearer student-a"})
     b = client.get("/v1/scores", headers={"Authorization": "Bearer student-b"})
     assert a.status_code == b.status_code == 200
-    assert a.json()["scores"][0]["scenario_id"] == "routine"
-    assert b.json()["scores"][0]["scenario_id"] == "resistant"
+    assert a.json()["entries"][0]["scenario_id"] == "routine_intake"
+    assert b.json()["entries"][0]["scenario_id"] == "resistant_client"
 
 
 def test_caller_cannot_override_identity_with_query_or_gateway_metadata(setup):
@@ -414,7 +432,9 @@ def test_score_projection_drops_extra_private_fields(setup):
     response = client.get("/v1/scores", headers={"Authorization": "Bearer student-a"})
     assert response.status_code == 200
     assert "private-transcript-marker" not in response.text
-    assert set(response.json()["scores"][0]) == {"scenario_id", "overall", "categories"}
+    assert set(response.json()["entries"][0]) == {
+        "record_id", "scenario_id", "completed_at", "overall", "categories", "provenance"
+    }
 
 
 def test_deletion_worker_is_idempotent_and_removes_only_owner_scores():

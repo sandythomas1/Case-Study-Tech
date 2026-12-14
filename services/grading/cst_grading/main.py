@@ -36,6 +36,7 @@ from fastapi import FastAPI, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.telemetry import TelemetryConfig
+from google.cloud import firestore
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from cst_grading.application import GradingApplication
@@ -51,6 +52,7 @@ from cst_grading.contracts import ConfigurationError, load_anchors, scenario_byt
 from cst_grading.ports import EvidenceValidator
 from cst_grading.privacy import configure_logging
 from cst_grading.provider import AgentPlatformGrader
+from cst_grading.score_store import FirestoreScoreReceipt
 
 from .content_free_log import ContentFreeErrors, log_error, log_event
 
@@ -288,14 +290,16 @@ def _add_grade_route(app: FastAPI, live: LiveGrading) -> None:
 
 def production_grading(settings: LiveSettings, *,
                        evidence: EvidenceValidator | None = None) -> LiveGrading:
-    """Production wiring: Agent Platform grader, no crisis assessor (#37), no receipt (#40).
+    """Production wiring: Agent Platform grader, no crisis assessor (#37), the #40 score writer.
 
-    ``evidence`` is the #36 seam; with none, grading stays citation-only.
-    Opens no connection.
+    ``evidence`` is the #36 seam; with none, grading stays citation-only, and a citation-only
+    report has no numbers, so the score writer is never called (contract v1 §7).
+    Opens no connection: the Firestore client is made on the first score write.
     """
     grader = AgentPlatformGrader(project=settings.project_id, tokens=AdcTokenSource(),
                                  location=settings.location, model=settings.model)
-    application = GradingApplication(grader=grader, evidence=evidence)
+    receipt = FirestoreScoreReceipt(lambda: firestore.AsyncClient(project=settings.project_id))
+    application = GradingApplication(grader=grader, evidence=evidence, receipt=receipt)
     return LiveGrading(caller=CallerVerifier(settings.caller, GoogleCerts()),
                        grading=application)
 

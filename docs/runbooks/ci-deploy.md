@@ -85,8 +85,9 @@ the service mounts the signing key (step 3a, one time). `scripts/ci/deploy/sessi
 refuses to roll the placeholder onto a service that mounts the key.
 
 Every deploy builds the grading image (#204), and rolls it only when `gradingImage` is `"built"`.
-Security finding S12 (#104) is closed in Terraform: `cst-grading` holds no Firestore permission
-(owner decision 2026-12-12). **Order:** `gradingImage` became `"built"` only after the owner had
+Security finding S12 (#104) is closed in Terraform: `cst-grading` lost its project-wide Firestore
+create (owner decision 2026-12-12). #40 gives it back create and get on `(default)` only, for score
+records (owner decision 2026-12-13, POLICY §10). **Order:** `gradingImage` became `"built"` only after the owner had
 applied that change and check 10 passed (`docs/runbooks/session-grading-deploy.md` step 3,
 "Grading", 2026-12-12). In a new environment, keep the placeholder until the same check passes. The validator
 (`scripts/ci/deploy/deploy_config.py`, CODEOWNERS) still accepts only `"built"` or the placeholder.

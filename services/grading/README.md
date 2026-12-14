@@ -69,9 +69,16 @@ wired to it before then.
   IAM is the first gate; this is the second. After a failed certificate fetch the service waits 60 s
   before fetching again, serving the last good set meanwhile (within the 6 h grace) or refusing at
   once, so requests during an outage never queue behind the 5 s fetch timeout.
-- **No Firestore access (#204, S12):** this service's identity, `cst-grading`, holds no `datastore.*`
-  permission, so it can't write a deletion marker, a score or a `grading-records` claim. The service
-  has no Firestore client. The #40 score writer adds its own narrow, conditional grant.
+- **Score records (#40):** a `scored` report (or `safety_not_demonstrated` with an average) is saved
+  as `students/{uid}/scores/{session_id}` by `cst_grading/score_store.py`. It holds the scenario,
+  overall `{value, display}`, six `{id, level}`, a server-set `completed_at`, `provenance: null` and,
+  for the crisis scenario only, `safety_result` (report contract v1 §7, POLICY DAT-2, REP-4, REP-5).
+  The write is create-only, so a session id is saved at most once, and it runs in a transaction that
+  reads `account_deletions/{uid}` first and saves nothing once a deletion has begun. Any failure
+  fails the report (`score_record_saved` is never true without a record). A `narrative_only` report
+  has no numbers, so today's live grading writes nothing. The Firestore client is made on the first
+  write. `cst-grading`'s grant is create and get on `(default)` only (`infra/session-grading`, POLICY
+  §10); it has no permission in `grading-records`.
 - **Responses** (every error body is `{"detail": "<code>"}`, every response `Cache-Control: no-store`):
 
 | Status | Body | When |
@@ -201,8 +208,9 @@ and rejection before calibration or score acknowledgement, using synthetic hando
 - **#47 (Calibration & frozen labels):** Numerical scoring is disabled unless the rubric is approved
   and an exact-configuration approval record is injected (`calibration.py`). Any change to model,
   prompt, rubric, scoring policy, scenario, or generation settings invalidates calibration.
-- **#40 (Score storage):** No storage client or D-5 comparison schema is implemented; `ScoreCandidate`
-  requires an explicit `#40` receipt before `score_record_saved` can be `true`.
+- **#40 (Score storage):** `score_store.py` saves the record, with `provenance: null` (D-5) and no
+  record for a crisis safety failure without an average (D-3), both owner-approved for the MVP on
+  2026-12-13. `score_record_saved` is `true` only after the record is saved.
 - **#68 (Live session integration):** `POST /v1/grade` is live behind the AG-7 caller check (below).
   The grading CI build and roll is a follow-up Issue.
 - **#115 (Zero-retention terms):** Real student content remains blocked independently of calibration

@@ -10,22 +10,23 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response
 from fastapi.telemetry import TelemetryConfig
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from .content_free_log import ContentFreeErrors
+from .content_free_log import ContentFreeErrors, log_event
 from .domain import (
     AccessDenied,
     AccessNotApproved,
     AccessState,
     AccountStore,
     DeletionPending,
+    HistoryEntry,
     IdentityProvider,
     ProfileUnusable,
     Rejected,
-    Score,
     Student,
     Tokens,
     Unavailable,
+    history_document,
 )
 
 # FastAPI's native OpenTelemetry is on by default, and its logs record
@@ -224,14 +225,20 @@ def create_app(
     @app.get("/v1/scores")
     def scores(
         request: Request, student: Annotated[Student, Depends(approved)]
-    ) -> dict[str, list[Score]]:
+    ) -> dict[str, object]:
         if request.query_params:
             raise HTTPException(400, "Query parameters are not supported.")
-        return {
-            "scores": [
-                Score.model_validate(record) for record in store.scores(student.uid)
-            ]
-        }
+        entries: list[HistoryEntry] = []
+        skipped = 0
+        for record in store.scores(student.uid):
+            try:
+                entries.append(HistoryEntry.model_validate(record))
+            except ValidationError:
+                # One bad record never hides the rest. Only the count is logged.
+                skipped += 1
+        if skipped:
+            log_event("score_records_skipped", severity="WARNING", failed=skipped)
+        return history_document(entries)
 
     @app.post("/v1/account/deletion", status_code=202)
     def request_deletion(
