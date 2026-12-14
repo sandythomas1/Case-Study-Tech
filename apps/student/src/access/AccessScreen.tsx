@@ -114,7 +114,7 @@ export function AccessScreen() {
   const showNotice = notice && view !== 'checking' && view !== 'error';
 
   return (
-    <SafeAreaView style={pageStyles.safeArea} edges={['top', 'left', 'right', 'bottom']}>
+    <SafeAreaView role="main" style={pageStyles.safeArea} edges={['top', 'left', 'right', 'bottom']}>
       <ScrollView contentContainerStyle={pageStyles.scroll}>
         <View style={pageStyles.content}>
           <Brand name={productName} />

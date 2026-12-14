@@ -1,0 +1,5 @@
+[|polite] Signing in…
+[|polite] Jordan: Mostly school, I guess. Exams have been a lot.
+[alert|assertive] Please keep language respectful. Repeating this will end the session.
+[|polite] Jordan: Mostly school, I guess. Exams have been a lot.
+[alert|] Session endedThis session has ended. No score was generated or saved.Your conversation has been cleared and wasn't saved.

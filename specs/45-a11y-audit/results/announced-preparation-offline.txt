@@ -1,0 +1,4 @@
+focus: (body)
+announced (live regions):
+[|polite] Signing in…
+[alert|assertive] You're offline. Practice requires an internet connection.

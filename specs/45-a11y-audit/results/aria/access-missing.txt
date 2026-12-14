@@ -1,0 +1,33 @@
+# access-missing (desktop 1280x800)
+
+## Chromium accessibility tree (CDP; honours inert)
+- RootWebArea "Request access · CaseStudy Tech" [focusable, focused]
+  - main
+    - text: CaseStudy Tech
+    - heading "Request access" [focusable, focused, level=1]
+      - text: Request access
+    - text: Your account needs to be approved before you can start practicing.
+    - button "Request access" [invalid=false, focusable]
+      - text: Request access
+    - heading "Your account" [level=2]
+      - text: Your account
+    - button "Sign out" [invalid=false, focusable]
+      - text: Sign out
+    - button "Delete account" [invalid=false, focusable]
+      - text: Delete account
+
+## Live regions
+(none)
+
+## Unnamed controls
+(none)
+
+## Playwright ariaSnapshot (does not honour inert)
+- main:
+  - text: CaseStudy Tech
+  - heading "Request access" [level=1]
+  - text: Your account needs to be approved before you can start practicing.
+  - button "Request access"
+  - heading "Your account" [level=2]
+  - button "Sign out"
+  - button "Delete account"

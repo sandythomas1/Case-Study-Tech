@@ -1,0 +1,104 @@
+# history-populated (desktop 1280x800)
+
+## Chromium accessibility tree (CDP; honours inert)
+- RootWebArea "Score history · CaseStudy Tech" [focusable, focused]
+  - main
+    - text: SCORE HISTORY
+    - heading "Your practice over time" [focusable, level=1]
+      - text: Your practice over time
+    - text: Review retained scores without transcripts, dates, or replay.
+    - button "Session 4, Routine intake with Jordan, Overall score 3.6 out of 5" [invalid=false, focusable, expanded]
+      - text: Session 4
+      - text: Routine intake with Jordan
+      - text: Overall score
+      - text: 3.6 / 5
+    - list
+      - listitem "Empathic engagement, 4 out of 5" [level=1]
+        - text: A
+        - text: Empathic engagement
+        - text: 4 / 5
+      - listitem "Active listening and responding, 4 out of 5" [level=1]
+        - text: B
+        - text: Active listening and responding
+        - text: 4 / 5
+      - listitem "Purposeful questioning and exploration, 3 out of 5" [level=1]
+        - text: C
+        - text: Purposeful questioning and exploration
+        - text: 3 / 5
+      - listitem "Collaboration, autonomy and cultural humility, 4 out of 5" [level=1]
+        - text: D
+        - text: Collaboration, autonomy and cultural humility
+        - text: 4 / 5
+      - listitem "Session structure and professionalism, 3 out of 5" [level=1]
+        - text: E
+        - text: Session structure and professionalism
+        - text: 3 / 5
+      - listitem "Scenario-specific competence, 3 out of 5" [level=1]
+        - text: F
+        - text: Scenario-specific competence
+        - text: 3 / 5
+    - button "Session 3, Routine intake with Jordan, Overall score 3.0 out of 5" [invalid=false, focusable]
+      - text: Session 3
+      - text: Routine intake with Jordan
+      - text: Overall score
+      - text: 3.0 / 5
+    - button "Session 2, Routine intake with Jordan, Overall score 2.4 out of 5" [invalid=false, focusable]
+      - text: Session 2
+      - text: Routine intake with Jordan
+      - text: Overall score
+      - text: 2.4 / 5
+    - button "Session 1, Routine intake with Jordan, Overall score 2.0 out of 5" [invalid=false, focusable]
+      - text: Session 1
+      - text: Routine intake with Jordan
+      - text: Overall score
+      - text: 2.0 / 5
+    - text: Only overall and category scores are kept.
+    - button "Start a new practice" [invalid=false, focusable]
+      - text: Start a new practice
+  - tablist
+    - tab "Library" [focusable]
+      - text: Library
+    - tab "Score history" [focusable, focused, selected]
+      - text: Score history
+    - tab "Account" [focusable]
+      - text: Account
+
+## Live regions
+(none)
+
+## Unnamed controls
+(none)
+
+## Playwright ariaSnapshot (does not honour inert)
+- main:
+  - text: Scenario library
+  - heading "What would you like to practice?" [level=1]
+  - text: Two guided scenarios, designed for rehearsal. Scenarios cannot be created or edited. A supportive place to begin Routine intake
+  - heading "Jordan" [level=2]
+  - text: Build trust through listening
+  - 'button "View scenario: Jordan, Routine intake"': View scenario
+  - text: Practice collaboration Resistant client
+  - heading "Alex" [level=2]
+  - text: Meet hesitation with curiosity
+  - 'button "View scenario: Alex, Resistant client"': View scenario
+- main:
+  - text: Score history
+  - heading "Your practice over time" [level=1]
+  - text: Review retained scores without transcripts, dates, or replay.
+  - button "Session 4, Routine intake with Jordan, Overall score 3.6 out of 5" [expanded]: Session 4 Routine intake with Jordan Overall score 3.6 / 5
+  - list:
+    - listitem "Empathic engagement, 4 out of 5": A Empathic engagement 4 / 5
+    - listitem "Active listening and responding, 4 out of 5": B Active listening and responding 4 / 5
+    - listitem "Purposeful questioning and exploration, 3 out of 5": C Purposeful questioning and exploration 3 / 5
+    - listitem "Collaboration, autonomy and cultural humility, 4 out of 5": D Collaboration, autonomy and cultural humility 4 / 5
+    - listitem "Session structure and professionalism, 3 out of 5": E Session structure and professionalism 3 / 5
+    - listitem "Scenario-specific competence, 3 out of 5": F Scenario-specific competence 3 / 5
+  - button "Session 3, Routine intake with Jordan, Overall score 3.0 out of 5": Session 3 Routine intake with Jordan Overall score 3.0 / 5
+  - button "Session 2, Routine intake with Jordan, Overall score 2.4 out of 5": Session 2 Routine intake with Jordan Overall score 2.4 / 5
+  - button "Session 1, Routine intake with Jordan, Overall score 2.0 out of 5": Session 1 Routine intake with Jordan Overall score 2.0 / 5
+  - text: Only overall and category scores are kept.
+  - button "Start a new practice"
+- tablist:
+  - tab "Library"
+  - tab "Score history" [selected]
+  - tab "Account"

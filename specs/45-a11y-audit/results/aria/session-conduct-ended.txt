@@ -1,0 +1,31 @@
+# session-conduct-ended (desktop 1280x800)
+
+## Chromium accessibility tree (CDP; honours inert)
+- RootWebArea "Session ended · CaseStudy Tech" [focusable, focused]
+  - main
+    - heading "Jordan" [focusable, level=1]
+      - text: Jordan
+    - text: Simulated client
+    - alert [live=assertive]
+      - text: SESSION ENDED
+      - heading "This session has ended. No score was generated or saved." [focusable, focused, level=2]
+        - text: This session has ended. No score was generated or saved.
+      - text: Your conversation has been cleared and wasn't saved.
+    - button "Return to scenarios" [invalid=false, focusable]
+      - text: Return to scenarios
+
+## Live regions
+alert live=assertive
+
+## Unnamed controls
+(none)
+
+## Playwright ariaSnapshot (does not honour inert)
+- main:
+  - heading "Jordan" [level=1]
+  - text: Simulated client
+  - alert:
+    - text: Session ended
+    - heading "This session has ended. No score was generated or saved." [level=2]
+    - text: Your conversation has been cleared and wasn't saved.
+  - button "Return to scenarios"

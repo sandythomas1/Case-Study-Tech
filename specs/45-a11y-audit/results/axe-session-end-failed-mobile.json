@@ -1,0 +1,35 @@
+{
+  "state": "session-end-failed",
+  "size": "mobile",
+  "violations": [],
+  "incomplete": [
+    {
+      "id": "color-contrast",
+      "impact": "serious",
+      "help": "Elements must meet minimum color contrast ratio thresholds",
+      "tags": [
+        "cat.color",
+        "wcag2aa",
+        "wcag143",
+        "TTv5",
+        "TT13.c",
+        "EN-301-549",
+        "EN-9.1.4.3",
+        "ACT",
+        "RGAAv4",
+        "RGAA-3.2.1"
+      ],
+      "aa": true,
+      "nodes": [
+        {
+          "target": "textarea",
+          "html": "<textarea placeholder=\"Write a response to ...\" autocapitalize=\"sentences\" autocomplete=\"on\" autocorrect=\"on\" dir=\"auto\" spellcheck=\"true\" virtualkeyboardpolic.",
+          "summary": "Fix any of the following: Element's background color could not be determined because it's partially obscured by another element"
+        }
+      ]
+    }
+  ],
+  "passes": 36,
+  "version": "4.11.0",
+  "small": []
+}

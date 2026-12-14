@@ -103,7 +103,7 @@ export function LibraryScreen() {
   const wide = mode === 'wide';
 
   return (
-    <SafeAreaView style={pageStyles.safeArea} edges={['top', 'left', 'right', 'bottom']}>
+    <SafeAreaView role="main" style={pageStyles.safeArea} edges={['top', 'left', 'right', 'bottom']}>
       <ScrollView contentContainerStyle={pageStyles.scroll}>
         <View style={styles.content}>
           <PageHeader

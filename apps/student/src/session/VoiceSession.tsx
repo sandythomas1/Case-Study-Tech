@@ -422,7 +422,9 @@ function SideCard({ request }: { request: StartRequest }) {
 }
 
 const styles = StyleSheet.create({
-  body: { flex: 1, width: '100%' },
+  // Fills the space under the header from a fixed 0 px basis, so inside the web session screen,
+  // which scrolls when short (#45), the stage keeps scrolling on its own and the controls stay put.
+  body: { flexGrow: 1, flexShrink: 1, flexBasis: 0, width: '100%' },
   columns: { flex: 1, width: '100%' },
   columnsWide: {
     flexDirection: 'row',

@@ -1,0 +1,59 @@
+# preparation-resistant (desktop 1280x800)
+
+## Chromium accessibility tree (CDP; honours inert)
+- RootWebArea "Prepare to meet Alex · CaseStudy Tech" [focusable, focused]
+  - main
+    - link "Back to library" [focusable]
+      - text: Back to library
+    - text: RESISTANT CLIENT
+    - heading "Prepare to meet Alex" [focusable, level=1]
+      - text: Prepare to meet Alex
+    - heading "Your objective" [level=2]
+      - text: Your objective
+    - text: Meet hesitation with curiosity
+    - heading "Session setup" [focusable, level=2]
+      - text: Session setup
+    - text: Conversation
+    - text: One-to-one simulation
+    - text: Length
+    - text: 10-minute session
+    - text: Feedback
+    - text: After completion
+    - status [live=polite]
+      - text: Content notice
+      - text: This client may be hesitant, guarded, or unsure about participating.
+    - button "Start voice practice" [invalid=false, focusable]
+      - text: Start voice practice
+    - button "Start in text" [invalid=false, focusable]
+      - text: Start in text
+  - tablist
+    - tab "Library" [focusable, selected]
+      - text: Library
+    - tab "Score history" [focusable]
+      - text: Score history
+    - tab "Account" [focusable]
+      - text: Account
+
+## Live regions
+status live=polite
+
+## Unnamed controls
+(none)
+
+## Playwright ariaSnapshot (does not honour inert)
+- main:
+  - link "Back to library":
+    - /url: /library
+  - text: Resistant client
+  - heading "Prepare to meet Alex" [level=1]
+  - heading "Your objective" [level=2]
+  - text: Meet hesitation with curiosity
+  - heading "Session setup" [level=2]
+  - text: Conversation One-to-one simulation Length 10-minute session Feedback After completion
+  - status: Content notice This client may be hesitant, guarded, or unsure about participating.
+  - button "Start voice practice"
+  - button "Start in text"
+- tablist:
+  - tab "Library" [selected]
+  - tab "Score history"
+  - tab "Account"

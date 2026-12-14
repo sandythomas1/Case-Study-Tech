@@ -1,0 +1,39 @@
+# library-error (desktop 1280x800)
+
+## Chromium accessibility tree (CDP; honours inert)
+- RootWebArea "What would you like to practice? · CaseStudy Tech" [focusable, focused]
+  - main
+    - text: SCENARIO LIBRARY
+    - heading "What would you like to practice?" [focusable, level=1]
+      - text: What would you like to practice?
+    - text: Guided scenarios, designed for rehearsal. Scenarios cannot be created or edited.
+    - alert [live=assertive]
+      - text: We couldn't load the scenarios.
+      - text: Please try again. If it keeps happening, check your internet connection.
+    - button "Try again" [invalid=false, focusable]
+      - text: Try again
+  - tablist
+    - tab "Library" [focusable, selected]
+      - text: Library
+    - tab "Score history" [focusable]
+      - text: Score history
+    - tab "Account" [focusable]
+      - text: Account
+
+## Live regions
+alert live=assertive
+
+## Unnamed controls
+(none)
+
+## Playwright ariaSnapshot (does not honour inert)
+- main:
+  - text: Scenario library
+  - heading "What would you like to practice?" [level=1]
+  - text: Guided scenarios, designed for rehearsal. Scenarios cannot be created or edited.
+  - alert: We couldn't load the scenarios. Please try again. If it keeps happening, check your internet connection.
+  - button "Try again"
+- tablist:
+  - tab "Library" [selected]
+  - tab "Score history"
+  - tab "Account"

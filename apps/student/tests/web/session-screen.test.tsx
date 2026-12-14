@@ -234,6 +234,52 @@ describe('the text session on the web', () => {
     removed.mockRestore();
   });
 
+  it('puts its content in one main landmark (#45 B2)', async () => {
+    await openSession();
+    const mains = document.querySelectorAll('main, [role="main"]');
+    expect(mains).toHaveLength(1);
+    expect(mains[0].contains(document.querySelector('[role="log"]'))).toBe(true);
+    expect(mains[0].contains(messageBox())).toBe(true);
+  });
+
+  it('shows the app\'s focus ring, drawn inside, on the conversation log (#45 B1)', async () => {
+    await openSession();
+    const log = () => document.querySelector('[role="log"]') as HTMLElement;
+    expect(getComputedStyle(log()).outlineWidth).not.toBe('3px');
+    await act(async () => log().focus());
+    expect(getComputedStyle(log()).outlineWidth).toBe('3px');
+    expect(getComputedStyle(log()).outlineStyle).toBe('solid');
+    expect(Number.parseFloat(getComputedStyle(log()).outlineOffset)).toBeLessThan(0);
+    await act(async () => log().blur());
+    expect(getComputedStyle(log()).outlineWidth).not.toBe('3px');
+  });
+
+  it('keeps the conversation readable at 400% zoom: the log keeps its height and the screen scrolls (#45 D1, WCAG 1.4.10)', async () => {
+    await openSession();
+    const frame = document.querySelector('[role="log"]')?.parentElement as HTMLElement;
+    expect(Number.parseFloat(getComputedStyle(frame).minHeight)).toBeGreaterThanOrEqual(160);
+    // A fixed (not percentage) flex basis: in the scrolling screen a 0% basis would size the log
+    // to the whole conversation, so the log would stop scrolling and push the message box away.
+    expect(getComputedStyle(frame).flexBasis).toBe('0px');
+    // When header, log and message box don't fit, the whole screen scrolls, so nothing is cut off.
+    const screenScroller = (element: Element | null) => {
+      for (let node = element?.parentElement; node; node = node.parentElement)
+        if (getComputedStyle(node).overflowY === 'auto') return node;
+      return null;
+    };
+    const header = document.querySelector('[data-testid="session-header"]');
+    expect(screenScroller(header)).not.toBeNull();
+    expect(screenScroller(frame)).toBe(screenScroller(header));
+    expect(screenScroller(messageBox())).toBe(screenScroller(header));
+  });
+
+  it('lets the timer and End session wrap onto two lines on a narrow screen (#45 D1)', async () => {
+    await openSession();
+    const controls = document.querySelector('[data-testid="session-header-controls"]') as HTMLElement;
+    expect(getComputedStyle(controls).flexWrap).toBe('wrap');
+    expect(controls.contains(buttonNamed(sessionCopy.end.label))).toBe(true);
+  });
+
   it('puts Try again under the keyboard when the end fails', async () => {
     endAnswer = () => {
       throw new TypeError('Network request failed');

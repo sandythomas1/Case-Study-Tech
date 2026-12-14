@@ -1,0 +1,7 @@
+focus: button "Try again"
+announced (live regions):
+[|polite] Signing in…
+[|polite] Jordan: Mostly school, I guess. Exams have been a lot.
+[|polite] Ending session…
+[|polite] End session
+[alert|assertive] We couldn't end the session. Your conversation is still here. Check your internet connection, then try again.

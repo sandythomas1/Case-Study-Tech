@@ -1,0 +1,6 @@
+focus: heading "We couldn't prepare your feedback."
+announced (live regions):
+[|polite] Signing in…
+[|polite] Jordan: Mostly school, I guess. Exams have been a lot.
+[|polite] Ending session…
+[alert|] Feedback unavailableWe couldn't prepare your feedback.No score was saved.Your conversation has been cleared and wasn't saved.

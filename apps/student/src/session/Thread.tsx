@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { AccessibilityInfo, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { focusStyles } from '../components/foundation';
 import { Notice } from '../components/presentation/Notice';
 import { palette } from '../theme/palette';
 import { radii } from '../theme/radii';
@@ -25,6 +26,11 @@ type ThreadProps = {
 // omit tabIndex, but the web build passes it through.
 const scrollableByKeyboard: object = Platform.OS === 'web' ? { tabIndex: 0 } : {};
 
+// The log never gets shorter than this on the web, so at 400% zoom (320 x 256 CSS px) the conversation
+// stays readable and the screen scrolls instead (WCAG 1.4.10, #45). Phones keep the plain fill: their
+// screen doesn't scroll, so the message box must stay in view above the keyboard.
+const LOG_MIN_HEIGHT = 160;
+
 type Labelled = Turn & { label: string };
 
 // "You · turn 2" and "Alex · turn 2": each side's turns are counted on their own, so a student turn
@@ -45,6 +51,8 @@ export function Thread({ clientName, turns, pending, replying, afterLostAttempt,
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const shown = labelled(turns, clientName);
   const studentTurns = turns.filter((turn) => turn.role === 'student').length;
+  // The keyboard focus ring, drawn inside: the log is flush with its card's edges, which clip.
+  const [focused, setFocused] = useState(false);
   return (
     <View style={styles.frame}>
       <ScrollView
@@ -53,7 +61,9 @@ export function Thread({ clientName, turns, pending, replying, afterLostAttempt,
         aria-label={copy.thread.name}
         accessibilityLiveRegion="none"
         {...scrollableByKeyboard}
-        style={styles.scroll}
+        onFocus={() => setFocused(true)}
+        onBlur={() => setFocused(false)}
+        style={[styles.scroll, focused && focusStyles.insetRing]}
         contentContainerStyle={styles.content}
         // Always to the newest turn, and never animated, so reduced motion is respected.
         onContentSizeChange={() => scroll.current?.scrollToEnd({ animated: false })}
@@ -118,7 +128,9 @@ function ClientTurnAnnouncer({ clientName, turns }: { clientName: string; turns:
 }
 
 const styles = StyleSheet.create({
-  frame: { flex: 1 },
+  // Fills the space under the header, from a fixed 0 px basis: a percentage basis would size the log
+  // to the whole conversation inside the scrolling screen, so it would stop scrolling on its own.
+  frame: { flexGrow: 1, flexShrink: 1, flexBasis: 0, minHeight: Platform.OS === 'web' ? LOG_MIN_HEIGHT : 0 },
   scroll: { flex: 1 },
   content: { gap: spacing[4], padding: spacing[4], flexGrow: 1 },
   ready: { ...typography.body, color: palette.muted, textAlign: 'center' },

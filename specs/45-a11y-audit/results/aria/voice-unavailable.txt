@@ -1,0 +1,25 @@
+# voice-unavailable (desktop 1280x800)
+
+## Chromium accessibility tree (CDP; honours inert)
+- RootWebArea "Voice practice isn't available yet. · CaseStudy Tech" [focusable, focused]
+  - main
+    - heading "Voice practice isn't available yet." [focusable, focused, level=1]
+      - text: Voice practice isn't available yet.
+    - text: You can practice this scenario in text instead.
+    - button "Continue in text" [invalid=false, focusable]
+      - text: Continue in text
+    - button "Back to preparation" [invalid=false, focusable]
+      - text: Back to preparation
+
+## Live regions
+(none)
+
+## Unnamed controls
+(none)
+
+## Playwright ariaSnapshot (does not honour inert)
+- main:
+  - heading "Voice practice isn't available yet." [level=1]
+  - text: You can practice this scenario in text instead.
+  - button "Continue in text"
+  - button "Back to preparation"
