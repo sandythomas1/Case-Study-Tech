@@ -46,18 +46,26 @@ Taken from captures 25 and 26: the eyebrow, title, intro, "Session N", "Overall 
 "Only overall and category scores are kept.", the empty card and "Browse scenarios". Reused from the
 report: the scenario name, the safety results and "Start a new practice" (W3, W15, W16, W63).
 
-**Proposed, waiting for owner approval** (not in the captures):
+**Owner decisions, 2026-12-13** (asked in the Claude Code session that finished this Issue):
 
-- Loading: "Loading your scores…"
-- Error: "We couldn't load your score history." / "Please try again. If it keeps happening, check
-  your internet connection." / "Try again"
-- Screen reader: each row reads "Session 3, Crisis-risk scenario with Riley, Safety requirement not
-  demonstrated, Overall score 2.1 out of 5", and the screen announces how many sessions loaded.
+- A crisis row whose safety requirement was not demonstrated labels its number "Numeric average",
+  as the report does (SCO-5, W24). Every other row keeps "Overall score". Owner's choice:
+  "\"Numeric average\" (Recommended)". Test: `history-screen.test.tsx` "labels the number
+  \"Numeric average\" only when the safety requirement was not demonstrated (SCO-5)".
+- The empty card's body is "Complete a practice session to see your scores here." in place of
+  capture 26's "…to begin seeing your progress.", because records keep no rubric version (D-5) and
+  the screen never compares sessions. Owner's choice: "Reword to \"…to see your scores here.\"
+  (Recommended)". Test: "shows the empty card, and no list, when there are no scores".
+- The wording for states the prototype doesn't draw is approved as proposed ("Approve as proposed
+  (Recommended)"): loading "Loading your scores…"; error "We couldn't load your score history." /
+  "Please try again. If it keeps happening, check your internet connection." / "Try again"; each row
+  reads "Session 3, Crisis-risk scenario with Riley, Safety requirement not demonstrated, Numeric
+  average 2.1 out of 5", and the screen announces how many sessions loaded.
 
 ## Checks
 
-- `apps/student`: CHECKS_LINE
-- Browser (`e2e/`, deploy-style export, synthetic data): 5 passed.
+- `apps/student` (rebased on `dev` with #40): `npm test` 92 suites passed, 1 skipped; 2277 tests passed, 2 skipped. `npm run lint` and `npm run typecheck` clean.
+- Browser (`e2e/`, deploy-style export, synthetic data, after the rebase and wording changes): 5 passed.
 - Demo: `e2e/41-score-history.spec.ts` "AC" tests recorded with `playwright.demo.config.ts`.
 
 ## Review
@@ -66,18 +74,17 @@ report: the scenario name, the safety results and "Start a new practice" (W3, W1
   fixed-path guard, and the build output kept out of the commit. Its suggestion to refuse unknown
   fields conflicts with contract §9, so the reader drops them instead and the screen gets only the
   copied entry.
-- Policy review: PASS. Fixed: the contract §9 reader rule, the wider date check, this record. Two
-  wording questions go to the owner with the proposed wording: how to label the average on a
-  "not demonstrated" row (SCO-5, the report calls it secondary), and whether the empty card's
-  "seeing your progress" stays while no comparison is possible.
+- Policy review: PASS. Fixed: the contract §9 reader rule, the wider date check, this record. Its two
+  wording questions (the label on a "not demonstrated" row, and "seeing your progress" on the empty
+  card) were decided by the owner on 2026-12-13; see Wording.
 - The sentence "Only overall and category scores are kept." (capture 25, SDD v1.0 per D-39) must
   change with the transcript change note, like #43's.
 
 ## Not covered here
 
-- Live data and real isolation need #40 (PR #222). Until it merges, `/v1/scores` on `dev` still
-  answers in the old shape and the screen shows its error, so this PR merges after #222. Then grading
-  writes no score record until #47 turns numbers on and the owner sets `score_records_enabled`, so a
-  real account shows the empty card.
+- #40 (PR #222) is merged, and this branch is rebased on it: `/v1/scores` on `dev` answers in the
+  shape this screen reads (contract §7, `provenance: null` per D-5). Grading writes no score record
+  until #47 turns numbers on and the owner sets `score_records_enabled`, so a real account shows the
+  empty card. #224 adds labeled sample scores for the demo student.
 - Native iOS and Android were not run on a device. The screen uses the same components as Library
   and the report, and the Jest suite renders it with the native renderer.

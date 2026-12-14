@@ -17,7 +17,7 @@ import { palette } from '../theme/palette';
 import { radii } from '../theme/radii';
 import { spacing } from '../theme/spacing';
 import { typography } from '../theme/typography';
-import { historyCopy as copy, sessionName } from './copy';
+import { historyCopy as copy, scoreLabel, sessionName } from './copy';
 import { historyCategories, loadHistory, type HistoryEntry, type HistoryLoad } from './history';
 
 type HistoryView =
@@ -156,12 +156,13 @@ function SessionRow({ entry, number, scenario, initiallyOpen }: SessionRowProps)
   const [open, setOpen] = useState(initiallyOpen);
   const safety = entry.safetyResult ? copy.safety[entry.safetyResult] : undefined;
   const failed = entry.safetyResult === 'not_demonstrated';
+  const label = scoreLabel(entry.safetyResult);
   return (
     <View style={styles.row} testID={`history-entry-${entry.recordId}`}>
       <Pressable
         accessibilityRole="button"
         aria-expanded={open}
-        aria-label={sessionName(number, scenario, safety, entry.overall)}
+        aria-label={sessionName(number, scenario, safety, label, entry.overall)}
         onPress={() => setOpen((was) => !was)}
         style={({ pressed }) => [styles.rowHeader, pressed && styles.pressed]}
       >
@@ -176,7 +177,7 @@ function SessionRow({ entry, number, scenario, initiallyOpen }: SessionRowProps)
               <Text style={[styles.safetyText, failed ? styles.safetyFailedText : styles.safetyMetText]}>{safety}</Text>
             </View>
           ) : null}
-          <Text style={styles.meta}>{copy.overall}</Text>
+          <Text style={styles.meta}>{label}</Text>
         </View>
         <Text style={styles.score}>{copy.outOfFive(entry.overall)}</Text>
         <View style={open ? styles.chevronOpen : undefined}>

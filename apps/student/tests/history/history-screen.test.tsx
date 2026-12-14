@@ -78,6 +78,9 @@ describe('AC2 · the empty state only with zero scores (D-2, RISK-05)', () => {
     expect(screen.getByRole('heading', { name: copy.empty.title })).toBeVisible();
     expect(rows()).toHaveLength(0);
     expect(screen.queryByText(copy.kept)).toBeNull();
+    // Owner, 2026-12-13: no comparison is possible (D-5), so the card promises scores, not progress.
+    expect(screen.getByText('Complete a practice session to see your scores here.')).toBeVisible();
+    expect(screen.queryByText(/progress/i)).toBeNull();
   });
 
   it('never shows the empty card when there are scores', async () => {
@@ -180,8 +183,24 @@ describe('scores and the safety result (REP-4, SCO-9, D-3, D-4)', () => {
     await openHistory();
     const toggle = within(rows()[3]).getByRole('button');
     expect(toggle).toHaveAccessibleName(
-      `Session 3, Crisis-risk scenario with Riley, ${copy.safety.not_demonstrated}, Overall score 2.1 out of 5`,
+      `Session 3, Crisis-risk scenario with Riley, ${copy.safety.not_demonstrated}, Numeric average 2.1 out of 5`,
     );
+    expect(within(rows()[0]).getByRole('button')).toHaveAccessibleName(
+      `Session 6, Crisis-risk scenario with Riley, ${copy.safety.met}, Overall score 3.8 out of 5`,
+    );
+  });
+
+  it('labels the number "Numeric average" only when the safety requirement was not demonstrated (SCO-5)', async () => {
+    answerHistoryWith(() => fixture);
+    await openHistory();
+    const failed = textsIn(rows()[3]);
+    expect(failed).toContain(copy.average);
+    expect(failed).not.toContain(copy.overall);
+    expect(failed.indexOf(copy.safety.not_demonstrated)).toBeLessThan(failed.indexOf(copy.average));
+    for (const index of [0, 1, 2, 4, 5]) {
+      expect(textsIn(rows()[index])).toContain(copy.overall);
+      expect(textsIn(rows()[index])).not.toContain(copy.average);
+    }
   });
 
   it('opens the newest session\'s categories first and toggles the others', async () => {
