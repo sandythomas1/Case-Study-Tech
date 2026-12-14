@@ -11,7 +11,7 @@ synthetic: the contract fixture `report/fixtures/v1/history.json` and a mocked a
 |---|---|
 | AC1 Only the signed-in student's scores are shown | The app asks for `/v1/scores` with the signed-in student's token and names no student, so the server picks the records from the token (#40, `services/accounts` `GET /v1/scores`). `tests/history/history-screen.test.tsx` "asks the accounts service for the signed-in student's own history". The browser check `e2e/41-score-history.spec.ts` AC1 records exactly one call, `GET /v1/scores` as account "a", and shows a's six sessions. Capture: `screenshots/41-history-desktop.png` |
 | AC2 The empty state appears only with zero scores (both cases tested) | `history-screen.test.tsx` "shows the empty card, and no list, when there are no scores" and "never shows the empty card when there are scores" (one entry). A failed or unreadable answer shows an error with Try again, never the empty card (RISK-05). Browser: AC2 (account "b", no scores) and "a failed read shows an error, never the empty card, and recovers". Captures: `screenshots/41-history-empty-desktop.png`, `screenshots/41-history-error-desktop.png` |
-| AC3 No session content or replay is available | Each row shows the session number, scenario name, safety result (crisis only), overall score and six category levels. The only buttons are the row toggles, Start a new practice and the tabs (`history-screen.test.tsx` "offers only the row toggles…"). The parser refuses any field outside contract §7, so a transcript or quote can't reach the screen (`tests/history/history-parse.test.ts` "an unknown field"). Browser AC3 reads the whole page: no date, time, percent, replay, transcript or quote. Capture: `screenshots/41-history-mobile.png` |
+| AC3 No session content or replay is available | Each row shows the session number, scenario name, safety result (crisis only), overall score and six category levels. The only buttons are the row toggles, Start a new practice and the tabs (`history-screen.test.tsx` "offers only the row toggles…"). The parser copies only the fields the screen shows, so a transcript or quote the server might send can't reach it (`tests/history/history-parse.test.ts` "drops fields it does not know…", `history-screen.test.tsx` "never shows a field the contract does not list"). Browser AC3 reads the whole page: no date, time, percent, replay, transcript or quote. Capture: `screenshots/41-history-mobile.png` |
 
 ### Policy decisions (owner, 2026-10-31)
 
@@ -23,9 +23,15 @@ synthetic: the contract fixture `report/fixtures/v1/history.json` and a mocked a
 
 ## Design notes
 
-- **Strict reading.** One malformed entry makes the whole answer unreadable, and the student sees
-  the error state. A partial list could hide a crisis entry or a newer session. The server already
-  drops records that fail its own check (#40), so this only fires on a contract break.
+- **Strict on what is shown, open to what is added.** A malformed value the screen uses (an id,
+  time, scenario, score, level or safety result) makes the whole answer unreadable, and the student
+  sees the error state, because a partial list could hide a crisis entry or a newer session. A field
+  the reader doesn't know is dropped, as contract §9 requires of a `1.x` reader. The screen gets
+  only the copied entry, so a dropped field can never render.
+- **Hand-off.** A 401, a withdrawn access or a pending deletion on `/v1/scores` goes to Sign in or
+  the access screen, never the error state (`history-screen.test.tsx` "a refused read goes…").
+- **Fixed path.** `tests/data-audit-guards.test.ts` now also holds `/v1/scores` to a fixed path
+  with no query string or interpolation, so the client can never name a student.
 - **Synthetic data.** A deploy build refuses a history marked `synthetic: true`, as it does a
   report (contract §2). The accounts service always sends `false`.
 - **No comparison or progress claim.** The owner kept D-5's default on 2026-12-13 (records keep no
@@ -50,11 +56,28 @@ report: the scenario name, the safety results and "Start a new practice" (W3, W1
 
 ## Checks
 
-CHECKS_PLACEHOLDER
+- `apps/student`: CHECKS_LINE
+- Browser (`e2e/`, deploy-style export, synthetic data): 5 passed.
+- Demo: `e2e/41-score-history.spec.ts` "AC" tests recorded with `playwright.demo.config.ts`.
+
+## Review
+
+- Security review: no Critical, High or Medium finding. Fixed: the hand-off tests, the `/v1/scores`
+  fixed-path guard, and the build output kept out of the commit. Its suggestion to refuse unknown
+  fields conflicts with contract §9, so the reader drops them instead and the screen gets only the
+  copied entry.
+- Policy review: PASS. Fixed: the contract §9 reader rule, the wider date check, this record. Two
+  wording questions go to the owner with the proposed wording: how to label the average on a
+  "not demonstrated" row (SCO-5, the report calls it secondary), and whether the empty card's
+  "seeing your progress" stays while no comparison is possible.
+- The sentence "Only overall and category scores are kept." (capture 25, SDD v1.0 per D-39) must
+  change with the transcript change note, like #43's.
 
 ## Not covered here
 
-- Live data: grading writes no score record until #47 turns numbers on and the owner sets
-  `score_records_enabled` (#40). Until then a real account shows the empty card.
+- Live data and real isolation need #40 (PR #222). Until it merges, `/v1/scores` on `dev` still
+  answers in the old shape and the screen shows its error, so this PR merges after #222. Then grading
+  writes no score record until #47 turns numbers on and the owner sets `score_records_enabled`, so a
+  real account shows the empty card.
 - Native iOS and Android were not run on a device. The screen uses the same components as Library
   and the report, and the Jest suite renders it with the native renderer.

@@ -27,6 +27,27 @@ describe('reading the score history', () => {
     expect(historyCategories.map((c) => c.id)).toEqual(fixture.entries[0].categories.map((c) => c.id));
   });
 
+  it('reads entries without a provenance, as records are kept (D-5, owner 2026-12-13)', () => {
+    const doc = copyOf();
+    doc.entries[0].provenance = null;
+    delete doc.entries[1].provenance;
+    expect(parseHistory(doc)).toHaveLength(6);
+  });
+
+  it('drops fields it does not know from a newer 1.x, and copies none of them (contract §9, REP-3)', () => {
+    const doc = copyOf() as Doc & Record<string, unknown>;
+    doc.student = 'someone';
+    doc.contract_version = '1.4.0';
+    doc.entries[1].transcript = 'Synthetic transcript text';
+    (doc.entries[1].overall as Record<string, unknown>).note = 'Synthetic note';
+    (doc.entries[1].categories as Record<string, unknown>[])[0].evidence = 'Synthetic quote';
+    const entries = parseHistory(doc);
+    expect(entries?.[1]).toEqual({
+      recordId: 'h-0005', scenarioId: 'routine_intake', completedAt: '2026-11-18T10:00:00Z', overall: '3.6', levels: [4, 4, 3, 4, 3, 3],
+    });
+    expect(JSON.stringify(entries)).not.toMatch(/Synthetic|someone/);
+  });
+
   it('reads an empty history', () => {
     expect(parseHistory({ ...copyOf(), entries: [] })).toEqual([]);
   });
@@ -34,7 +55,6 @@ describe('reading the score history', () => {
   const broken: [string, (doc: Doc) => void][] = [
     ['another contract', (doc) => { doc.contract = 'cst.report'; }],
     ['a history 2.x', (doc) => { doc.contract_version = '2.0.0'; }],
-    ['an unknown field (REP-3)', (doc) => { doc.entries[1].transcript = 'text'; }],
     ['a crisis entry without its safety result (REP-4)', (doc) => { delete doc.entries[0].safety_result; }],
     ['a safety result on another scenario', (doc) => { doc.entries[1].safety_result = 'met'; }],
     ['an unknown safety result', (doc) => { doc.entries[0].safety_result = 'unclear'; }],
@@ -47,6 +67,7 @@ describe('reading the score history', () => {
     ['an unknown scenario', (doc) => { doc.entries[1].scenario_id = 'another'; }],
     ['a time that is not UTC', (doc) => { doc.entries[1].completed_at = '2026-11-18T10:00:00+01:00'; }],
     ['the same record twice', (doc) => { doc.entries[2].record_id = doc.entries[1].record_id; }],
+    ['an overall score with no value', (doc) => { delete (doc.entries[1].overall as Record<string, unknown>).value; }],
     ['entries that are not a list', (doc) => { (doc as unknown as { entries: unknown }).entries = {}; }],
   ];
   it.each(broken)('refuses the whole answer for %s', (_name, damage) => {

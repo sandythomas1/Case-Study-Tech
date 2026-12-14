@@ -2,7 +2,7 @@ import { act, fireEvent, renderRouter, screen, waitFor, within } from 'expo-rout
 import fixture from '../../../../report/fixtures/v1/history.json';
 import { ApiError } from '../../src/auth/transport';
 import { historyCopy as copy } from '../../src/history/copy';
-import { callsTo, resetSession, respond, signInForTest, spyOnAccessibility, testApi, textsIn } from '../support/auth';
+import { callsTo, copy as authCopy, resetSession, respond, signInForTest, spyOnAccessibility, testApi, textsIn } from '../support/auth';
 
 jest.mock('../../src/auth/runtime', () => ({ session: jest.requireActual('../support/auth').testSession }));
 jest.mock('@react-native-google-signin/google-signin', () => jest.requireActual('../support/auth').googleSignInMock);
@@ -135,9 +135,18 @@ describe('AC3 · no session content or replay', () => {
     answerHistoryWith(() => fixture);
     await openHistory();
     const text = allText();
-    expect(text).not.toMatch(/%|2026|Nov|\d{1,2}:\d{2}/);
+    expect(text).not.toMatch(/%|2026|Nov|\d{1,2}:\d{2}|\d{1,2}\/\d{1,2}|\bago\b|today|yesterday/i);
     expect(text).not.toMatch(/turn|quote|said|strength|next step/i);
     expect(text).toContain(copy.kept);
+  });
+
+  it('never shows a field the contract does not list, even when the server sends one', async () => {
+    const entries = fixture.entries.map((entry) => ({ ...entry, transcript: 'Synthetic transcript line', feedback: 'Synthetic feedback' }));
+    answerHistoryWith(() => history(entries));
+    await openHistory();
+    expect(rows()).toHaveLength(6);
+    for (const row of rows()) await fireEvent.press(within(row).getByRole('button'));
+    expect(allText()).not.toMatch(/Synthetic transcript|Synthetic feedback/);
   });
 
   it('starts a new practice from the library', async () => {
@@ -202,5 +211,42 @@ describe('scores and the safety result (REP-4, SCO-9, D-3, D-4)', () => {
     await openHistory();
     await act(async () => undefined);
     expect(announce).toHaveBeenCalledWith(copy.ready(6));
+  });
+});
+
+describe('a refused read goes to sign-in or the access screens, never the error', () => {
+  it('sends a student whose access was withdrawn to the access screen', async () => {
+    await signInForTest('approved');
+    let withdrawn = false;
+    testApi.mockImplementation(async (path) => {
+      if (path === '/v1/scores') {
+        withdrawn = true;
+        throw new ApiError(403, 'access_not_approved');
+      }
+      if (path === '/v1/access') return { state: withdrawn ? 'pending' : 'approved' };
+      return respond(path);
+    });
+    await renderRouter('./src/app', { initialUrl: '/history' });
+    await waitFor(() => expect(screen).toHavePathname('/access'));
+    expect(screen.queryByText(copy.error.title)).toBeNull();
+    expect(rows()).toHaveLength(0);
+  });
+
+  it('signs out an account that is being deleted', async () => {
+    await signInForTest('approved');
+    answerHistoryWith(() => { throw new ApiError(403, 'account_deletion_pending'); });
+    await renderRouter('./src/app', { initialUrl: '/history' });
+    await waitFor(() => expect(screen).toHavePathname('/sign-in'));
+    expect(screen.getByText(authCopy.beingDeleted)).toBeVisible();
+    expect(screen.queryByText(copy.error.title)).toBeNull();
+  });
+
+  it('sends an expired sign-in to Sign in', async () => {
+    await signInForTest('approved');
+    answerHistoryWith(() => { throw new ApiError(401); });
+    await renderRouter('./src/app', { initialUrl: '/history' });
+    await waitFor(() => expect(screen).toHavePathname('/sign-in'));
+    expect(screen.getByText(authCopy.expired)).toBeVisible();
+    expect(screen.queryByText(copy.error.title)).toBeNull();
   });
 });

@@ -49,7 +49,7 @@ test('AC3 · scores only: no conversation, replay, date or percent', async ({ pa
   await openHistoryAs(page, 'a');
   // The intro itself says what is never kept ("without transcripts, dates, or replay").
   const text = (await page.locator('body').innerText()).replace('Review retained scores without transcripts, dates, or replay.', '');
-  expect(text).not.toMatch(/%|2026|Nov\b|\d{1,2}:\d{2}|replay|transcript|quote|turn \d/i);
+  expect(text).not.toMatch(/%|2026|Nov\b|\d{1,2}:\d{2}|\d{1,2}\/\d{1,2}|\bago\b|today|yesterday|replay|transcript|quote|turn \d/i);
   const crisis = rows(page).nth(3);
   await crisis.getByRole('button').click();
   await expect(crisis.getByTestId('history-categories')).toBeVisible();

@@ -47,13 +47,15 @@ const RECORD_ID = /^[a-z0-9-]{1,64}$/;
 const UTC_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
 const DISPLAY = /^[1-5]\.\d$/;
 const HISTORY_MAJOR = /^1\.\d+\.\d+$/;
-const ENTRY_FIELDS = new Set(['record_id', 'scenario_id', 'completed_at', 'overall', 'categories', 'provenance', 'safety_result']);
+// Contract §9: a reader accepts any 1.x.y and ignores fields it doesn't know from a newer minor. So
+// unknown fields are dropped, never rejected: the entry below copies only what the screen shows, and
+// nothing else can reach it.
 
 function levelsOf(value: unknown): number[] | undefined {
   if (!Array.isArray(value) || value.length !== historyCategories.length) return undefined;
   const levels: number[] = [];
   for (const [index, item] of value.entries()) {
-    if (!isRecord(item) || Object.keys(item).length !== 2) return undefined;
+    if (!isRecord(item)) return undefined;
     const level = field(item, 'level');
     if (field(item, 'id') !== historyCategories[index].id) return undefined;
     if (typeof level !== 'number' || !Number.isInteger(level) || level < 1 || level > 5) return undefined;
@@ -63,12 +65,12 @@ function levelsOf(value: unknown): number[] | undefined {
 }
 
 function parseEntry(item: unknown): HistoryEntry | undefined {
-  if (!isRecord(item) || Object.keys(item).some((key) => !ENTRY_FIELDS.has(key))) return undefined;
+  if (!isRecord(item)) return undefined;
   const recordId = field(item, 'record_id');
   const scenarioId = scenarioIds.find((known) => known === field(item, 'scenario_id'));
   const completedAt = field(item, 'completed_at');
   const overall = field(item, 'overall');
-  const display = isRecord(overall) ? field(overall, 'display') : undefined;
+  const display = isRecord(overall) && typeof field(overall, 'value') === 'number' ? field(overall, 'display') : undefined;
   const levels = levelsOf(field(item, 'categories'));
   const safety = field(item, 'safety_result');
   if (
