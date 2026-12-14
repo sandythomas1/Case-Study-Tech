@@ -34,6 +34,8 @@ export function respond(path: string): unknown {
   if (path === '/v1/access/request') return { state: 'pending' };
   if (path === '/v1/account/deletion') return { accepted: true };
   if (path === '/v1/scenarios') return libraryBody();
+  // A student with no saved scores yet (#41). History tests answer with their own entries.
+  if (path === '/v1/scores') return { contract: 'cst.history', contract_version: '1.0.0', synthetic: true, entries: [] };
   throw new ApiError(404);
 }
 

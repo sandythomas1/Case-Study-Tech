@@ -3,6 +3,7 @@ import { renderRouter, screen, testRouter, waitFor, within } from 'expo-router/t
 import { clearStartRequest } from '../src/session/startRequest';
 import { copy, resetSession, signInForTest } from './support/auth';
 import { connected, resetNetwork } from './support/expoNetwork';
+import { historyCopy } from '../src/history/copy';
 
 jest.mock('../src/auth/runtime', () => ({ session: jest.requireActual('./support/auth').testSession }));
 jest.mock('@react-native-google-signin/google-signin', () => jest.requireActual('./support/auth').googleSignInMock);
@@ -117,11 +118,12 @@ describe('student navigation preview after sign-in', () => {
     const cards = screen.getAllByTestId('scenario-card');
     cards.forEach((card) => expect(within(card).getAllByRole('button')).toHaveLength(1));
     expect(screen.getAllByRole('button')).toHaveLength(3 + cards.length);
-    for (const [name, path] of [['Score history', '/history'], ['Account', '/account']]) {
-      await fireEvent.press(screen.getByRole('button', { name }));
-      expect(screen).toHavePathname(path);
-      expect(screen.getByRole('header', { name })).toBeVisible();
-    }
+    await fireEvent.press(screen.getByRole('button', { name: 'Score history' }));
+    expect(screen).toHavePathname('/history');
+    expect(await screen.findByRole('heading', { name: historyCopy.title })).toBeVisible();
+    await fireEvent.press(screen.getByRole('button', { name: 'Account' }));
+    expect(screen).toHavePathname('/account');
+    expect(screen.getByRole('header', { name: 'Account' })).toBeVisible();
     await fireEvent.press(screen.getByRole('button', { name: 'Library' }));
     expect(screen).toHavePathname('/library');
     expect(screen.getByRole('heading', { name: libraryHeading })).toBeVisible();
@@ -130,8 +132,15 @@ describe('student navigation preview after sign-in', () => {
     expect(screen).toHavePathname('/library');
   });
 
+  it('shows Score history as the real screen, not a preview (#41)', async () => {
+    await renderRouter('./src/app', { initialUrl: '/history' });
+    expect(await screen.findByRole('heading', { name: historyCopy.title })).toBeVisible();
+    expect(screen.queryByText(previewNotice)).toBeNull();
+    expect(screen.getByRole('button', { name: 'Score history', selected: true })).toBeVisible();
+  });
+
   it.each([
-    ['/history', 'Score history'], ['/account', 'Account'],
+    ['/account', 'Account'],
   ])('discloses preview limitations when %s opens directly', async (path, title) => {
     await renderRouter('./src/app', { initialUrl: path });
     expect(screen.getByRole('header', { name: title })).toBeVisible();
