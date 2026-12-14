@@ -7,6 +7,7 @@ import { Button } from '../components/Button';
 import { Dialog } from '../components/Dialog';
 import { focusStyles } from '../components/foundation';
 import { Icon } from '../components/icons/Icon';
+import { Brand } from '../components/presentation/Brand';
 import { BodyText, moveFocus, StatusText, styles as pageStyles, type FocusTarget } from '../components/Page';
 import { useDocumentTitle } from '../components/useDocumentTitle';
 import type { ScenarioId } from '../library/scenarios';
@@ -208,10 +209,13 @@ function titleOf(shown: Shown): string {
 
 // iOS shows the product name, Android "Feedback" (W12), centred as in the reference (*-20). The back
 // arrow is named "Back", apart from the Leave button, and its hint says it asks first (W13).
+// On the wide web layout the bar is the web header instead (#60 F-3): Back, then the brand, and no
+// section links, because leaving a report always asks first (REP-2).
 function TopBar({ backButton, onBack }: { backButton: RefObject<FocusTarget | null>; onBack(): void }) {
   const [focused, setFocused] = useState(false);
+  const wide = useLayoutMode() === 'wide';
   return (
-    <View testID="report-top-bar" style={styles.topBar}>
+    <View testID="report-top-bar" style={[styles.topBar, wide && styles.webHeader]}>
       <Pressable
         ref={backButton}
         role="button"
@@ -224,8 +228,14 @@ function TopBar({ backButton, onBack }: { backButton: RefObject<FocusTarget | nu
       >
         <Icon name="back" size={24} color={palette.ink} />
       </Pressable>
-      <Text style={styles.topTitle}>{Platform.OS === 'android' ? copy.W12 : productName}</Text>
-      <View style={styles.back} />
+      {wide ? (
+        <Brand name={productName} />
+      ) : (
+        <>
+          <Text style={styles.topTitle}>{Platform.OS === 'android' ? copy.W12 : productName}</Text>
+          <View style={styles.back} />
+        </>
+      )}
     </View>
   );
 }
@@ -302,6 +312,8 @@ function LeaveDialog({ destination, saved, crisis, exporting, exportFailures, on
       visible={destination !== undefined}
       title={copy.leaveDialog.title}
       confirmLabel={to === 'new_practice' ? copy.leaveDialog.toNewPractice : copy.leaveDialog.toScores}
+      // Export is the one filled button, so the ways out are secondary (#60 F-7, REP-2).
+      confirmTone="secondary"
       cancelLabel={copy.leaveDialog.cancel}
       onConfirm={() => onLeave(to)}
       onCancel={onStay}
@@ -309,7 +321,7 @@ function LeaveDialog({ destination, saved, crisis, exporting, exportFailures, on
     >
       <BodyText>{body}</BodyText>
       <View style={styles.dialogExport}>
-        <Button tone="secondary" icon="download" label={copy.leaveDialog.export} busy={exporting} onPress={onExport} />
+        <Button icon="download" label={copy.leaveDialog.export} busy={exporting} onPress={onExport} />
         {exportFailures > 0 ? (
           <StatusText key={exportFailures} announcement={copy.exportFailed}>{copy.exportFailed}</StatusText>
         ) : null}
@@ -334,6 +346,7 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: palette.border,
   },
+  webHeader: { minHeight: layout.header.web, paddingHorizontal: layout.pagePadding.wide.sides, gap: spacing[3] },
   back: { width: iconButtonSize, height: iconButtonSize, alignItems: 'center', justifyContent: 'center', borderRadius: 8 },
   topTitle: { ...typography.brand, color: palette.ink, flex: 1, textAlign: 'center' },
   mainActions: { gap: spacing[3], alignItems: 'stretch' },

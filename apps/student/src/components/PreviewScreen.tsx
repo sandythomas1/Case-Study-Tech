@@ -1,9 +1,9 @@
 import { Link, type Href } from 'expo-router';
-import { useState, type ReactNode } from 'react';
+import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { palette } from '../theme/palette';
 import { focusStyles } from './foundation';
-import { BodyText, PageFrame, styles as pageStyles } from './Page';
+import { BodyText, styles as pageStyles } from './Page';
 
 export function PreviewLink({ href, children, replace = false }: { href: Href; children: string; replace?: boolean }) {
   const [focused, setFocused] = useState(false);
@@ -29,18 +29,8 @@ export function PreviewNotice() {
   return (
     <View style={pageStyles.notice}>
       <Text style={pageStyles.noticeTitle}>Preview</Text>
-      <BodyText>Practice sessions and written feedback work now. Scores aren&apos;t shown yet.</BodyText>
+      <BodyText>Practice sessions and written feedback work now. Your practices aren&apos;t scored yet.</BodyText>
     </View>
-  );
-}
-
-export function PreviewScreen({ title, children, actions }: { title: string; children: string; actions?: ReactNode }) {
-  return (
-    <PageFrame title={title}>
-      <PreviewNotice />
-      <BodyText>{children}</BodyText>
-      {actions && <View style={pageStyles.actions}>{actions}</View>}
-    </PageFrame>
   );
 }
 

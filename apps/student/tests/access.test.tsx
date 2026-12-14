@@ -33,7 +33,9 @@ const preparationHeading = "This scenario isn't available.";
 const sessionHeading = 'No practice session is open.';
 // A report opened with none in memory says none is open (#38).
 const reportHeading = 'No feedback report is open.';
-const headingTitles = [libraryHeading, preparationHeading, sessionHeading, reportHeading];
+// Account's own layout (#60 F-4).
+const accountHeading = 'Your account';
+const headingTitles = [libraryHeading, preparationHeading, sessionHeading, reportHeading, accountHeading];
 
 const protectedRoutes = [
   ['/library', libraryHeading],
@@ -41,7 +43,7 @@ const protectedRoutes = [
   ['/library/session', sessionHeading],
   ['/library/report', reportHeading],
   ['/history', 'Score history'],
-  ['/account', 'Account'],
+  ['/account', accountHeading],
 ];
 
 const deletionCalls = () => testApi.mock.calls.filter(([path]) => path === '/v1/account/deletion');
@@ -209,6 +211,15 @@ describe('Account', () => {
       await expectSignInShown();
       expect(screen.queryByRole(headingTitles.includes(title) ? 'heading' : 'header', { name: title })).toBeNull();
     }
+  });
+
+  it('reads each row helper with its button (#60 F-4)', async () => {
+    await renderRouter('./src/app', { initialUrl: '/account' });
+    expect(screen.getByRole('button', { name: 'Sign out' })).toHaveProp('accessibilityHint', 'Leave your account on this device.');
+    expect(screen.getByRole('button', { name: 'Delete account' })).toHaveProp(
+      'accessibilityHint',
+      'Ask to delete your account and saved scores.',
+    );
   });
 
   it('asks for confirmation before requesting deletion and can be cancelled', async () => {
