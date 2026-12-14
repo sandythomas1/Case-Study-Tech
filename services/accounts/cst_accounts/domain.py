@@ -11,6 +11,7 @@ from pydantic import (
     ConfigDict,
     Field,
     StrictInt,
+    field_validator,
     model_validator,
 )
 
@@ -74,7 +75,8 @@ class Tokens(BaseModel):
 
 
 HISTORY_CONTRACT: Final = "cst.history"
-HISTORY_VERSION: Final = "1.0.0"
+# 1.1.0 (#224): the optional entry field `sample`, an additive minor (contract v1 §9).
+HISTORY_VERSION: Final = "1.1.0"
 CRISIS_SCENARIO: Final = "crisis_risk"
 ScenarioId = Literal["routine_intake", "resistant_client", "crisis_risk"]
 
@@ -111,6 +113,17 @@ class HistoryEntry(BaseModel):
     categories: list[CategoryLevel] = Field(min_length=6, max_length=6)
     safety_result: Literal["met", "not_demonstrated"] | None = None
     provenance: Provenance | None = None
+    # #224: only a sample record the owner's demo seed tool wrote carries `sample: true`. A real
+    # record has no such field, and its entry has none either.
+    sample: Literal[True] | None = None
+
+    @field_validator("sample", mode="before")
+    @classmethod
+    def _sample_is_exactly_true(cls, value: object) -> object:
+        # Lax validation would read 1 as true. A mark that isn't exactly true skips the record.
+        if value is not None and value is not True:
+            raise ValueError("sample_mark_invalid")
+        return value
 
     @model_validator(mode="after")
     def _safety_only_on_crisis(self) -> "HistoryEntry":
@@ -122,10 +135,12 @@ class HistoryEntry(BaseModel):
         return self
 
     def as_json(self, completed_at: datetime) -> dict[str, object]:
-        entry = self.model_dump(mode="json", exclude={"completed_at", "safety_result"})
+        entry = self.model_dump(mode="json", exclude={"completed_at", "safety_result", "sample"})
         entry["completed_at"] = completed_at.strftime("%Y-%m-%dT%H:%M:%SZ")
         if self.safety_result is not None:
             entry["safety_result"] = self.safety_result
+        if self.sample:
+            entry["sample"] = True
         return entry
 
 

@@ -46,7 +46,7 @@ def test_history_is_a_contract_document_newest_first(setup):
     history = _history(client)
     assert [entry["record_id"] for entry in history["entries"]] == ["newest", "middle", "older"]
     assert history["contract"] == "cst.history"
-    assert history["contract_version"] == "1.0.0"
+    assert history["contract_version"] == "1.1.0"
     assert check_history(history, load_rubric()) == []
 
 
@@ -142,3 +142,59 @@ def test_no_records_is_an_empty_history(setup):
     history = _history(client)
     assert history["entries"] == []
     assert check_history(history, load_rubric()) == []
+
+
+# #224: sample records the owner's demo seed tool writes, marked `sample: true`.
+
+def _sample(scenario_id, record_id, completed_at):
+    return score_record(scenario_id, record_id, completed_at=completed_at) | {"sample": True}
+
+
+def test_a_sample_record_is_marked_in_history_and_a_real_one_is_not(setup):
+    client, store = setup
+    store.records["student-a"] = [
+        _sample("routine_intake", "sample-1", "2026-12-02T09:00:00Z"),
+        score_record("resistant_client", "real-1", completed_at="2026-12-01T09:00:00Z"),
+    ]
+    history = _history(client)
+    sample, real = history["entries"]
+    assert sample["sample"] is True
+    assert "sample" not in real
+    assert history["contract_version"] == "1.1.0"
+    assert check_history(history, load_rubric()) == []
+
+
+def test_another_student_never_sees_the_demo_students_samples(setup):
+    client, store = setup
+    store.records["student-a"] = [_sample("routine_intake", "sample-1", "2026-12-02T09:00:00Z")]
+    response = client.get("/v1/scores", headers={"Authorization": "Bearer student-b"})
+    assert response.status_code == 200
+    entries = response.json()["entries"]
+    assert [entry["record_id"] for entry in entries] == ["record-b1"]
+    assert all("sample" not in entry for entry in entries)
+
+
+def test_after_the_samples_are_removed_the_history_is_empty(setup):
+    client, store = setup
+    store.records["student-a"] = [_sample("routine_intake", "sample-1", "2026-12-02T09:00:00Z")]
+    assert len(_history(client)["entries"]) == 1
+    store.records["student-a"] = []
+    assert _history(client)["entries"] == []
+
+
+@pytest.mark.parametrize("mark", [False, "true", 1, 0])
+def test_a_sample_mark_that_is_not_exactly_true_skips_the_record_rather_than_guess(setup, mark):
+    client, store = setup
+    record = score_record("routine_intake", "odd", completed_at="2026-12-02T09:00:00Z")
+    record["sample"] = mark
+    store.records["student-a"] = [record]
+    assert _history(client)["entries"] == []
+
+
+def test_a_null_sample_mark_reads_as_a_real_record(setup):
+    client, store = setup
+    record = score_record("routine_intake", "real", completed_at="2026-12-02T09:00:00Z")
+    record["sample"] = None
+    store.records["student-a"] = [record]
+    [entry] = _history(client)["entries"]
+    assert "sample" not in entry

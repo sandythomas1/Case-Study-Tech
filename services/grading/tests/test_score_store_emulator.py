@@ -58,7 +58,7 @@ def test_one_completed_session_writes_exactly_one_record_with_server_time() -> N
     assert receipt.record_id == candidate.session_id
     stored = _read(uid, candidate.session_id)
     assert stored is not None
-    assert set(stored) == ALLOWED_FIELDS - {"safety_result"}
+    assert set(stored) == ALLOWED_FIELDS - {"safety_result", "sample"}
     assert stored["overall"] == {"value": 3.6, "display": "3.6"}
     assert stored["categories"] == [{"id": i, "level": level} for i, level in LEVELS]
     assert stored["provenance"] is None

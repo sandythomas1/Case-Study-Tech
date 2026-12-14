@@ -48,7 +48,7 @@ def _stored(record: dict) -> dict:
 def test_a_standard_record_holds_only_the_allowed_fields_and_no_safety_result() -> None:
     record = score_record(_candidate())
     assert set(record) <= ALLOWED_FIELDS
-    assert set(record) == ALLOWED_FIELDS - {"safety_result"}
+    assert set(record) == ALLOWED_FIELDS - {"safety_result", "sample"}
     assert record["scenario_id"] == "routine_intake"
     assert record["overall"] == {"value": 4.0, "display": "4.0"}
     assert [c["id"] for c in record["categories"]] == CATEGORY_IDS
@@ -58,8 +58,21 @@ def test_a_standard_record_holds_only_the_allowed_fields_and_no_safety_result() 
 
 def test_a_crisis_record_keeps_its_safety_result() -> None:
     record = score_record(_candidate("crisis_risk", "met"))
-    assert set(record) == ALLOWED_FIELDS
+    assert set(record) == ALLOWED_FIELDS - {"sample"}
     assert record["safety_result"] == "met"
+
+
+def test_a_graded_session_never_carries_the_sample_mark() -> None:
+    # #224: ScoreCandidate defaults to a real record; only the owner's seed tool sets sample.
+    assert "sample" not in score_record(_candidate())
+    assert "sample" not in score_record(_candidate("crisis_risk", "not_demonstrated"))
+
+
+def test_a_sample_record_carries_only_the_mark_beyond_a_real_one() -> None:
+    real = score_record(_candidate())
+    sample = score_record(dataclasses.replace(_candidate(), sample=True))
+    assert sample.pop("sample") is True
+    assert _stored(sample) == _stored(real)
 
 
 def test_the_completion_time_is_always_the_servers() -> None:

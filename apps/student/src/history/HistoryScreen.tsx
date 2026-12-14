@@ -162,7 +162,7 @@ function SessionRow({ entry, number, scenario, initiallyOpen }: SessionRowProps)
       <Pressable
         accessibilityRole="button"
         aria-expanded={open}
-        aria-label={sessionName(number, scenario, safety, label, entry.overall)}
+        aria-label={sessionName(number, scenario, entry.sample === true, safety, label, entry.overall)}
         onPress={() => setOpen((was) => !was)}
         style={({ pressed }) => [styles.rowHeader, pressed && styles.pressed]}
       >
@@ -172,6 +172,11 @@ function SessionRow({ entry, number, scenario, initiallyOpen }: SessionRowProps)
         <View style={styles.rowTitle}>
           <Text style={styles.sessionTitle}>{copy.session(number)}</Text>
           {scenario ? <Text style={styles.meta}>{scenario}</Text> : null}
+          {entry.sample ? (
+            <View style={[styles.safety, styles.sample]} testID="history-sample">
+              <Text style={[styles.safetyText, styles.sampleText]}>{copy.sample}</Text>
+            </View>
+          ) : null}
           {safety ? (
             <View style={[styles.safety, failed ? styles.safetyFailed : styles.safetyMet]} testID="history-safety">
               <Text style={[styles.safetyText, failed ? styles.safetyFailedText : styles.safetyMetText]}>{safety}</Text>
@@ -245,6 +250,8 @@ const styles = StyleSheet.create({
   safetyText: { ...typography.meta },
   safetyMetText: { color: palette.tealDark },
   safetyFailedText: { color: palette.red },
+  sample: { backgroundColor: palette.amber },
+  sampleText: { color: palette.amberInk },
   score: { ...typography.label, fontSize: 18, color: palette.ink },
   chevronOpen: { transform: [{ rotate: '90deg' }] },
   categories: { backgroundColor: palette.ivory, paddingHorizontal: spacing[4], paddingBottom: spacing[3] },

@@ -23,6 +23,10 @@ export const historyCopy = {
   outOfFiveSpoken: (score: string | number) => `${score} out of 5`,
   // settled: the report's scenario name pattern (W3); owner: its use here (D-4)
   scenario: reportCopy.W3,
+  // owner, 2026-12-13 (Issue 224): the label on a sample entry the owner seeded for a demo, and its
+  // spoken form, so nobody reads a made-up score as real grading
+  sample: 'Sample · not a real session',
+  sampleSpoken: 'Sample, not a real session',
   // settled: report W16 and W15, shown before the numbers (REP-4, D-4)
   safety: { met: reportCopy.W16, not_demonstrated: reportCopy.W15 },
   // settled: capture 25 (SDD v1.0 wording, D-39)
@@ -55,16 +59,23 @@ export function scoreLabel(safetyResult: 'met' | 'not_demonstrated' | undefined)
   return safetyResult === 'not_demonstrated' ? historyCopy.average : historyCopy.overall;
 }
 
-// The spoken name of a session row's toggle: what the row says, in reading order, with the safety
-// result before the numbers (REP-4).
+// The spoken name of a session row's toggle: what the row says, in reading order, with the sample
+// label and the safety result before the numbers (Issue 224, REP-4).
 export function sessionName(
   number: number,
   scenario: string | undefined,
+  sample: boolean,
   safety: string | undefined,
   label: string,
   overall: string,
 ): string {
-  return [historyCopy.session(number), scenario, safety, `${label} ${historyCopy.outOfFiveSpoken(overall)}`]
+  return [
+    historyCopy.session(number),
+    scenario,
+    sample ? historyCopy.sampleSpoken : undefined,
+    safety,
+    `${label} ${historyCopy.outOfFiveSpoken(overall)}`,
+  ]
     .filter(Boolean)
     .join(', ');
 }

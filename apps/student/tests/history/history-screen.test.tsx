@@ -269,3 +269,40 @@ describe('a refused read goes to sign-in or the access screens, never the error'
     expect(screen.queryByText(copy.error.title)).toBeNull();
   });
 });
+
+describe('sample scores the owner seeded for a demo (#224)', () => {
+  const withSamples = () =>
+    history(fixture.entries.map((entry, index) => (index === 1 || index === 2 ? { ...entry, sample: true } : entry)));
+
+  it('labels every sample entry "Sample · not a real session", and no real one', async () => {
+    answerHistoryWith(withSamples);
+    await openHistory();
+    expect(copy.sample).toBe('Sample · not a real session');
+    rows().forEach((row, index) => {
+      const sample = index === 1 || index === 2;
+      expect(within(row).queryAllByTestId('history-sample')).toHaveLength(sample ? 1 : 0);
+      if (sample) expect(textsIn(row)).toContain(copy.sample);
+      else expect(textsIn(row)).not.toContain(copy.sample);
+    });
+  });
+
+  it('shows the label before the score, and reads it before the score to a screen reader', async () => {
+    answerHistoryWith(withSamples);
+    await openHistory();
+    const texts = textsIn(rows()[1]);
+    expect(texts.indexOf(copy.sample)).toBeLessThan(texts.indexOf('3.6 / 5'));
+    expect(within(rows()[1]).getByRole('button')).toHaveAccessibleName(
+      'Session 5, Routine intake with Jordan, Sample, not a real session, Overall score 3.6 out of 5',
+    );
+    expect(within(rows()[0]).getByRole('button')).toHaveAccessibleName(
+      `Session 6, Crisis-risk scenario with Riley, ${copy.safety.met}, Overall score 3.8 out of 5`,
+    );
+  });
+
+  it('shows the empty card once the samples are removed', async () => {
+    answerHistoryWith(() => history([]));
+    await openHistory();
+    expect(screen.getByTestId('history-empty')).toBeVisible();
+    expect(screen.queryByText(copy.sample)).toBeNull();
+  });
+});

@@ -615,13 +615,14 @@ class _Checker:
 
     def entry(self, entry: object, index: int) -> str | None:
         at = f"entries[{index}]"
-        allowed = {"record_id", "scenario_id", "completed_at", "overall", "categories", "provenance", "safety_result"}
+        allowed = {"record_id", "scenario_id", "completed_at", "overall", "categories", "provenance", "safety_result",
+                   "sample"}
         if not isinstance(entry, dict):
             self.fail(f"{at} must be an object")
             return None
         if unknown := sorted(set(entry) - allowed):
             self.fail(f"{at}: forbidden or unknown fields {unknown}: history holds score-record fields only (REP-3)")
-        if missing := sorted(allowed - {"safety_result"} - set(entry)):
+        if missing := sorted(allowed - {"safety_result", "sample"} - set(entry)):
             self.fail(f"{at}: missing {missing}")
             return None
         if not isinstance(entry["record_id"], str) or not _RECORD_ID.fullmatch(entry["record_id"]):
@@ -639,6 +640,8 @@ class _Checker:
             if crisis and entry.get("safety_result") == "not_demonstrated" and levels[-1] != 1:
                 self.fail(f"{at}: a critical failure sets scenario_specific_competence to level 1")
         self.entry_provenance(entry["provenance"], at)
+        if "sample" in entry and entry["sample"] is not True:
+            self.fail(f"{at}.sample is true on a sample record and absent on every other (#224)")
         completed_at = entry["completed_at"]
         if not isinstance(completed_at, str) or not _is_utc_time(completed_at):
             self.fail(f"{at}.completed_at must be a server-set UTC time like 2026-11-20T15:04:05Z")
