@@ -137,6 +137,45 @@ screen.
 Update this table whenever one of these Issues merges and is promoted. Before recording, do one dry
 run of the whole table that follows only this runbook.
 
+### Sample scores in score history (#224, owner-only, off camera)
+
+Live grading writes no numbers until #47, so the demo student's **Score history** is empty. To show
+how it will look, seed a few sample scores before the demo and remove them afterwards. Each one is
+labeled **"Sample · not a real session"** on screen, so nobody reads it as real grading. It needs #41
+and #224 promoted and Hosting redeployed (section 1).
+
+You need the demo student's uid: it's the id of their `access/{uid}` record (section 2, step 3).
+Never paste it into a recording, a slide, an Issue or the command line: the tool asks for it at a
+hidden prompt, so it never lands in the terminal's history. Use a separate terminal from the one you
+record step 8 in.
+
+1. Sign in for Application Default Credentials as the project owner:
+   `gcloud auth application-default login`.
+2. **Before the demo**, from `services/grading`:
+
+   ```powershell
+   uv run python tools/sample_scores.py seed --project casestudy-tech-dev-2e03d0
+   ```
+
+   Type the uid at the prompt. It prints "Seeded 4 sample scores, each labeled as sample data." It
+   writes only in the dev project, only for an approved account, and refuses to seed twice.
+3. **Check by eye, off camera, signed in as the demo student:** Score history shows four sessions,
+   and **every** row shows "Sample · not a real session". If any row has no label, the web app is
+   older than #224: run `remove` (step 4) now and don't show score history.
+4. **After the demo:**
+
+   ```powershell
+   uv run python tools/sample_scores.py remove --project casestudy-tech-dev-2e03d0
+   ```
+
+   It deletes only records marked as samples, never a real score, and prints how many. Score
+   history then shows "Your score history will appear here".
+5. Revoke the credentials: `gcloud auth application-default revoke`.
+
+If `seed` prints anything else, run `remove`, then don't show score history: say in one sentence
+that scores arrive with #47 and move on. Run `remove` **before** you deny the demo account at the end
+of the series (section 2), because it refuses an account that isn't approved.
+
 ## Dry runs
 
 | Date | Deployed `staging` commit | Steps reached live | Evidence |

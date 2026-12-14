@@ -434,6 +434,17 @@ class HistoryTest(unittest.TestCase):
         failure["overall"] = {"value": 2.45, "display": "2.5"}
         self.assertTrue(any("level 1" in e for e in errors(doc)))
 
+    def test_a_sample_entry_is_marked_true_and_any_other_mark_is_rejected(self) -> None:
+        # #224: the optional `sample` field of history 1.1.0.
+        doc = fixture("history")
+        doc["contract_version"] = "1.1.0"
+        doc["entries"][0]["sample"] = True
+        self.assertEqual(errors(doc), [])
+        for mark in (False, "true", 1, None):
+            doc = fixture("history")
+            doc["entries"][0]["sample"] = mark
+            self.assertTrue(any(".sample is true" in e for e in errors(doc)), mark)
+
     def test_a_history_entry_never_carries_an_abstention_or_evidence(self) -> None:
         doc = fixture("history")
         doc["entries"][0]["categories"][0] = {"id": "empathic_engagement", "level": None}

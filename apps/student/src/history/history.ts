@@ -21,7 +21,7 @@ export type SafetyResult = 'met' | 'not_demonstrated';
 
 // One completed, scored practice. `completedAt` is used only to keep the order and is never shown
 // (REP-5). `overall` is the grader's one-decimal text, such as "3.6", and is the only form shown
-// (SCO-9).
+// (SCO-9). `sample` marks a sample record the owner seeded for a demo (Issue 224); the screen labels it.
 export type HistoryEntry = {
   recordId: string;
   scenarioId: ScenarioId;
@@ -29,6 +29,7 @@ export type HistoryEntry = {
   overall: string;
   levels: readonly number[];
   safetyResult?: SafetyResult;
+  sample?: true;
 };
 
 export type HistoryLoad =
@@ -85,6 +86,10 @@ function parseEntry(item: unknown): HistoryEntry | undefined {
   const crisis = scenarioId === 'crisis_risk';
   if (crisis !== own(item, 'safety_result')) return undefined;
   if (crisis && safety !== 'met' && safety !== 'not_demonstrated') return undefined;
+  // Issue 224 (history 1.1.0): a sample entry says `sample: true`. Any other value is a version this app
+  // doesn't understand, so the whole answer is refused rather than show a sample as real.
+  const sample = own(item, 'sample');
+  if (sample && field(item, 'sample') !== true) return undefined;
   return {
     recordId,
     scenarioId,
@@ -92,6 +97,7 @@ function parseEntry(item: unknown): HistoryEntry | undefined {
     overall: display,
     levels,
     ...(crisis ? { safetyResult: safety as SafetyResult } : {}),
+    ...(sample ? { sample: true as const } : {}),
   };
 }
 

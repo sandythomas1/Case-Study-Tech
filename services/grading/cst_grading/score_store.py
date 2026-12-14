@@ -3,6 +3,7 @@
 It holds only what report contract v1 §7 and POLICY DAT-2 allow: the scenario, the overall and six
 category levels, the server-set completion time (REP-5) and, for a crisis attempt, the safety result
 (REP-4). Never the transcript, quotes, narrative, limitations, grader model or prompt (DAT-1, REP-3).
+A record the owner's demo seed tool writes also carries ``sample: true`` (#224); grading never sets it.
 
 Path: ``students/{owner_uid}/scores/{session_id}``. The session id is the record id, so a create
 can't run twice for one session. It is random, it is already the key of the content-free grading
@@ -34,7 +35,7 @@ STUDENTS: Final = "students"
 DELETIONS: Final = "account_deletions"
 
 ALLOWED_FIELDS: Final = frozenset(
-    {"scenario_id", "completed_at", "overall", "categories", "safety_result", "provenance"}
+    {"scenario_id", "completed_at", "overall", "categories", "safety_result", "provenance", "sample"}
 )
 """Every field a score record may hold (contract v1 §7). Nothing else is ever written."""
 
@@ -51,6 +52,8 @@ def score_record(candidate: ScoreCandidate) -> dict[str, Any]:
     }
     if candidate.safety_result is not None:
         record["safety_result"] = candidate.safety_result
+    if candidate.sample:
+        record["sample"] = True
     return record
 
 

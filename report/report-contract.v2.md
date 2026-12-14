@@ -99,7 +99,8 @@ Nothing in v1 section 7 changes, and the history document is still defined by it
 
 ## 9. Producers, consumers and versions (overrides v1 section 9: readers, the grader, the crisis override)
 
-Versions are per document. `cst.report` is at 2.0.0, and `cst.history` stays at 1.0.0.
+Versions are per document. `cst.report` is at 2.0.0, and `cst.history` is at 1.1.0 (the optional
+`sample` field, #224; still major 1).
 
 - **Readers.** A report reader accepts any `1.x.y` or `2.x.y`. It reads a 1.x report by the v1
   rules and a 2.x report by these rules, so a 1.x report carrying `not_determined` is invalid.

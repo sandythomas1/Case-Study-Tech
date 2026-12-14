@@ -116,7 +116,12 @@ file differ, this file records the decisions and the code as built (plan PA-11).
 - **The grader has no gateway route.** Only the session service's service account may invoke it
   (AD-3). It accepts nothing but the completed-session contract (#66).
 - **Only the grading service writes scores.** It creates `students/{uid}/scores/{session_id}` once, in a transaction that first reads `account_deletions/{uid}` (#40). Its grant is create and get only, conditioned on `(default)`, and stays off until numbered scores ship (#47; owner, 2026-12-13). The residual risk of creating other documents there, including a deletion marker the deletion job would act on, is POLICY §10. Client writes are denied by the rules. The accounts
-  service reads and deletes but never creates scores.
+  service reads and deletes but never creates scores. One exception, for live demos only (POLICY
+  SCO-10; owner, 2026-12-13, #224: "Seed script via #40 store"): the owner runs `services/grading/tools/sample_scores.py`
+  with their own credentials. It writes a few records marked `sample: true` through the same #40 store
+  code, only in the dev project and only for an approved test account the owner names (the demo
+  student), and removes only records with
+  that mark. History labels them "Sample · not a real session". The tool isn't in the grading image.
 - **Speech goes through the provider interface** (#64). No session code imports a vendor SDK
   directly, so the vendor can be swapped (RC-16, plan §6 CD-1).
 - **Inside each service:** HTTP layer → application logic → adapters (Firestore, Agent Platform,
@@ -158,7 +163,7 @@ Do not replace these without an owner decision and a new decision record.
 |---|---|---|
 | Audio, transcript, excerpts, narrative feedback | App memory during the session and report view, including the signed state; request bodies in transit; service memory while processing; the speech provider and Agent Platform under written zero-retention terms | Firestore (except the saved transcript in the next row), any database or cache, logs, analytics, crash reports, test fixtures, an external session store, device storage |
 | Saved transcript of a completed session (POLICY DAT-1) | Firestore under the owner's UID, encrypted by the grading service with a Cloud KMS key; decrypted only by the accounts service for its owner; the app while the student reviews it; a file the student chooses to export | Any other student, the admin or any human principal, any model or vendor, an eval or calibration set, logs, the development project (as real data) |
-| Score record: overall and category scores, completion time, crisis safety result | Firestore under the owner's UID; the app | Any other student; the admin |
+| Score record: overall and category scores, completion time, crisis safety result | Firestore under the owner's UID; the app. A labeled demo sample (`sample: true`, POLICY SCO-10) only in the development project, under the demo student | Any other student; the admin. A sample: the production project, any real student |
 | Access record: display name, Google email, state, times | Firestore (server-only); the admin queue; the owner's email (name and email only) | Logs; any account other than its owner and the admin |
 | Grading record: session id, creation and expiry times | The `grading-records` Firestore database (server-only, TTL-deleted) | Any UID, reason, conduct label or session content; any client |
 | Firebase ID token | App memory; request headers | Disk on any platform, logs |
@@ -181,6 +186,8 @@ Cloud Run (plan IR-5).
   another UID or is past its time limit.
 - **Never** produce a score from an incomplete transcript or an unvalidated grader result (RC-09,
   RC-18).
+- **Never** store a score record without a graded session, except a labeled demo sample (POLICY
+  SCO-10) that the owner seeds in the development project for the demo student.
 - **Never** let a client write to Firestore, call the grader or pick the UID it acts as (RC-02).
 - **Never** add a third-party service, SDK or model API without an owner decision and a
   zero-retention record. This includes telemetry and crash reporting (RC-05, plan AG-3).

@@ -48,6 +48,23 @@ describe('reading the score history', () => {
     expect(JSON.stringify(entries)).not.toMatch(/Synthetic|someone/);
   });
 
+  it('keeps the sample mark of a sample entry and gives a real entry none (#224, history 1.1.0)', () => {
+    const doc = copyOf();
+    doc.contract_version = '1.1.0';
+    (doc.entries[1] as Record<string, unknown>).sample = true;
+    const entries = parseHistory(doc);
+    expect(entries?.[1]).toEqual({
+      recordId: 'h-0005', scenarioId: 'routine_intake', completedAt: '2026-11-18T10:00:00Z', overall: '3.6', levels: [4, 4, 3, 4, 3, 3], sample: true,
+    });
+    expect(entries?.filter((entry) => 'sample' in entry)).toHaveLength(1);
+  });
+
+  it.each([false, 'true', 1, null])('refuses the whole answer when a sample mark is %p, never showing a sample as real', (mark) => {
+    const doc = copyOf();
+    (doc.entries[1] as Record<string, unknown>).sample = mark;
+    expect(parseHistory(doc)).toBeUndefined();
+  });
+
   it('reads an empty history', () => {
     expect(parseHistory({ ...copyOf(), entries: [] })).toEqual([]);
   });

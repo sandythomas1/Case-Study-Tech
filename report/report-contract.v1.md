@@ -151,7 +151,8 @@ Action and limitation codes are identifiers. #38, #41 and #42 own the words a st
 
 A score record (POLICY §2, DAT-2) is written only when `score_record_saved` is `true`: a `scored`
 report, or a `safety_not_demonstrated` report with an average. #40 owns the write, and the mapping
-is:
+is below. The one exception is a labeled demo sample (POLICY SCO-10): the owner's seed tool writes it
+with `sample: true` and no report, in the development project only.
 
 | History entry field | From the report | Note |
 |---|---|---|
@@ -162,8 +163,11 @@ is:
 | `categories` | `[{id, level}]` × 6 | Levels only: no name, label, evidence or abstention |
 | `safety_result` | `safety.result` | Crisis entries only, and always present on them (REP-4). A `not_demonstrated` entry has the scenario-specific level 1. |
 | `provenance` | `{rubric_spec_version, scoring_policy_version}` or `null` | **Not adopted for the MVP** (decision D-5, owner 2026-12-13): #40 writes `null`, and comparisons are `unknown`. |
+| `sample` | None: the owner's demo seed tool sets it | **Optional, history 1.1.0 (#224).** `true` on a sample record seeded for a live demo, and absent on every real record. Any other value is invalid. A history screen labels a sample entry as sample data, never as a real session. Unlike other optional fields, a reader that shows history must not ignore it, or a sample would look real. No history reader shipped before 1.1.0. |
 
-The history document is `{contract: "cst.history", contract_version, synthetic, entries[]}`.
+The history document is `{contract: "cst.history", contract_version, synthetic, entries[]}`, at
+`contract_version` 1.1.0 since #224 added the optional `sample` field. `synthetic` marks a fixture
+document. `sample` marks one seeded entry in the demo student's live (non-fixture) history.
 Entries are newest first by `completed_at`, with distinct `record_id` values and no ties (REP-5).
 The fixture `history.json` gives most entries a provenance only to illustrate the D-5 proposal.
 #41 builds the `null` path first.
@@ -203,7 +207,7 @@ only, in this order:
 | Session service and app | Produce `failed` for `lost_content`, `speech`, `conduct`, `persona`, `timeout` and `connectivity`. The app shows `pending` while it waits. |
 | Report screen (#38) | Shows each state. Leads with the safety result when there is one. Shows no number that the report doesn't carry. |
 | Score records (#40) | Writes the section 7 projection only. D-3 and D-5 were decided at #40 (owner, 2026-12-13). |
-| History (#41) | Reads `cst.history`. Shows the safety result before the numbers (REP-4). Never shows the date. |
+| History (#41) | Reads `cst.history`. Shows the safety result before the numbers (REP-4). Never shows the date. Labels a `sample` entry "Sample · not a real session" (#224). |
 | Export (#42) | Renders the displayed report as it is, including its limitations |
 | Verification (#60) | Uses the fixtures to check each screen state |
 
@@ -213,6 +217,8 @@ Versioning follows semver:
   action code that a reader may ignore. A **major** adds or removes a state, makes a field required,
   or changes a field's meaning or a rule in sections 3 to 7.
 - A reader accepts any `1.x.y` and ignores the optional fields it doesn't know from a newer minor.
+  One exception: a history reader must not ignore `sample` (section 7), so a history reader and
+  the services it reads ship together at 1.1.0 or later.
   It refuses a different major, an unknown `state` or an unknown `contract`, and shows the failure
   path. It never guesses a score, a state or a safety result.
 - Fixtures are stricter than readers. They have no unknown fields, so a fixture always shows the

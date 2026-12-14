@@ -645,8 +645,10 @@ def test_ac7_provenance_score_candidate_and_comparisons() -> None:
         "display",
         "safety_result",
         "provenance",
+        "sample",  # #224: set only by the owner's demo seed tool, never by grading
     }
     assert cand.provenance is None
+    assert cand.sample is False
     assert len(cand.categories) == 6
     assert all(isinstance(cid, str) and type(lvl) is int for cid, lvl in cand.categories)
     assert session.session_id not in repr(cand)
