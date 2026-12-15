@@ -163,6 +163,10 @@ const STORAGE_APIS: [string, RegExp][] = [
 const STORAGE_ALLOWED: Record<string, string[]> = {
   // The refresh token on native devices only (auth/tokenStore.ts). Never session content.
   SecureStore: ['auth/tokenStore.ts'],
+  // The report PDF the student chooses to export (#42; POLICY REP-1 and DAT-1's export exception), on
+  // iOS and Android only. It renames the printed PDF in the cache, shares it and then deletes it, so
+  // the app keeps no copy. tests/report/export-native.test.ts proves the delete.
+  'file system': ['report/exportReport.ts'],
 };
 const SERVICE_WORKER = /serviceWorker|workbox|navigator\.sendBeacon|\bsendBeacon\(|registerSW|vite-plugin-pwa|next-pwa/;
 
@@ -193,14 +197,14 @@ describe('what the app source may use (T8)', () => {
     expect(imported.filter(([, from]) => !from.startsWith('.') && denied([packageName(from)]).length > 0)).toEqual([]);
   });
 
-  it('calls the session service only on fixed paths with no query string', () => {
+  it('calls the session service and the score history only on fixed paths with no query string', () => {
     const paths = sources().flatMap(([path, source]) =>
-      [...source.matchAll(/(['"`])(\/v1\/sessions[^'"`]*)\1/g)].map(([, quote, value]) => [path, quote, value] as const),
+      [...source.matchAll(/(['"`])(\/v1\/(?:sessions|scores)[^'"`]*)\1/g)].map(([, quote, value]) => [path, quote, value] as const),
     );
-    expect(paths.map(([, , value]) => value)).toEqual(expect.arrayContaining(['/v1/sessions', '/v1/sessions/turns', '/v1/sessions/end']));
+    expect(paths.map(([, , value]) => value)).toEqual(expect.arrayContaining(['/v1/sessions', '/v1/sessions/turns', '/v1/sessions/end', '/v1/scores']));
     // A template literal could interpolate text into a path; a query string would be logged by the gateway.
     expect(paths.filter(([, quote, value]) => quote === '`' || /[?#&=]|\$\{/.test(value))).toEqual([]);
-    expect(sources().filter(([, source]) => /URLSearchParams|encodeURIComponent|\/v1\/sessions[^'"`\s]*['"`]\s*\+/.test(source)).map(([p]) => p)).toEqual([]);
+    expect(sources().filter(([, source]) => /URLSearchParams|encodeURIComponent|\/v1\/(?:sessions|scores)[^'"`\s]*['"`]\s*\+/.test(source)).map(([p]) => p)).toEqual([]);
   });
 });
 

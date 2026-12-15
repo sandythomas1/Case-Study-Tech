@@ -33,9 +33,9 @@ WIF_PROVIDER = re.compile(
 # else: no hand-picked image can reach a service through this file.
 # - Session (#171, after #72's approval check reached staging): scripts/ci/deploy/session_rollout.py
 #   keeps the state signing key off the placeholder (docs/runbooks/session-grading-deploy.md step 3).
-# - Grading (#204): security finding S12 (#104) is closed. cst-grading holds no Firestore
-#   permission (owner decision 2026-12-12, infra/session-grading), so a grading bug can no longer
-#   write a deletion marker. The owner applies that Terraform change before this reaches staging.
+# - Grading (#204): security finding S12 (#104) is closed. cst-grading lost its project-wide
+#   Firestore create (owner decision 2026-12-12, infra/session-grading). #40 gives it create and
+#   get on (default) only, for score records (owner decision 2026-12-13, POLICY section 10).
 # CODEOWNERS requests the owner's review for any change here.
 PLACEHOLDER_REPOSITORY = "us-docker.pkg.dev/cloudrun/container/hello"
 BUILT = "built"

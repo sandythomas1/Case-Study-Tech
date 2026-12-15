@@ -54,6 +54,14 @@ variable "live_grading_enabled" {
     error_message = "live_grading_enabled=true needs inject_state_signing_key=true and grading_image set to the live reviewed grading image, never the hello placeholder."
   }
 }
+# Score records (#40). Off until numbered scores ship (#47): live grading is narrative_only, so the
+# writer is never called, and while it is off cst-grading holds no Firestore permission. Turning it
+# on accepts the POLICY §10 risk that grading can create any document in (default).
+variable "score_records_enabled" {
+  type        = bool
+  default     = false
+  description = "Grant cst-grading create and get on (default) for score records (#40). Owner decision, re-decided at #47."
+}
 variable "allowed_origins" {
   type    = list(string)
   default = ["https://casestudy-tech-dev-2e03d0.web.app", "https://casestudy-tech-dev-2e03d0.firebaseapp.com"]
@@ -183,15 +191,15 @@ resource "google_project_iam_custom_role" "session" {
   permissions = ["firebaseauth.users.get", "datastore.databases.get", "datastore.entities.get"]
 }
 # Retired, unbound since #204 (security finding S12, owner decision 2026-12-12). Its project-wide
-# datastore.entities.create let a grading bug write a deletion marker, and grading has no Firestore
-# client, so cst-grading now holds no datastore.* permission at all. The role stays because a
+# datastore.entities.create let a grading bug write a deletion marker. cst-grading's only Firestore
+# grant now is score_record_write (#40), off by default. The role stays because a
 # deleted custom role ID can't be reused for weeks. DISABLED makes any binding to it inert, and the
 # API needs at least one permission, so it keeps only the harmless databases.get. The #40 score
-# writer adds its own narrow, conditional grant; never re-bind this role.
+# writer has its own narrow, conditional grant (score_record_write below); never re-bind this role.
 resource "google_project_iam_custom_role" "grading" {
   role_id     = "cstGrading"
   title       = "CaseStudy grading (retired)"
-  description = "Retired and unbound (#204, S12). Grading holds no Firestore permission."
+  description = "Retired and unbound (#204, S12). Never bind again."
   stage       = "DISABLED"
   permissions = ["datastore.databases.get"]
 }
@@ -216,7 +224,7 @@ resource "google_project_iam_member" "speech_recognize" {
   member  = "serviceAccount:${google_service_account.identity["session"].email}"
 }
 # Session only. The key stays "session", so its binding's address does not change. Grading's
-# binding was removed by #204 (S12): cst-grading holds no Firestore permission.
+# binding was removed by #204 (S12); its only Firestore grant is score_record_write (#40).
 resource "google_project_iam_member" "runtime" {
   for_each = {
     session = google_project_iam_custom_role.session.name
@@ -288,6 +296,32 @@ resource "google_project_iam_member" "grading_record_create" {
     title       = "grading-records database only"
     description = "Create grading records in the grading-records database, never in (default) (#68)."
     expression  = "resource.name == \"projects/${var.project_id}/databases/${local.grading_records.database}\""
+  }
+}
+
+# Score records (#40, owner decision 2026-12-13: "Grading: create+get on main DB"). The grading
+# service writes students/{uid}/scores/{session_id} once per scored session, in a transaction that
+# first reads account_deletions/{uid} and writes nothing once a deletion has begun. Firestore IAM
+# can't be scoped below a database, so this can create, never update, delete or list, any
+# document in (default), including a deletion marker the deletion job would act on. That residual
+# risk is accepted in POLICY §10. The code touches only those two paths
+# (services/grading/tests/test_score_store.py guards it). Off until numbered scores ship (#47): the
+# owner decided on 2026-12-13 to keep it off ("Fix wording + flag off (Recommended)").
+resource "google_project_iam_custom_role" "score_record_write" {
+  role_id     = "cstScoreRecordWrite"
+  title       = "CaseStudy score record write"
+  description = "Create score records and read deletion markers in (default). No update, delete or list (#40)."
+  permissions = ["datastore.databases.get", "datastore.entities.create", "datastore.entities.get"]
+}
+resource "google_project_iam_member" "score_record_write" {
+  count   = var.score_records_enabled ? 1 : 0
+  project = var.project_id
+  role    = google_project_iam_custom_role.score_record_write.name
+  member  = "serviceAccount:${google_service_account.identity["grading"].email}"
+  condition {
+    title       = "(default) database only"
+    description = "Score records live in (default); grading gets nothing in grading-records (#40)."
+    expression  = "resource.name == \"projects/${var.project_id}/databases/(default)\""
   }
 }
 
@@ -407,7 +441,12 @@ resource "google_cloud_run_v2_service" "grading" {
   }
   # The deploy workflow sets the image after bootstrap (#105); gcloud stamps the client fields.
   lifecycle { ignore_changes = [template[0].containers[0].image, client, client_version] }
-  depends_on = [google_project_iam_member.runtime, google_project_iam_member.agent_platform]
+  # A scored report needs its score record permission (#40).
+  depends_on = [
+    google_project_iam_member.runtime,
+    google_project_iam_member.agent_platform,
+    google_project_iam_member.score_record_write,
+  ]
 }
 # Authoritative: only the session identity may invoke the grader (AD-3).
 # The gateway has no binding and no route here.

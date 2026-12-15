@@ -52,6 +52,9 @@ class ScoreCandidate:
     # for scored (met) and safety_not_demonstrated with an average.
     safety_result: Literal["met", "not_demonstrated"] | None
     provenance: None = None
+    # #224: only the owner's demo seed tool (tools/sample_scores.py) sets this. Grading never does,
+    # so a graded session's record never carries the sample mark.
+    sample: bool = False
 
 
 @dataclass(frozen=True, repr=False)

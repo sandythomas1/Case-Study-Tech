@@ -48,7 +48,7 @@ or technical jargon (SDD §6.3).
 | Safety result | For a crisis attempt only: "safety requirement met", "not demonstrated", or no result ("No safety result for this practice") when the crisis category could not be rated. A report never shows a pass without rated evidence, and a score record only ever holds met or not demonstrated (**owner, 2026-12-09 and 2026-12-10**) |
 | Conduct warning | The single warning given for demeaning language before termination (RC-20) |
 | Session content | Audio, transcripts, excerpts and narrative feedback. Never stored (§5) |
-| Score record | What the server keeps per scored completed session: scenario, overall and category scores, completion time, and the safety result for crisis attempts |
+| Score record | What the server keeps per scored completed session: scenario, overall and category scores, completion time, and the safety result for crisis attempts. The one exception is a labeled demo sample (SCO-10), which has no session and also keeps its `sample` mark |
 | Release gate | The owner's review (#70) before any real student uses the system |
 
 ## 3. Session rules
@@ -98,7 +98,8 @@ or technical jargon (SDD §6.3).
   listening and responding 20%, purposeful questioning and exploration 15%, collaboration, autonomy
   and cultural humility 15%, session structure and professionalism 10%, scenario-specific
   competence 20% (RC-17). Weights never change in the MVP.
-- SCO-3. Never produce a partial, estimated or fabricated score (RC-09).
+- SCO-3. Never produce a partial, estimated or fabricated score (RC-09). The only exception is the
+  labeled demo sample in SCO-10, which is never presented as a student's result.
 - SCO-4. Every quoted or paraphrased example must trace to a turn in the transcript. If validation
   fails, show no score (RC-18, RISK-01).
 - SCO-5. In the crisis scenario, a critical safety failure overrides the average. The report leads
@@ -111,6 +112,13 @@ or technical jargon (SDD §6.3).
 - SCO-8. Every report says it is developmental feedback, not a validated assessment (SDD §6.3).
 - SCO-9. The overall score is shown as 1.0 to 5.0 with one decimal, on the same scale as the
   categories. It is never shown as a percent (**owner, 2026-10-31**).
+- SCO-10. Demo samples, for live demos only (**owner, 2026-12-13 and 2026-12-14**, #224): the owner
+  may seed a few sample score records, marked `sample: true`, with
+  `services/grading/tools/sample_scores.py`, so score history can be shown before numbered scores
+  ship. Samples exist only in the development project, only for an approved test account the owner
+  names (the demo student), and never for a real student or in the production project. Score
+  history labels every sample "Sample · not a real session", and the owner removes them after each
+  demo. This is the only exception to SCO-3 and REP-3.
 
 **Report, export and history**
 
@@ -119,7 +127,7 @@ or technical jargon (SDD §6.3).
 - REP-2. Leaving the report asks for confirmation, offers export first, and says the written
   feedback will not be available again (SDD §6.3).
 - REP-3. Score history shows only the signed-in student's own score records from completed
-  sessions. It never shows audio, transcripts, excerpts, narrative feedback or replay (US-09, RC-02).
+  sessions, plus the demo student's labeled samples (SCO-10). It never shows audio, transcripts, excerpts, narrative feedback or replay (US-09, RC-02).
 - REP-4. A crisis attempt's score record keeps its safety result. History shows that result before
   the numbers, as the report does, so a good average never hides a safety failure
   (**owner, 2026-10-31**; SCO-5).
@@ -138,7 +146,8 @@ or technical jargon (SDD §6.3).
   180 days, and the student can delete it at any time. Audio, excerpts and narrative feedback are
   never stored on the server. A session the student marks "don't save" is never stored. Where
   session content may live is fixed in `docs/ARCHITECTURE.md` §7.
-- DAT-2. The server keeps only these per student: score records (§2), saved transcripts (DAT-1), and
+- DAT-2. The server keeps only these per student: score records (§2, including the demo student's
+  labeled samples in the development project, SCO-10), saved transcripts (DAT-1), and
   one access request holding the Google display name, Google email, state, and request and decision
   times (**owner, 2026-10-31**). Each stays until it expires or the account is deleted. During a
   deletion, a marker keyed by UID holds only the request, deadline and progress times. It is removed
@@ -244,4 +253,5 @@ SSO, LMS or EHR integration, billing or payments; other disciplines and language
 | Name and email are kept beyond RC-04's "scores only" | DAT-2 | At the FERPA review (ETH-6) |
 | A saved transcript may record a student's own real distress (ETH-3) | DAT-1 | Before real students' transcripts are stored |
 | A denied student can delete their account, sign in again and request access again, because deletion erases the access record (owner, 2026-11-24, #72) | ACC-6, DAT-3 | Before real students are enabled |
+| Once its score-record grant is on, the grading service can create any document in the `(default)` Firestore database, not only score records, because Firestore IAM can't be scoped below a database. A grading bug or a compromised grading service could create a deletion marker for any student whose session it grades. A marker with `requested_at` and a past `next_attempt_at` makes the hourly deletion job permanently erase that student's account, scores and access record. A marker without them is never processed, so that student is locked out for good. It could also create an access record for an account that has none, which approves it, and point-read any document whose path it knows, such as a student's access record (name and email). It can't update, delete or list. The code creates only `students/{uid}/scores/{session_id}` and reads only `account_deletions/{uid}`, and tests hold it to that. The grant stays off (`score_records_enabled = false`) until numbered scores ship (#47), which re-decides it. Owner, 2026-12-13 (#40): "Grading: create+get on main DB (Recommended)", then, with the erasure path described, "Fix wording + flag off (Recommended)" | DAT-2, DAT-3, ACC-7 (ARCHITECTURE §5) | Before `score_records_enabled` is turned on (#47), and before real students are enabled |
 | The text composer leaves browser spellcheck and native keyboard autocorrect on. A cloud spelling service the student turns on in their own browser (for example Chrome "Enhanced spell check" or Edge Microsoft Editor), or their phone keyboard's word learning and cloud features, may send or keep what they type. This comes from the student's own device settings, not from a processor the app uses. Owner, 2026-12-03 (#39): "Accept the risk (Recommended)", and for keyboards "Yes, include keyboards (Recommended)" | DAT-1 (RC-03) | Before real students are enabled |

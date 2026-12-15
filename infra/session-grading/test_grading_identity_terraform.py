@@ -47,6 +47,15 @@ class GradingIdentityTerraformTest(unittest.TestCase):
             with self.subTest(kind=kind):
                 self.assertNotIn(kind, self.main)
 
+    def test_grading_has_one_conditional_firestore_grant(self) -> None:
+        # #40: the score record grant is the only binding to cst-grading besides model inference.
+        grading = re.findall(
+            r'resource "google_project_iam_member" "([a-z_]+)" \{[^}]*identity\["grading"\]', self.main
+        )
+        self.assertEqual(grading, ["score_record_write"])
+        block = self.main[self.main.index('resource "google_project_iam_member" "score_record_write"') :]
+        self.assertIn("condition {", block[: block.index("\n}\n")])
+
     def test_grading_has_no_runtime_binding(self) -> None:
         runtime = self.main[self.main.index('resource "google_project_iam_member" "runtime"') :]
         runtime = runtime[: runtime.index("\n}")]

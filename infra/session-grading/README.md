@@ -27,7 +27,7 @@ in the table below.
 | `cst-session` | `roles/run.invoker` | `grading` service only (authoritative binding) |
 | `cst-session` | `roles/secretmanager.secretAccessor` | `session-state-signing-key` secret only |
 | `cst-session` | `cstSessionIdentity`: `firebaseauth.users.get`, `datastore.databases.get`, `datastore.entities.get` | Project |
-| `cst-grading` | No Firestore permission. `cstGrading` is unbound and `DISABLED` since #204 (S12) | none |
+| `cst-grading` | None while `score_records_enabled` is false (the default). When true, `cstScoreRecordWrite` (#40): create and get, conditioned on `(default)`. `cstGrading` stays unbound and `DISABLED` since #204 (S12) | none |
 | `cst-session`, `cst-grading` | `cstAgentPlatformInvoke`: `aiplatform.endpoints.predict` | Project |
 | `cst-session` | `cstSpeechRecognize`: `speech.recognizers.recognize` | Project (#20) |
 | `cst-session` | `cstGradingRecordCreate`: `datastore.entities.create` | `grading-records` database only, by IAM condition `resource.name == "projects/<project>/databases/grading-records"` (#68) |
@@ -43,13 +43,20 @@ to the whole database. `cst-session` can point-read any document whose path it k
 list, update or delete. Its path limits (`account_deletions/{uid}` and the access record) are
 enforced in service code and tests, not IAM. Server SDK calls bypass `infra/firestore.rules`.
 
-**`cst-grading` holds no Firestore permission (#204, security finding S12, owner decision
-2026-12-12).** Its old project-wide `datastore.entities.create` could have written a deletion marker
-(`account_deletions/{uid}`), and the grading code has no Firestore client. The `cstGrading` binding
-is removed. The role stays, `DISABLED` and without `entities.create`, because a deleted custom role
-ID can't be reused for weeks. Never bind it again. The #40 score writer adds its own narrow,
-conditional grant. `tests/grading_identity.tftest.hcl` fails if any project binding gives
-`cst-grading` a `datastore.*` permission.
+**`cst-grading` has one Firestore grant, for score records, and it is off (#40, owner decisions 2026-12-13).**
+#204 (security finding S12, owner decision 2026-12-12) removed the old project-wide `cstGrading`
+binding, whose `datastore.entities.create` could write a deletion marker. The role stays, `DISABLED`
+and without `entities.create`, because a deleted custom role ID can't be reused for weeks. Never bind
+it again. #40 adds `cstScoreRecordWrite`: `datastore.databases.get`, `datastore.entities.create` and
+`datastore.entities.get`, conditioned on `(default)`, bound only when `score_records_enabled` is true. The grading service creates
+`students/{uid}/scores/{session_id}` in a transaction that first reads `account_deletions/{uid}`. It
+can't update, delete or list. It could still create another document in `(default)`, such as a
+deletion marker that the hourly deletion job would act on, which is the accepted risk in POLICY §10. `tests/grading_identity.tftest.hcl` fails if any other binding gives
+`cst-grading` a `datastore.*` permission, or if this one loses its condition or gains a permission.
+
+Until scores carry numbers (#47), live grading never writes a score, so `score_records_enabled` stays
+false and an apply creates the role but no binding. #47 re-decides turning it on. Until then a
+numbered report would fail closed: the write is denied, the report fails, and nothing is saved.
 
 `cstAgentPlatformInvoke` replaces `roles/aiplatform.user`, which also manages datasets, models, endpoints
 and training jobs. It is also a zero-retention control: without `cachedContents.create` or
@@ -66,9 +73,9 @@ as `cloud.firestore/grading-records` and denies every client. `cst-session` gets
 create, in this database through a conditional binding; in `(default)` it stays read-only. It can
 also read a claim, because `cstSessionIdentity`'s `datastore.entities.get` is project-wide.
 
-Since #204, `cst-grading` holds no Firestore permission, so it can't create a claim in
-`grading-records` either. #68 had accepted that risk (an early claim denies one report); it is now
-gone.
+`cst-grading` has no permission in `grading-records` (its #40 grant is conditioned on `(default)`),
+so it can't create a claim there. #68 had accepted that risk (an early claim denies one report); it
+is now gone.
 
 | Variable | Default | Effect when true |
 |---|---|---|

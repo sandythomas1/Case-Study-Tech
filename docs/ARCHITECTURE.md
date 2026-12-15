@@ -60,7 +60,7 @@ file differ, this file records the decisions and the code as built (plan PA-11).
 | Gemini Enterprise Agent Platform (formerly Vertex AI) | Persona inference, conduct classification (#33, on the persona model with its own prompt) and grader inference, as separate calls with separate prompts | — | `gemini-3.8-flash` for personas, `gemini-4-argon` for the grader (OD-2, settled 2026-11-22 in `docs/decisions/agent-platform-governance.md`) |
 | Speech provider | Speech-to-text and text-to-speech behind a replaceable interface | `services/session/cst_session/speech` | Interface and fake built (#64); Google selected for the MVP (`docs/decisions/speech-provider.md`, 2026-12-06); the Deepgram adapter stays in the code, unused (#101) |
 | Firestore | `students/{uid}/scores/{scoreId}`, `account_deletions/{uid}` and one server-only access record per account (`access/{uid}`) | `infra/firestore.rules` | Built in PR #62; access record and gate built in #72 |
-| Grading records (Firestore database `grading-records`) | One server-only record per session id, holding creation and expiry times only. The session service creates it before grading and on a conduct ending; an existing record means the session is never graded. Deleted by TTL. The session service may create but not update or delete documents there (it can read them through its project-wide read). The grading service holds no Firestore permission since #204 (S12, owner 2026-12-12), so only the session service can create records | `infra/session-grading` | #68 |
+| Grading records (Firestore database `grading-records`) | One server-only record per session id, holding creation and expiry times only. The session service creates it before grading and on a conduct ending; an existing record means the session is never graded. Deleted by TTL. The session service may create but not update or delete documents there (it can read them through its project-wide read). The grading service has no permission in this database: its only Firestore grant (#40) is conditioned on `(default)`, so only the session service can create records | `infra/session-grading` | #68 |
 | Email provider | Sends the owner one email per access request (name and Google email only) | not yet | Vendor open (OD-3, #74) |
 | Secret Manager | Every provider credential, the Identity Platform API key and the state-signing key | `infra/` | Built in PR #62 |
 | Cloud Logging | Operational metadata and errors, never session content | content-free helper | Phase 1 (#63) |
@@ -115,8 +115,13 @@ file differ, this file records the decisions and the code as built (plan PA-11).
   service never computes or shows a score. The grader never runs during a session.
 - **The grader has no gateway route.** Only the session service's service account may invoke it
   (AD-3). It accepts nothing but the completed-session contract (#66).
-- **Only the grading service writes scores.** The #40 score writer adds its own narrow grant; the grading identity holds no Firestore permission today (#204, S12). Client writes are denied by the rules. The accounts
-  service reads and deletes but never creates scores.
+- **Only the grading service writes scores.** It creates `students/{uid}/scores/{session_id}` once, in a transaction that first reads `account_deletions/{uid}` (#40). Its grant is create and get only, conditioned on `(default)`, and stays off until numbered scores ship (#47; owner, 2026-12-13). The residual risk of creating other documents there, including a deletion marker the deletion job would act on, is POLICY §10. Client writes are denied by the rules. The accounts
+  service reads and deletes but never creates scores. One exception, for live demos only (POLICY
+  SCO-10; owner, 2026-12-13, #224: "Seed script via #40 store"): the owner runs `services/grading/tools/sample_scores.py`
+  with their own credentials. It writes a few records marked `sample: true` through the same #40 store
+  code, only in the dev project and only for an approved test account the owner names (the demo
+  student), and removes only records with
+  that mark. History labels them "Sample · not a real session". The tool isn't in the grading image.
 - **Speech goes through the provider interface** (#64). No session code imports a vendor SDK
   directly, so the vendor can be swapped (RC-16, plan §6 CD-1).
 - **Inside each service:** HTTP layer → application logic → adapters (Firestore, Agent Platform,
@@ -158,7 +163,7 @@ Do not replace these without an owner decision and a new decision record.
 |---|---|---|
 | Audio, transcript, excerpts, narrative feedback | App memory during the session and report view, including the signed state; request bodies in transit; service memory while processing; the speech provider and Agent Platform under written zero-retention terms | Firestore (except the saved transcript in the next row), any database or cache, logs, analytics, crash reports, test fixtures, an external session store, device storage |
 | Saved transcript of a completed session (POLICY DAT-1) | Firestore under the owner's UID, encrypted by the grading service with a Cloud KMS key; decrypted only by the accounts service for its owner; the app while the student reviews it; a file the student chooses to export | Any other student, the admin or any human principal, any model or vendor, an eval or calibration set, logs, the development project (as real data) |
-| Score record: overall and category scores, completion time, crisis safety result | Firestore under the owner's UID; the app | Any other student; the admin |
+| Score record: overall and category scores, completion time, crisis safety result | Firestore under the owner's UID; the app. A labeled demo sample (`sample: true`, POLICY SCO-10) only in the development project, under the demo student | Any other student; the admin. A sample: the production project, any real student |
 | Access record: display name, Google email, state, times | Firestore (server-only); the admin queue; the owner's email (name and email only) | Logs; any account other than its owner and the admin |
 | Grading record: session id, creation and expiry times | The `grading-records` Firestore database (server-only, TTL-deleted) | Any UID, reason, conduct label or session content; any client |
 | Firebase ID token | App memory; request headers | Disk on any platform, logs |
@@ -181,6 +186,8 @@ Cloud Run (plan IR-5).
   another UID or is past its time limit.
 - **Never** produce a score from an incomplete transcript or an unvalidated grader result (RC-09,
   RC-18).
+- **Never** store a score record without a graded session, except a labeled demo sample (POLICY
+  SCO-10) that the owner seeds in the development project for the demo student.
 - **Never** let a client write to Firestore, call the grader or pick the UID it acts as (RC-02).
 - **Never** add a third-party service, SDK or model API without an owner decision and a
   zero-retention record. This includes telemetry and crash reporting (RC-05, plan AG-3).

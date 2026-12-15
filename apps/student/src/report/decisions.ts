@@ -1,9 +1,7 @@
 // The owner decisions ui.md §4 left open, each set to its recommended option. The owner approved
 // the recommended set on 2026-12-09; changing one is a one-line edit here. Decisions 2, 6 and 7 are wording only and live in copy.ts.
 export const reportDecisions = {
-  // 1. Until #42: show Export (with the "not available yet" notice) and the real leave dialog.
-  //    Alternative: false hides Export on the report and in the dialog.
-  exportStub: true,
+  // 1. Settled by #42: Export works on the report and in the leave dialog, so the stub is gone.
   // 3. "Start a new practice" as a tertiary button under Leave, through the leave dialog.
   //    Alternative: false offers it only as the dialog's second way out.
   newPracticeOnReport: true,
