@@ -10,7 +10,7 @@ and `gh` commands live in `docs/PROJECT_BOARD.md`. This Skill sets the order and
 
 ## Start
 
-Run checks 0–5 before you branch, edit a file or change the board, and run all of them even after
+Run checks 0–4 before you branch, edit a file or change the board, and run all of them even after
 one fails. If any fail, stop. Change nothing, and tell the owner every check that failed, with its
 evidence: the field value or the blocker's number and state. Never fix a failed gate yourself.
 
@@ -26,19 +26,16 @@ evidence: the field value or the blocker's number and state. Never fix a failed 
    may not pick up changed instructions, Skills or agents. Gitignored files such as
    `.claude/settings.local.json` don't count.
 1. Read the Issue body, then its gates with "Check an Issue's gates" in `docs/PROJECT_BOARD.md`.
-2. **Human Review is Reviewed.** If it is Pending, refuse. Only the owner decides Reviewed. Set it
-   yourself only on the owner's explicit instruction naming the Issue, and quote that instruction in
-   a comment on the Issue (POLICY AGT-4).
-3. **Status is Ready.** Backlog means it is not refined. In Progress or later means someone else may
+2. **Status is Ready.** Backlog means it is not refined. In Progress or later means someone else may
    own it.
-4. **Every blocker is clear.** Each blocked-by Issue is closed or has Status Agent Review or later.
+3. **Every blocker is clear.** Each blocked-by Issue is closed or has Status Agent Review or later.
    Run the same query on each open blocker to read its Status. Name each blocker that fails, for
    example "#17 is open and In Progress".
-5. **No open decision applies.** The Issue's open decisions (OD-n) are settled, and nothing in it
+4. **No open decision applies.** The Issue's open decisions (OD-n) are settled, and nothing in it
    conflicts with `docs/POLICY.md` or `docs/ARCHITECTURE.md`. On a conflict, stop and ask
    (POLICY AGT-1).
-6. Run `git fetch origin` and branch from `origin/dev` as `feature/<n>-<short-slug>`.
-7. Set Status to In Progress, then post a progress comment that says what you will do first.
+5. Run `git fetch origin` and branch from `origin/dev` as `feature/<n>-<short-slug>`.
+6. Set Status to In Progress, then post a progress comment that says what you will do first.
 
 ## Ship
 

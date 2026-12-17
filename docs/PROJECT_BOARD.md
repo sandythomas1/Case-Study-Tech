@@ -20,9 +20,8 @@ real state of the work. The board is the shared source of truth between humans a
    - `## Implementation Requirements` — concrete, checkable bullets.
    - `## Acceptance Criteria` — `- [ ]` checkboxes that can be verified by a test or demo.
 3. Add it to the Project and set **every** field (IDs in the reference section below):
-   Status, Plan Phase, Stage, Priority, Area, Sequence, Human Review (always **Pending** for a
-   new Issue), Review Depth. Field values live on the Project — do not duplicate them in the
-   issue body. Record each predecessor as a native **blocked by** link.
+   Status, Plan Phase, Stage, Priority, Area, Sequence, Review Depth. Field values live
+   on the Project — do not duplicate them in the issue body. Record each predecessor as a native **blocked by** link.
 4. Large features: split into sub-issues under a parent issue so **Sub-issues progress** tracks
    completion.
 5. Create the branch from `dev` as `feature/<issue#>-<short-slug>`.
@@ -43,9 +42,10 @@ Rules:
 - Never set a status ahead of reality. Unverified work is never Done in Dev or later.
 - If review sends work back, move it from Agent Review to In Progress.
 - If work is blocked, keep its status and post a comment explaining the blocker.
-- **Start an Issue only when Status is Ready and Human Review is Reviewed.** Only the human decides
-  Reviewed. An agent sets it only on the owner's explicit instruction for named Issues and quotes
-  that instruction on each Issue (POLICY AGT-4). An agent that changes an Issue's scope or acceptance criteria resets it to Pending.
+- **Start an Issue only when Status is Ready** (POLICY AGT-4). An agent that changes an Issue's scope
+  or acceptance criteria says what changed and why in a comment.
+- The **Human Review** field is retired (owner, 2026-12-16). It stays on the board as history. Don't
+  set it or check it.
 - When a merge unblocks an Issue, move it from Backlog to Ready and comment which merge did it.
 
 ### 3. Post progress every time code is changed
@@ -103,7 +103,6 @@ the §3 progress comment naming the PR and the merge commit.
   The other Issues are still moved. Fix the cause, then re-run the job: Issues already moved are
   skipped, so a re-run never comments twice. If an Issue moved but its comment failed, the log says
   so; post that §3 comment by hand, because a re-run skips the Issue.
-- It never changes Human Review (POLICY AGT-4).
 
 **Token (owner step).** GitHub's own `GITHUB_TOKEN` cannot write to a Project owned by a user
 account, and fine-grained tokens cannot reach user-owned Projects either. The workflow therefore
@@ -139,7 +138,7 @@ The progress comment is posted with the workflow's own `GITHUB_TOKEN` (`issues: 
 | Priority field | `PVTSSF_lAHOCK80dM4BnqMQzhmNu-4` |
 | Area field | `PVTSSF_lAHOCK80dM4BnqMQzhmNu-8` |
 | Sequence field (number) | `PVTF_lAHOCK80dM4BnqMQzhmNu_A` |
-| Human Review field | `PVTSSF_lAHOCK80dM4BnqMQzhoEHQI` |
+| Human Review field (retired) | `PVTSSF_lAHOCK80dM4BnqMQzhoEHQI` |
 | Review Depth field | `PVTSSF_lAHOCK80dM4BnqMQzhoEHQM` |
 
 | Field | Option IDs |
@@ -149,7 +148,7 @@ The progress comment is posted with the workflow's own `GITHUB_TOKEN` (`issues: 
 | Plan Phase | 1 Foundation & access `fd68a56d` · 2 Provider & compliance spike `0bc19d69` · 3 Practice session `8fcdfe7f` · 4 Safety & recovery `52bef647` · 5 Grading & report `efbc9bfd` · 6 History & release `bcb5992c` |
 | Priority | Critical `1c0c1737` · High `e68906f0` · Medium `fa3e95de` · Low `a0d7eb8a` |
 | Area | Frontend `487e38a4` · Backend `eb3eed31` · AI/ML `f40e696c` · Infrastructure `964aa312` · Documentation `0ebe01b1` |
-| Human Review | Pending `de66efff` · Reviewed `4cbb57be` |
+| Human Review (retired) | Pending `de66efff` · Reviewed `4cbb57be` |
 | Review Depth | Owner decision `4c5f0aaf` · Deep review `cfa8f276` · Standard review `e73ecfc2` |
 
 If an ID stops working, re-read them with `gh project field-list 1 --owner sandythomas1 --format json`.
@@ -165,10 +164,10 @@ gh project item-add 1 --owner sandythomas1 --url <issue-url> --format json
 gh project item-list 1 --owner sandythomas1 --format json
 
 # Check an Issue's gates: state, blocked-by Issues (with their state), and every single-select field
-# including Status and Human Review. Also prints the project item ID.
+# including Status. Also prints the project item ID.
 gh api graphql -F query=@docs/issue-gates.graphql -F n=<n>
 
-# Set a single-select field (Status, Plan Phase, Stage, Priority, Area, Human Review, Review Depth)
+# Set a single-select field (Status, Plan Phase, Stage, Priority, Area, Review Depth)
 gh project item-edit --project-id PVT_kwHOCK80dM4BnqMQ --id <item-id> --field-id <field-id> --single-select-option-id <option-id>
 
 # Set Sequence

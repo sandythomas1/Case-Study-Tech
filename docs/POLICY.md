@@ -22,8 +22,8 @@ the owner's SDD change note (`docs/decisions/transcript-storage.md`).
 | Signed-in, not approved | See their access state, request access once, sign out, request account deletion | Reach the library, sessions, reports or history (ACC-4) |
 | Student (approved) | Run the released scenarios; see, export and leave their own report; see their own history; sign out; delete their account | See another student's data; create or edit scenarios, personas, rubrics or weights (RC-22); see live scores or hints (RC-10) |
 | Admin (the project owner only) | Approve, deny or revoke access requests | See any student's scores, reports or sessions |
-| Project owner (human) | Approve vendors and data-use records, calibration labels, release flags, Human Review, merges past `dev` and every deploy | Waive a terms gap (CD-1) or relax the crisis rule (CD-3) |
-| Implementation agent | Work Issues that are Ready and Reviewed, within §8 | Make any owner decision |
+| Project owner (human) | Approve vendors and data-use records, calibration labels, release flags, merges past `dev` and every deploy | Waive a terms gap (CD-1) or relax the crisis rule (CD-3) |
+| Implementation agent | Work Issues that are Ready, within §8 | Make any owner decision |
 
 There is no instructor, supervisor or cohort role in the MVP (SDD §2.3). The access-request queue
 is the only admin surface.
@@ -225,10 +225,9 @@ These expand plan §6.4 (AG-1 to AG-9).
 - AGT-2. Never edit calibration labels, safeguard test cases or RC-17 weights to make a test pass.
 - AGT-3. Never make an owner decision (§1). Report it on the Issue and stop. When a contingency
   trigger (plan §6.2) appears, report it and stop; the owner invokes the rule.
-- AGT-4. Start only Issues that are Ready with Human Review = Reviewed. Never set Reviewed on your
-  own judgment. An agent may set it only on the owner's explicit instruction for named Issues, and
-  must quote that instruction in a comment on each Issue (**owner, 2026-11-22**). A change to an
-  Issue's scope or acceptance criteria resets it to Pending.
+- AGT-4. Start only Issues that are Ready. The owner does not have to review an Issue first
+  (**owner, 2026-12-16**; this retires the Human Review gate). An agent that changes an Issue's scope
+  or acceptance criteria says what changed and why in a comment on the Issue.
 - AGT-5. Build from the prototype's figures and states, never its markup (PA-8).
 - AGT-6. No deploys, no merges past `dev`, no access approvals and no real-student enablement
   (plan AG-9).

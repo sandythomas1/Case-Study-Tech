@@ -643,7 +643,7 @@ this plan are rewritten, and new Issues fill only the gaps. Nothing is duplicate
 ### What an agent-ready Issue contains
 
 The body extends the project `CLAUDE.md` structure. Board fields (Status, Plan Phase, Stage,
-Priority, Area, Sequence, Human Review, Review Depth) live on the Project, not in the body (§7).
+Priority, Area, Sequence, Review Depth) live on the Project, not in the body (§7).
 
 | Section | Contents |
 |---|---|
@@ -661,9 +661,8 @@ Priority, Area, Sequence, Human Review, Review Depth) live on the Project, not i
 
 AiDev may merge a Standard review PR into `dev` once QA passes and no blocking finding remains. A
 Deep review or Owner decision PR waits for the owner's review before it merges. Every merge past
-`dev` and every deploy is done by a human (AG-9; owner decision 2026-11-12). Two Project fields carry
-review (§7).
-**Human Review** records whether the owner has checked the Issue itself (Pending → Reviewed).
+`dev` and every deploy is done by a human (AG-9; owner decision 2026-11-12). One Project field carries
+review (§7); the Human Review field was retired on 2026-12-16.
 **Review Depth** tells the owner how deep to look:
 
 | Level | Applies to | Owner does |
@@ -830,7 +829,7 @@ and asks (AG-1). The owner then fixes the Issue for a task detail, or this plan 
 | Order (§4.1) | **Sequence** | Board order. Decimals slot new work between existing Issues |
 | Dependencies (§4.1, §5.1 "Depends On") | Native **blocked by** links | 107 links (90 at handoff, then 14 for #72 to #76 and 3 for #77). #19 (vendor terms) is linked only to #70, because terms block the release, not development (§4) |
 | Open decisions (§6.3) | Status stays Backlog, with a comment naming the OD | #31 waited on OD-1 until 2026-10-31 |
-| Review state | **Human Review** | Pending → Reviewed |
+| Review state | **Human Review** (retired 2026-12-16) | Pending → Reviewed |
 | Review depth (§5) | **Review Depth** | Owner decision · Deep review · Standard review |
 | Epics (§5 sizing rule 6) | Parent issue and **Sub-issues progress** | #4, #5, #6, #11–#16, #56 |
 | Ownership and kind of work | **Priority**, **Area** | Unchanged from the backlog proposal |
@@ -851,7 +850,10 @@ and asks (AG-1). The owner then fixes the Issue for a task detail, or this plan 
 - **Promotion:** when a blocker merges, the next agent session moves the Issues it unblocked from
   Backlog to Ready and posts a comment saying which merge unblocked them.
 
-### Human Review gate
+### Human Review gate (retired)
+
+**Retired by the owner on 2026-12-16.** An agent may start any Ready Issue (POLICY AGT-4). The rules
+below are kept as a record of how the gate worked.
 
 1. Every open epic and child Issue starts at **Pending**: 56 items on 2026-10-31, and 62 once #72
    to #77 were added the same day. #7 (Lab 2
