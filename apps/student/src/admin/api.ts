@@ -1,8 +1,10 @@
+import { adminRoutes } from '../auth/adminRoutes';
 import { isDeletionPending, isNotAuthorized, isUnauthorized, ApiError } from '../auth/errors';
 import { SignInChanged, type Session } from '../auth/session';
 
 // The admin access-request routes (#73, services/accounts/README.md). The address carries only the
-// filter, the page size and the server's opaque cursor: never a name, email or uid (R9).
+// filter, the page size and the server's cursor, never a name or email (R9). The app never reads
+// the cursor, but it does contain the uid of a request.
 // Names and emails live only in the returned values, in memory, and are never logged or stored.
 
 export type AdminSession = Pick<Session, 'adminRequest'>;
@@ -112,7 +114,7 @@ export async function listAccessRequests(
 ): Promise<ListOutcome> {
   const { cursor, limit = PAGE_SIZE } = options;
   if (cursor !== undefined && !CURSOR.test(cursor)) return { kind: 'failed' };
-  const path = `/v1/admin/access-requests?state=${filter}&limit=${limit}${cursor === undefined ? '' : `&cursor=${cursor}`}`;
+  const path = `${adminRoutes.list}?state=${filter}&limit=${limit}${cursor === undefined ? '' : `&cursor=${cursor}`}`;
   let body: unknown;
   try {
     body = await session.adminRequest(path);
@@ -142,7 +144,7 @@ function failedDecision(error: unknown): DecisionOutcome {
 export async function decideAccess(session: AdminSession, decision: Decision): Promise<DecisionOutcome> {
   let body: unknown;
   try {
-    body = await session.adminRequest('/v1/admin/access-decisions', 'POST', {
+    body = await session.adminRequest(adminRoutes.decide, 'POST', {
       uid: decision.uid,
       action: decision.action,
       version: decision.version,

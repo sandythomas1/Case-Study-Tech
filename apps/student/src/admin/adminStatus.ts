@@ -19,6 +19,8 @@ type StatusSession = Pick<Session, 'adminRequest' | 'state' | 'subscribe'>;
 // It keeps no request data: names and emails go straight to the caller.
 export class AdminStatus {
   private known?: { account: number; admin: boolean };
+  // Counts this account's `not_authorized` answers. A list sent before the latest one can't undo it.
+  private refusals = 0;
   private checking?: { account: number; promise: Promise<AdminKnown> };
   private listeners = new Set<() => void>();
 
@@ -61,8 +63,9 @@ export class AdminStatus {
   // Lists a page, and records what the answer says about the admin.
   async list(filter: QueueFilter, options?: { cursor?: string; limit?: number }): Promise<ListOutcome> {
     const account = this.account();
+    const refusals = this.refusals;
     const outcome = await listAccessRequests(this.session, filter, options);
-    if (outcome.kind === 'loaded') this.record(account, true);
+    if (outcome.kind === 'loaded' && refusals === this.refusals) this.record(account, true);
     if (outcome.kind === 'notAdmin') this.record(account, false);
     return outcome;
   }
@@ -83,6 +86,7 @@ export class AdminStatus {
   // Applies an answer only if it belongs to the account still signed in.
   private record(account: number | undefined, admin: boolean) {
     if (account === undefined || account !== this.account()) return;
+    if (!admin) this.refusals++;
     if (this.known?.account === account && this.known.admin === admin) return;
     this.set({ account, admin });
   }

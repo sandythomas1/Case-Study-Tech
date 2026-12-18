@@ -1,4 +1,5 @@
 import { act, fireEvent, renderRouter, screen, waitFor, within } from 'expo-router/testing-library';
+import { accessCopy } from '../../src/access/copy';
 import { adminCopy as copy } from '../../src/admin/copy';
 import { requestedTime } from '../../src/admin/format';
 import { adminStatus } from '../../src/admin/runtime';
@@ -59,7 +60,10 @@ const decisionCalls = () => callsTo('/v1/admin/access-decisions', 'POST').map(([
 async function openQueue(access: 'approved' | 'missing' | 'pending' | 'denied' = 'approved') {
   await signInForTest(access);
   await renderRouter('./src/app', { initialUrl: '/admin/access-requests' });
-  await waitFor(() => expect(screen.queryByText(copy.loading)).toBeNull());
+  await waitFor(() => {
+    expect(screen.queryByText(copy.loading)).toBeNull();
+    expect(screen.queryByText(accessCopy.checking.status)).toBeNull();
+  });
 }
 
 const rows = () => screen.queryAllByTestId(/^admin-request-/);
@@ -138,6 +142,76 @@ describe('AC1 · only the admin sees the queue', () => {
   });
 });
 
+describe('AC1 · before the server first says who this is', () => {
+  const expectNothingOfTheAdminPage = () => {
+    expect(screen.queryByText(copy.title)).toBeNull();
+    expect(screen.queryByText(copy.intro)).toBeNull();
+    expect(screen.queryByText(copy.loading)).toBeNull();
+    expect(screen.queryByText(copy.refresh)).toBeNull();
+    expect(screen.queryByTestId('admin-filter-pending')).toBeNull();
+    expect(screen.getByRole('link', { name: copy.back })).toBeVisible();
+  };
+
+  it('says only that it is checking access, then opens for the admin with focus left on the one heading', async () => {
+    const held = deferred<Page>();
+    const answer = byFilter('pending');
+    testApi.mockImplementation(async (path) => (path.startsWith('/v1/admin/') ? held.promise : respond(path)));
+    await signInForTest('approved');
+    const { focus } = spyOnAccessibility();
+    await renderRouter('./src/app', { initialUrl: '/admin/access-requests' });
+    await waitFor(() => expect(heading(accessCopy.checking.title)).toBeVisible());
+    expect(screen.getByRole('status')).toHaveTextContent(accessCopy.checking.status);
+    expectNothingOfTheAdminPage();
+    expect(focusedLabels(focus).at(-1)).toBe(accessCopy.checking.title);
+    focus.mockClear();
+    await act(async () => held.resolve(answer));
+    await waitFor(() => expect(rows()).toHaveLength(1));
+    expect(heading(copy.title)).toBeVisible();
+    expect(screen.getByTestId('admin-filter-pending')).toBeVisible();
+    expect(focusedLabels(focus)).toEqual([]);
+  });
+
+  it('shows a neutral error with Try again when the first check fails, then who this is', async () => {
+    const fail = () => {
+      throw new ApiError(503);
+    };
+    listAnswer = fail;
+    await openQueue();
+    expect(heading(accessCopy.error.title)).toBeVisible();
+    expect(screen.getByRole('alert')).toHaveTextContent(`${accessCopy.error.bannerTitle} ${accessCopy.error.bannerBody}`);
+    expectNothingOfTheAdminPage();
+    await fireEvent.press(button(accessCopy.error.action));
+    await waitFor(() => expect(listCalls()).toHaveLength(2));
+    expect(heading(accessCopy.error.title)).toBeVisible();
+    expectNothingOfTheAdminPage();
+    listAnswer = notAdmin;
+    await fireEvent.press(button(accessCopy.error.action));
+    await waitFor(() => expect(heading(copy.notAvailable.title)).toBeVisible());
+    expect(screen.getByText(copy.notAvailable.body)).toBeVisible();
+  });
+
+  it('opens at once through the Admin link, with focus on its heading, and Back returns to Account', async () => {
+    await signInForTest('approved');
+    await renderRouter('./src/app', { initialUrl: '/account' });
+    await waitFor(() => expect(screen.getByRole('link', { name: copy.entry.link })).toBeVisible());
+    const held = deferred<Page>();
+    listAnswer = () => page([]);
+    testApi.mockImplementation(async (path) => (path.startsWith('/v1/admin/') ? held.promise : respond(path)));
+    const { focus } = spyOnAccessibility();
+    await fireEvent.press(screen.getByRole('link', { name: copy.entry.link }));
+    await waitFor(() => expect(heading(copy.title)).toBeVisible());
+    expect(screen.getByText(copy.loading)).toBeVisible();
+    expect(screen.queryByText(accessCopy.checking.title)).toBeNull();
+    expect(focusedLabels(focus)).toEqual([copy.title]);
+    await act(async () => held.resolve(byFilter('pending')));
+    await waitFor(() => expect(rows()).toHaveLength(1));
+    // The answer, and a later Refresh, leave focus alone.
+    expect(focusedLabels(focus)).toEqual([copy.title]);
+    await fireEvent.press(screen.getByRole('link', { name: copy.back }));
+    await waitFor(() => expect(screen).toHavePathname('/account'));
+  });
+});
+
 describe('AC1 · the Admin entry (owner decision O1 a)', () => {
   const entry = () => screen.queryByTestId('admin-entry');
 
@@ -208,9 +282,10 @@ describe('the list (R2)', () => {
     expect(listCalls()).toEqual(['/v1/admin/access-requests?state=pending&limit=25']);
     expect(screen.getByRole('button', { name: copy.filters.pending })).toBeSelected();
     const card = within(row('uid-maria'));
-    expect(screen.getByRole('heading', { name: copy.filters.pending })).toHaveProp('aria-level', 2);
+    expect(screen.queryByRole('heading', { name: copy.filters.pending })).toBeNull();
+    expect(screen.getByTestId('admin-requests')).toHaveProp('aria-label', copy.title);
     expect(card.getByRole('heading', { name: maria.email })).toBeVisible();
-    expect(card.getByRole('heading', { name: maria.email })).toHaveProp('aria-level', 3);
+    expect(card.getByRole('heading', { name: maria.email })).toHaveProp('aria-level', 2);
     expect(textsIn(row('uid-maria'))).toEqual(
       expect.arrayContaining([copy.columns.name, 'Maria L.', copy.columns.requested, requestedTime(maria.requested_at), copy.columns.status, copy.state.pending]),
     );
@@ -259,13 +334,15 @@ describe('the list (R2)', () => {
   });
 
   it('shows a load error with Try again, and recovers', async () => {
-    let fail = true;
+    let fail = false;
     listAnswer = (state) => {
       if (fail) throw new ApiError(503);
       return byFilter(state);
     };
     await openQueue();
-    expect(screen.getByText(copy.loadError.title)).toBeVisible();
+    fail = true;
+    await fireEvent.press(button(copy.refresh));
+    await waitFor(() => expect(screen.getByText(copy.loadError.title)).toBeVisible());
     expect(rows()).toHaveLength(0);
     fail = false;
     await fireEvent.press(button(copy.loadError.action));
@@ -328,7 +405,8 @@ describe('AC2 · each action', () => {
     const group = screen.getByTestId('admin-confirmation');
     expect(group.props.role).toBe('group');
     expect(within(group).getByText(copy.confirmDeny.question(maria.email))).toBeVisible();
-    expect(within(group).getByText(copy.confirmDeny.body('Maria L.'))).toBeVisible();
+    // The name has its own labelled line, and the app's sentence never contains it.
+    expect(textsIn(group).slice(0, 4)).toEqual([copy.confirmDeny.question(maria.email), copy.columns.name, 'Maria L.', copy.confirmDeny.body]);
     expect(screen.queryByRole('button', { name: copy.actionName(copy.actions.approve, maria.email) })).toBeNull();
     expect(focusedLabels(focus).at(-1)).toBe(copy.confirmDeny.question(maria.email));
     // Danger first, then the quiet Cancel (the Dialog order).
@@ -353,7 +431,7 @@ describe('AC2 · each action', () => {
     await fireEvent.press(action(copy.actions.revoke, sam.email));
     const group = screen.getByTestId('admin-confirmation');
     expect(within(group).getByText(copy.confirmRevoke.question(sam.email))).toBeVisible();
-    expect(within(group).getByText(copy.confirmRevoke.body(copy.noName))).toBeVisible();
+    expect(textsIn(group).slice(0, 4)).toEqual([copy.confirmRevoke.question(sam.email), copy.columns.name, copy.noName, copy.confirmRevoke.body]);
     await fireEvent.press(button(copy.confirmRevoke.confirm));
     await waitFor(() => expect(screen.getByText(copy.done.revoke(sam.email))).toBeVisible());
     expect(decisionCalls()).toEqual([{ uid: 'uid-sam', action: 'revoke', version: 3 }]);
@@ -438,12 +516,12 @@ describe('AC3 · conflict and uncertain outcomes (R4)', () => {
       throw failure();
     };
     await fireEvent.press(action(copy.actions.approve, maria.email));
-    await waitFor(() => expect(screen.getByText(copy.uncertain(maria.email))).toBeVisible());
+    await waitFor(() => expect(screen.getByText(copy.uncertain.title(maria.email))).toBeVisible());
     await waitFor(() => expect(listCalls()).toHaveLength(2));
     await settle();
     expect(decisionCalls()).toHaveLength(1);
     expect(allText()).not.toContain(copy.done.approve(maria.email));
-    expect(allText()).not.toContain(copy.rejected(maria.email));
+    expect(screen.getByRole('alert')).toHaveTextContent(`${copy.uncertain.title(maria.email)} ${copy.uncertain.body}`);
     expect(allText()).not.toMatch(/Nothing was changed/);
     expect(textsIn(row('uid-maria'))).toContain(copy.state.pending);
   });
@@ -452,7 +530,7 @@ describe('AC3 · conflict and uncertain outcomes (R4)', () => {
     await openQueue();
     decideAnswer = () => ({ uid: 'uid-maria', state: 'pending', version: 2 });
     await fireEvent.press(action(copy.actions.approve, maria.email));
-    await waitFor(() => expect(screen.getByText(copy.uncertain(maria.email))).toBeVisible());
+    await waitFor(() => expect(screen.getByText(copy.uncertain.title(maria.email))).toBeVisible());
     expect(decisionCalls()).toHaveLength(1);
   });
 
@@ -466,7 +544,7 @@ describe('AC3 · conflict and uncertain outcomes (R4)', () => {
     };
     await fireEvent.press(action(copy.actions.approve, maria.email));
     await waitFor(() => expect(screen.getByText(copy.loadError.title)).toBeVisible());
-    expect(screen.getByText(copy.uncertain(maria.email))).toBeVisible();
+    expect(screen.getByText(copy.uncertain.title(maria.email))).toBeVisible();
   });
 
   it('moves focus to the message', async () => {
@@ -481,7 +559,7 @@ describe('AC3 · conflict and uncertain outcomes (R4)', () => {
   });
 
   it.each([
-    ['404 access_request_not_found', new ApiError(404, 'access_request_not_found'), copy.notFound, true],
+    ['404 access_request_not_found', new ApiError(404, 'access_request_not_found'), copy.notFound(maria.email), true],
     ['409 account_deletion_pending', new ApiError(409, 'account_deletion_pending'), copy.beingDeleted(maria.email), true],
     ['400', new ApiError(400), copy.rejected(maria.email), false],
   ])('words %s', async (_, error, words, reloads) => {
@@ -502,6 +580,70 @@ describe('AC3 · conflict and uncertain outcomes (R4)', () => {
     await fireEvent.press(button(copy.filters.denied));
     await waitFor(() => expect(listCalls()).toHaveLength(2));
     expect(screen.queryByText(copy.done.approve(maria.email))).toBeNull();
+  });
+});
+
+describe('an uncertain outcome stays until that account gets a definite answer', () => {
+  const messages = () => screen.queryAllByTestId('admin-message').map((node) => textsIn(node).join(''));
+  const unsure = `${copy.uncertain.title(maria.email)} ${copy.uncertain.body}`;
+
+  // Approving maria's request answers 503 once; everything after that answers as usual.
+  async function openWithUncertainMaria() {
+    listAnswer = () => page(everyone);
+    await openQueue();
+    decideAnswer = () => {
+      throw new ApiError(503);
+    };
+    await fireEvent.press(action(copy.actions.approve, maria.email));
+    await waitFor(() => expect(rows()).toHaveLength(3));
+    decideAnswer = decided;
+    expect(messages()).toEqual([unsure]);
+  }
+
+  it('survives a filter change and Refresh', async () => {
+    await openWithUncertainMaria();
+    await fireEvent.press(button(copy.filters.all));
+    await waitFor(() => expect(rows()).toHaveLength(3));
+    await fireEvent.press(button(copy.refresh));
+    await waitFor(() => expect(rows()).toHaveLength(3));
+    expect(messages()).toEqual([unsure]);
+  });
+
+  it("shows beside another account's message, which the next filter change clears", async () => {
+    await openWithUncertainMaria();
+    const { focus } = spyOnAccessibility();
+    await fireEvent.press(action(copy.actions.approveAgain, ada.email));
+    await waitFor(() => expect(messages()).toEqual([unsure, copy.done.approveAgain(ada.email)]));
+    expect(focusedLabels(focus).at(-1)).toBe(copy.state.approved);
+    await fireEvent.press(button(copy.filters.all));
+    await waitFor(() => expect(messages()).toEqual([unsure]));
+  });
+
+  it('goes when a later decision on the same account is answered', async () => {
+    await openWithUncertainMaria();
+    await fireEvent.press(action(copy.actions.approve, maria.email));
+    await waitFor(() => expect(messages()).toEqual([copy.done.approve(maria.email)]));
+  });
+
+  it('is shown once, again, when the same account is uncertain a second time', async () => {
+    await openWithUncertainMaria();
+    const before = screen.getByTestId('admin-message');
+    decideAnswer = () => {
+      throw new ApiError(503);
+    };
+    await fireEvent.press(action(copy.actions.approve, maria.email));
+    await waitFor(() => expect(decisionCalls()).toHaveLength(2));
+    await waitFor(() => expect(rows()).toHaveLength(3));
+    expect(messages()).toEqual([unsure]);
+    expect(screen.getByTestId('admin-message')).not.toBe(before);
+  });
+
+  it('goes when the queue closes', async () => {
+    await openWithUncertainMaria();
+    listAnswer = notAdmin;
+    await fireEvent.press(button(copy.refresh));
+    await waitFor(() => expect(heading(copy.notAvailable.title)).toBeVisible());
+    expect(messages()).toEqual([]);
   });
 });
 

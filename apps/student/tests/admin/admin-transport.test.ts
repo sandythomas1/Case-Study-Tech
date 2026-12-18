@@ -55,7 +55,7 @@ describe('admin route codes', () => {
     expect(json).not.toHaveBeenCalled();
   });
 
-  it.each(['/v1/access', '/v1/scores', '/v1/sessions/turns', '/v1/adminx/access-decisions'])(
+  it.each(['/v1/access', '/v1/scores', '/v1/sessions/turns', '/v1/adminx/access-decisions', '/v1/admin/../scores', '/v1/admin/other'])(
     'reads no admin code on %s',
     async (path) => {
       failWith(403, { detail: 'not_authorized' });

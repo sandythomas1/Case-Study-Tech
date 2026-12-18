@@ -1,3 +1,4 @@
+import { isAdminRoute } from "./adminRoutes";
 import {
   ApiError,
   carriesAdminCode,
@@ -15,9 +16,6 @@ export const DEFAULT_TIMEOUT_MS = 15000;
 // The session service's start, turn and end routes. Only their error bodies may carry a session code.
 const isSessionRoute = (path: string) =>
   path === "/v1/sessions" || path.startsWith("/v1/sessions/");
-
-// The accounts service's admin routes (#73). Only their error bodies may carry an admin code.
-export const isAdminRoute = (path: string) => path.startsWith("/v1/admin/");
 
 // The own `detail` of an error body, or undefined. Nothing else in the body is ever read.
 async function detail(response: Response): Promise<unknown> {

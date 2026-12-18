@@ -1,6 +1,6 @@
 import { useRouter } from 'expo-router';
-import { useState } from 'react';
-import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useState, useSyncExternalStore } from 'react';
+import { Platform, Pressable, StyleSheet, Text, View, type GestureResponderEvent } from 'react-native';
 import { session } from '../auth/runtime';
 import { focusStyles } from '../components/foundation';
 import { Icon } from '../components/icons/Icon';
@@ -14,21 +14,25 @@ import { adminCopy as copy } from './copy';
 
 // "Back": to the previous screen when there is one, otherwise to the app's home for this account
 // (the library when approved, the access screen otherwise). The root stack has no header.
+// On the web it is a real link to that home, because only a link with an address follows Enter. The
+// press is always handled here: letting the browser follow it would reload the app and sign out.
 export function AdminBackLink() {
   const router = useRouter();
   const [focused, setFocused] = useState(false);
   const [pressed, setPressed] = useState(false);
-  const goBack = () => {
-    if (router.canGoBack()) {
-      router.back();
-      return;
-    }
-    const state = session.state;
-    router.replace(state.status === 'authenticated' && state.access === 'approved' ? '/library' : '/access');
+  const state = useSyncExternalStore(session.subscribe, () => session.state, () => session.state);
+  const home = state.status === 'authenticated' && state.access === 'approved' ? '/library' : '/access';
+  const goBack = (event: GestureResponderEvent) => {
+    if (Platform.OS === 'web') event.preventDefault();
+    if (router.canGoBack()) router.back();
+    else router.replace(home);
   };
+  // React Native's props omit href, but the web build passes it through.
+  const address: object = Platform.OS === 'web' ? { href: home } : {};
   return (
     <Pressable
       accessibilityRole="link"
+      {...address}
       onPress={goBack}
       onFocus={() => setFocused(true)}
       onBlur={() => setFocused(false)}

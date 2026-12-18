@@ -21,3 +21,8 @@
 5. PENDING policy-reviewer. Routing: user-visible text, access and personal data; I expect a check against ACC-6, ACC-7 and the Issue's scope.
 6. PENDING qa-tester (Q1). Routing: independent evidence per criterion, screenshots and the demo.
 7. After 6: ux-language-advocate (review, resumed design context is gone with the old session). Routing: the card-list heading words and the whole flow need a look at real screenshots.
+- Round 1 results on e346ba9. Policy: one blocker (admin title and filters visible before the server's first answer; requirement 1). Security: no Critical, High or Medium; 8 Low. QA: AC2, AC3 and AC5 pass; AC1 (route part) and AC4 fail. QA found two defects the unit tests missed: Back ignores Enter on web (WCAG 2.1.1), and focus does not reach the h1.
+- Lead decision (L1): meet requirement 1 as written rather than amend the Issue.
+8. PENDING implementer (fix round 1, nine items).
+9. PENDING ux-language-advocate (review, run beside 8 on the existing screenshots): settles the uncertain alert, the neutral first-load state, the confirmation layout and the card heading.
+- Accepted, not fixed: the admin check downloads one pending row for the admin (a body-free check needs a contract change); `admin_access_refused` now fires for ordinary students, so it can't serve as a probing alert; Approve has no confirmation (the Issue's choice).

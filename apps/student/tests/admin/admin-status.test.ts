@@ -129,6 +129,24 @@ describe('the admin check', () => {
     expect(listener).toHaveBeenCalled();
   });
 
+  it('stays not the admin when a list sent before the 403 answers 200 after it', async () => {
+    const { session, status, answerAdmin } = setup();
+    await session.signIn('credential');
+    let release: (value: unknown) => void = () => undefined;
+    answerAdmin(() => new Promise((resolve) => (release = resolve)));
+    const early = status.list('pending');
+    await new Promise((resolve) => setImmediate(resolve));
+    answerAdmin(notAdmin);
+    await status.decide({ uid: 'uid-a', action: 'approve', version: 1 });
+    release({ requests: [], next_cursor: null });
+    await early;
+    expect(status.current()).toBe('notAdmin');
+    // A list sent after the 403 is newer than it, so it counts.
+    answerAdmin(() => ({ requests: [], next_cursor: null }));
+    await status.list('pending');
+    expect(status.current()).toBe('admin');
+  });
+
   it('learns the admin from any list that answers 200', async () => {
     const { session, status, answerAdmin } = setup();
     answerAdmin(notAdmin);

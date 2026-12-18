@@ -2,6 +2,7 @@ import { act, type ReactElement } from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AccessRequestsScreen } from '../../src/admin/AccessRequestsScreen';
 import { AdminEntry } from '../../src/admin/AdminEntry';
+import { accessCopy, documentTitle } from '../../src/access/copy';
 import { adminCopy as copy } from '../../src/admin/copy';
 import { ApiError } from '../../src/auth/transport';
 import { buttonNamed, cleanupWeb, expectNoAxeViolations, press, renderWeb, tab } from './support/dom';
@@ -24,25 +25,32 @@ jest.mock('../../src/auth/runtime', () => {
   return { session: new Session(api, store), api };
 });
 
+type LinkProps = { href?: string; onPress?(event: { preventDefault(): void }): void };
+
 jest.mock('expo-router', () => {
   const { cloneElement } = jest.requireActual('react') as typeof import('react');
-  const router = { back: jest.fn(), replace: jest.fn(), canGoBack: jest.fn(() => false) };
+  const router = { push: jest.fn(), back: jest.fn(), replace: jest.fn(), canGoBack: jest.fn(() => false) };
   return {
-    Link: ({ children, href }: { children: ReactElement<{ href?: string }>; href: string }) => cloneElement(children, { href }),
+    // Like the router's own asChild link: an address, and a press the router handles itself.
+    Link: ({ children, href }: { children: ReactElement<LinkProps>; href: string }) =>
+      cloneElement(children, {
+        href,
+        onPress: (event) => {
+          event.preventDefault();
+          router.push(href);
+        },
+      }),
     useRouter: () => router,
     router,
   };
 });
+const { router } = jest.requireMock('expo-router') as { router: Record<'push' | 'back' | 'replace' | 'canGoBack', jest.Mock> };
 
-// jsdom has no layout, so each test says whether the window is wide or narrow.
-jest.mock('../../src/theme/layout', () => {
-  const actual = jest.requireActual('../../src/theme/layout');
-  let mode = 'wide';
-  return { ...actual, useLayoutMode: () => mode, setLayoutModeForTest: (next: string) => (mode = next) };
-});
-const { setLayoutModeForTest } = jest.requireMock('../../src/theme/layout') as {
-  setLayoutModeForTest(mode: 'wide' | 'stacked'): void;
-};
+// jsdom has no layout, so each test says how wide the window is.
+function setWindowWidth(width: number) {
+  Object.defineProperty(document.documentElement, 'clientWidth', { configurable: true, value: width });
+  window.dispatchEvent(new Event('resize'));
+}
 
 const runtime = jest.requireMock('../../src/auth/runtime') as {
   session: import('../../src/auth/session').Session;
@@ -68,7 +76,9 @@ function answer(path: string): unknown {
 beforeEach(async () => {
   listAnswer = () => ({ requests: [maria, sam], next_cursor: null });
   decideAnswer = () => ({ uid: 'uid-maria', state: 'approved', version: 2 });
-  setLayoutModeForTest('wide');
+  setWindowWidth(1280);
+  router.canGoBack.mockReturnValue(false);
+  for (const move of [router.push, router.back, router.replace]) move.mockClear();
   api.mockReset();
   api.mockImplementation(async (path: string) => answer(path));
   await session.signOut();
@@ -223,16 +233,151 @@ describe('the queue belongs to one sign-in', () => {
 
 describe('AC4 · the narrow cards', () => {
   it('has no axe violations, and labels every value with its column header', async () => {
-    setLayoutModeForTest('stacked');
+    setWindowWidth(390);
     await openQueue();
     expect(document.querySelector('[role="table"]')).toBeNull();
-    expect(Array.from(document.querySelectorAll('h2')).map((h) => h.textContent)).toEqual([copy.filters.pending]);
-    const emails = Array.from(document.querySelectorAll('h3')).map((h) => h.textContent);
+    const emails = Array.from(document.querySelectorAll('h2')).map((h) => h.textContent);
     expect(emails).toEqual([maria.email, sam.email]);
+    expect(document.querySelector('[role="list"], ul')?.getAttribute('aria-label')).toBe(copy.title);
     const card = document.querySelector('li');
     expect(card?.textContent).toContain(`${copy.columns.name}Maria L.`);
     expect(card?.textContent).toContain(copy.columns.requested);
     expect(card?.textContent).toContain(`${copy.columns.status}${copy.state.pending}`);
+    await expectNoAxeViolations();
+  });
+});
+
+describe('the table needs room', () => {
+  it.each([
+    [959, false],
+    [960, true],
+  ])('at %i px, the table is %s, and the filters and Refresh stay', async (width, table) => {
+    setWindowWidth(width);
+    await openQueue();
+    expect(document.querySelector('[role="table"]') !== null).toBe(table);
+    expect(document.querySelectorAll('li')).toHaveLength(table ? 0 : 2);
+    expect(named(copy.refresh)).toBeTruthy();
+  });
+});
+
+describe('AC4 · links work from the keyboard', () => {
+  const back = () => Array.from(document.querySelectorAll<HTMLElement>('a')).find((link) => link.textContent === copy.back)!;
+
+  it('Back follows Enter, to the screen before or to the home screen', async () => {
+    await openQueue();
+    expect(back().getAttribute('href')).toBe('/access');
+    back().focus();
+    await press('Enter');
+    expect(router.replace.mock.calls).toEqual([['/access']]);
+    router.canGoBack.mockReturnValue(true);
+    await press('Enter');
+    expect(router.back).toHaveBeenCalledTimes(1);
+    expect(router.replace).toHaveBeenCalledTimes(1);
+  });
+
+  it('Back never lets the browser follow the address, which would reload the app', async () => {
+    await openQueue();
+    const click = new MouseEvent('click', { bubbles: true, cancelable: true });
+    await act(async () => {
+      back().dispatchEvent(click);
+    });
+    expect(click.defaultPrevented).toBe(true);
+    expect(router.replace).toHaveBeenCalledTimes(1);
+  });
+
+  it('Back follows Enter on the not-available page, its only control', async () => {
+    listAnswer = () => {
+      throw new ApiError(403, 'not_authorized');
+    };
+    await openQueue();
+    back().focus();
+    await press('Enter');
+    expect(router.replace.mock.calls).toEqual([['/access']]);
+  });
+
+  it('Review access requests follows Enter', async () => {
+    await act(async () => {
+      await session.signIn('credential');
+    });
+    await renderWeb(<AdminEntry />);
+    await settle();
+    document.querySelector('a')!.focus();
+    await press('Enter');
+    expect(router.push.mock.calls).toEqual([['/admin/access-requests']]);
+  });
+});
+
+describe('AC1 · AC4 · opening the page', () => {
+  it('names nothing of the admin page until the first answer, and keeps focus on its one heading', async () => {
+    let release: (value: unknown) => void = () => undefined;
+    listAnswer = () => new Promise((resolve) => (release = resolve));
+    await openQueue();
+    const h1 = document.querySelector('h1');
+    expect(h1?.textContent).toBe(accessCopy.checking.title);
+    expect(document.activeElement).toBe(h1);
+    expect(document.title).toBe(documentTitle(accessCopy.checking.title));
+    expect(document.querySelectorAll('button, [role="button"], [role="group"]')).toHaveLength(0);
+    expect(document.body.textContent).not.toContain(copy.title);
+    await expectNoAxeViolations();
+    await act(async () => release({ requests: [maria], next_cursor: null }));
+    await settle();
+    expect(document.activeElement).toBe(h1);
+    expect(h1?.textContent).toBe(copy.title);
+    expect(document.title).toBe(documentTitle(copy.title));
+  });
+
+  it('shows the neutral error, with no axe violations, when the first check fails', async () => {
+    listAnswer = () => {
+      throw new ApiError(503);
+    };
+    await openQueue();
+    expect(document.querySelector('h1')?.textContent).toBe(accessCopy.error.title);
+    expect(document.title).toBe(documentTitle(accessCopy.error.title));
+    expect(document.querySelectorAll('button, [role="button"]')).toHaveLength(1);
+    expect(document.body.textContent).not.toContain(copy.title);
+    await expectNoAxeViolations();
+  });
+
+  it('leaves focus where the reader moved it while the first answer was on its way', async () => {
+    let release: (value: unknown) => void = () => undefined;
+    listAnswer = () => new Promise((resolve) => (release = resolve));
+    await openQueue();
+    const back = document.querySelector('a')!;
+    back.focus();
+    await act(async () => release({ requests: [maria], next_cursor: null }));
+    await settle();
+    expect(document.activeElement).toBe(back);
+  });
+
+  it('says that the page is not available to a non-admin', async () => {
+    listAnswer = () => {
+      throw new ApiError(403, 'not_authorized');
+    };
+    await openQueue();
+    const spoken = Array.from(document.querySelectorAll('[aria-live="polite"]')).map((region) => region.textContent);
+    expect(spoken).toEqual([copy.notAvailable.title]);
+  });
+});
+
+describe('R9 · a hostile display name is only text', () => {
+  const hostile = '<img src=x onerror="alert(1)"><script>alert(2)</script>'.padEnd(256, 'W');
+
+  it.each([1280, 390])('at %i px it is shown as written, wraps, and stays out of the app sentences', async (width) => {
+    setWindowWidth(width);
+    listAnswer = () => ({ requests: [{ ...maria, display_name: hostile }], next_cursor: null });
+    await openQueue();
+    const name = () => Array.from(document.querySelectorAll<HTMLElement>('[dir="auto"]')).filter((el) => el.textContent === hostile && el.childElementCount === 0);
+    expect(name()).toHaveLength(1);
+    expect(getComputedStyle(name()[0]).overflowWrap).toBe('anywhere');
+    action(copy.actions.deny, maria.email).focus();
+    await press('Enter');
+    await settle();
+    const group = document.activeElement as HTMLElement;
+    expect(group.getAttribute('role')).toBe('group');
+    expect(name()).toHaveLength(2);
+    for (const id of ['aria-labelledby', 'aria-describedby'])
+      expect(document.getElementById(group.getAttribute(id) ?? '')?.textContent).not.toContain('<img');
+    expect(document.querySelectorAll('img, script')).toHaveLength(0);
     await expectNoAxeViolations();
   });
 });
@@ -247,6 +392,8 @@ describe('AC4 · the inline confirmation', () => {
     expect(group.getAttribute('role')).toBe('group');
     const label = document.getElementById(group.getAttribute('aria-labelledby') ?? '');
     expect(label?.textContent).toBe(copy.confirmDeny.question(maria.email));
+    const description = document.getElementById(group.getAttribute('aria-describedby') ?? '');
+    expect(description?.textContent).toBe(copy.confirmDeny.body);
     await expectNoAxeViolations();
     await press('Escape');
     await settle();

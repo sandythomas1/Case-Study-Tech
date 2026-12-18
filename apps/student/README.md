@@ -69,9 +69,9 @@ The Account screen and the Access screen share the same account actions. Each si
 
 ## Access requests (admin)
 
-`/admin/access-requests` (`src/admin/AccessRequestsScreen.tsx`) is where the admin filters, approves, denies, revokes and re-approves access requests (#76, accounts contract #73). The server alone decides who the admin is: the app asks with the smallest pending list (`state=pending&limit=1`), discards the body, and keeps the answer in memory for that sign-in (`src/admin/adminStatus.ts`). Only a 200 shows the "Admin" section with "Review access requests" on Account and Access. Every signed-in account makes that one check when either screen opens. It never changes the student's own access.
+`/admin/access-requests` (`src/admin/AccessRequestsScreen.tsx`) is where the admin filters, approves, denies, revokes and re-approves access requests (#76, accounts contract #73). The server alone decides who the admin is: the app asks with the smallest pending list (`state=pending&limit=1`), discards the body, and keeps the answer in memory for that sign-in (`src/admin/adminStatus.ts`). Only a 200 shows the "Admin" section with "Review access requests" on Account and Access. Every signed-in account makes that one check when either screen opens. It never changes the student's own access. Until a 200 arrives, the page itself shows only the access screen's checking or error words.
 
-Admin calls go only through `session.adminRequest`, which accepts only `/v1/admin/` paths and never retries. Each decision is sent once with the request's version. After a conflict, a network error, a timeout or a 5xx the list reloads, and nothing is resent. A 403 `not_authorized` closes the queue and clears its rows. Names and emails are shown as text only: never logged, stored on the device or put in an address. Every word is in `src/admin/copy.ts`.
+Admin calls go only through `session.adminRequest`, which accepts only the two admin addresses in `src/auth/adminRoutes.ts` and never retries. Each decision is sent once with the request's version. After a conflict, a network error, a timeout or a 5xx the list reloads, and nothing is resent. A 403 `not_authorized` closes the queue and clears its rows. Names and emails are shown as text only: never logged, stored on the device or put in an address. Every word is in `src/admin/copy.ts`.
 
 ## Text session
 

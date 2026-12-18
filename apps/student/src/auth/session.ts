@@ -1,3 +1,4 @@
+import { isAdminRoute } from "./adminRoutes";
 import {
   isAccessDenied,
   isAccessRefused,
@@ -112,9 +113,6 @@ export class SignInChanged extends Error {
     super("The sign-in changed.");
   }
 }
-
-// The admin routes (#73). `adminRequest` sends to nothing else, so student routes keep the approval check.
-const isAdminPath = (path: string) => path.startsWith("/v1/admin/");
 
 function signal() {
   let fire = () => {};
@@ -453,7 +451,7 @@ export class Session {
     if (!stillApproved()) throw new AccessUnavailable();
     return result;
   }
-  // The one way to call an admin route (#73). The server decides who the admin is, and the admin
+  // The one way to call an admin route (#73), and it sends to nothing else. The server decides who the admin is, and the admin
   // needs no access record, so this sends in any signed-in access state. It never retries, and a
   // refusal never changes the student's access: only an ended sign-in is acted on here.
   async adminRequest(
@@ -461,7 +459,7 @@ export class Session {
     method: "GET" | "POST" = "GET",
     body?: unknown,
   ): Promise<unknown> {
-    if (!isAdminPath(path)) throw new Error("Not an admin route");
+    if (!isAdminRoute(path)) throw new Error("Not an admin route");
     const state = this.snapshot;
     if (state.status !== "authenticated") throw new SignInChanged();
     const account = state.account;

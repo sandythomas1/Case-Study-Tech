@@ -18,10 +18,12 @@ Visible text is fixed client copy plus the row's email and name, which are rende
   - Account tab, above Sign out / Delete account (approved admin).
   - The access screen, above "Your account" (admin with no approved record, any access state except
     Checking). This is how an unapproved admin reaches the queue. [OWNER O1]
-- Page: eyebrow none; h1 **Access requests**; intro "Approve new students or change who has access.";
-  document title `Access requests · CaseStudy Tech`. [D: POLICY §2 term "Access request"; `documentTitle`]
+- Page, once the server has answered an admin call with 200 in this sign-in: eyebrow none; h1 **Access
+  requests**; intro "Approve new students or change who has access."; document title
+  `Access requests · CaseStudy Tech`. Before that, see "First load" in §4. [D: POLICY §2 term "Access
+  request"; `documentTitle`]
 - A **Back** link at the top goes back if there is history, otherwise to the home route (library or
-  access screen). The root stack has no header or tab bar, so native needs it. [D: report W13 "Back"]
+  access screen). On web it is a real link to that home route, so Enter works. The root stack has no header or tab bar, so native needs it. [D: report W13 "Back"]
 
 ## 2. Layout
 Order: Back, h1 + intro, filter group, Refresh, message slot, list, Load more.
@@ -33,10 +35,13 @@ Order: Back, h1 + intro, filter group, Refresh, message slot, list, Load more.
   filter, and announces the count.
 - **Refresh**: a secondary Button beside the filters (under them when narrow). It reloads page 1 of the
   current filter. [D: the Issue's conflict string tells the admin to "Refresh", so the control must exist]
-- **Wide (web ≥ 700 px)**: a table (web roles table / row / columnheader / cell) with a visible header row:
+- **Wide (web ≥ 960 px)**: a table (web roles table / row / columnheader / cell) with a visible header row:
   **Google email**, **Name**, **Requested**, **Status**, **Actions**. Email first because it is verified
   and names can look alike. Long emails wrap at any character. [D: README "For #76"; ACC-5 "Google email"]
-- **Narrow (web < 700, every phone)**: one card per request in a list. The email is the card's h3 (so
+- The 960 px limit is this list's own: five columns are too cramped below it. The filters and Refresh keep
+  the app's 700 px layout.
+- **Narrow (web < 960, every phone)**: one card per request in a list named "Access requests", with no
+  heading above it. The email is the card's h2 (so
   screen readers can jump request to request), and every other value keeps its column header as a
   visible label: "Name  Maria L." / "Requested  Dec 18, 2026, 2:05 PM" / "Status  Pending", then the
   action buttons, which wrap. This is how "tables keep headers on narrow screens" is met. [D: R8; `layoutModeFor`]
@@ -58,8 +63,10 @@ Order: Back, h1 + intro, filter group, Refresh, message slot, list, Load more.
 ## 3. Actions, row state and inline confirmation
 - **Approve / Approve again** send at once (no confirmation; the Issue asks for none).
 - **Deny / Revoke** swap that row's action buttons for an inline confirmation group: `role="group"`,
-  labelled by its question, focusable from code, and focused when it opens. Contents, in order: question
-  (bold), one sentence, the danger confirm button, then a quiet **Cancel**. **Cancel** (and Escape on web)
+  labelled by its question, described by the consequence (`aria-describedby`), focusable from code, and
+  focused when it opens. Contents, in order: the question (bold), which names the account by email; the
+  label **Name** with the display name as plain wrapping text, alone on its line because it is untrusted;
+  the consequence as a separate block; the danger confirm button, then a quiet **Cancel**. **Cancel** (and Escape on web)
   closes it and returns focus to the Deny or Revoke button that opened it. Only one confirmation is open
   at a time; opening another closes the first. [D: R3, R8; `Dialog` button order and tones]
 - **Row busy** (R5): from the press until the answer arrives, only that row's buttons are disabled. The
@@ -73,7 +80,11 @@ Order: Back, h1 + intro, filter group, Refresh, message slot, list, Load more.
 - **Conflict** (409 `version_conflict` or `invalid_transition`): an alert in the message slot with the
   fixed string, then page 1 of the current filter reloads. Focus moves to the message.
 - **Uncertain** (network error, timeout, any 5xx, or a 200 the app cannot read): an alert that claims
-  neither outcome. The list reloads, and the app never resends. Focus moves to the message. If the reload
+  neither outcome. The list reloads, and the app never resends. Focus moves to the message. The alert
+  tells the admin to look under All, so it stays through filter changes and Refresh. It goes only when a
+  later decision on that account gets a definite answer, or when the page closes. A message for another
+  account shows beside it. Every other message is replaced by the next one and cleared by a filter
+  change or Refresh. If the reload
   fails too, both the alert and the load error stay. [D: R4, #73 review finding 6]
 - **Target being deleted** (409 `account_deletion_pending`) and **not found** (404): alerts, then a reload.
 - **Admin's own deletion pending** (403 `account_deletion_pending`) or 401: hand off to the existing session
@@ -82,7 +93,12 @@ Order: Back, h1 + intro, filter group, Refresh, message slot, list, Load more.
   closes, the admin entry disappears, the page shows the not-available state, and focus moves to its h1.
 
 ## 4. Page states
-- **Loading** (first load, filter change, Refresh, reload): spinner (hidden from assistive tech) plus
+- **First load** (until the server has answered an admin call with 200 in this sign-in): only Back, the h1
+  and the status or error, in the access screen's words (`accessCopy`), so nothing names the admin page.
+  Waiting: h1 **Checking your access** and the status "Checking your access…". Failed: h1 **We couldn't
+  check your access**, its error Banner and **Try again** (busy "Checking…"). The document title follows
+  the h1. Arriving through the Admin link skips this, because that link's own check was the 200.
+- **Loading** (filter change, Refresh, reload, or opening from the Admin link): spinner (hidden from assistive tech) plus
   StatusText. Rows are cleared during a reload so nothing stale stays visible. [D: HistoryScreen]
 - **Load failed** (503, network, unexpected): error Banner plus **Try again** (busy label, focus stays on it
   after a failed retry, and the Banner re-announces via `key`). [D: HistoryScreen error pattern]
@@ -92,17 +108,20 @@ Order: Back, h1 + intro, filter group, Refresh, message slot, list, Load more.
   → "No requests match this filter." The client cannot tell whether other filters have rows without extra
   calls, so the filter decides. Shown as plain text, not as an alert. [D: Issue strings]
 
-## 5. Accessibility checklist (WCAG 2.1 AA)
-- One h1. "Admin" is an h2 on the entry screens. Narrow card emails are h3.
+## 5. Accessibility checklist (WCAG 2.2 AA)
+- One h1. "Admin" is an h2 on the entry screens. Narrow card emails are h2, directly under the h1.
 - Keyboard-only path: Back → filters → Refresh → message → each row (email … actions) → Load more. Every
   control has a visible `focusStyles.ring` and a size of at least 44 px (filters) or 48 px (buttons).
-- Focus moves: on entry, to the h1 (ArrivalFocus); on filter change, stays on the filter; when a
+- Focus moves: on entry, to the h1, once (it keeps focus while its words change, and no background
+  load takes focus); on filter change, stays on the filter; when a
   confirmation opens, to its group; on Cancel, back to the opener; on success, to the row's status; on
   conflict or an uncertain outcome, to the message; on Load more, to the first new row; on losing admin,
   to the h1.
 - Live regions: counts and success are polite (StatusText / Notice). Conflict, uncertain, not found,
   being deleted and load failures are alerts (AlertText / Banner). One message slot means one
   announcement per event.
+- Counts and the not-available title after the first answer are also spoken on web, through a polite live
+  region, because `announceForAccessibility` does nothing there.
 - Labels: the filter group has a name and its current item is exposed; action buttons name the account;
   confirmation groups are labelled by their question; the table has column headers.
 - Colour is never the only cue (status words, underlined current filter). Only token pairs already
@@ -128,10 +147,10 @@ Order: Back, h1 + intro, filter group, Refresh, message slot, list, Load more.
 | actions.busyApprove / busyDeny / busyRevoke | Approving… / Denying… / Revoking… |
 | actionName(label, email) | `${label}, ${email}` |
 | confirmDeny.question(email) | Deny access for ${email}? |
-| confirmDeny.body(name) | Name: ${name}. This account won't be able to practice or ask again. You can approve it again later. |
+| confirmDeny.body | This account won't be able to practice or ask for access again. You can still approve it later. |
 | confirmDeny.confirm | Deny access |
 | confirmRevoke.question(email) | Revoke access for ${email}? |
-| confirmRevoke.body(name) | Name: ${name}. They lose access the next time they use the app. Their saved scores are kept. You can approve them again later. |
+| confirmRevoke.body | This account loses access right away, even during a practice session. Its saved scores are kept. You can approve it again later. |
 | confirmRevoke.confirm | Revoke access |
 | cancel | Cancel |
 | done.approve(email) | Access approved for ${email}. |
@@ -139,10 +158,11 @@ Order: Back, h1 + intro, filter group, Refresh, message slot, list, Load more.
 | done.revoke(email) | Access revoked for ${email}. |
 | done.approveAgain(email) | Access approved again for ${email}. |
 | conflict | This request changed. Refresh to see its current status. (Issue, verbatim) |
-| uncertain(email) | We couldn't confirm whether your decision for ${email} was saved. The list has been reloaded. Check its status before you try again. |
-| notFound | This request no longer exists. The account may have been deleted. The list has been reloaded. |
-| beingDeleted(email) | ${email} is being deleted, so its access can't be changed. The list has been reloaded. |
-| rejected(email) | We couldn't save that decision for ${email}. Nothing was changed. Try again. (a 400) |
+| uncertain.title(email) | We couldn't confirm whether your decision for ${email} was saved. |
+| uncertain.body | Look for this account under All and check its status before you decide again. |
+| notFound(email) | The request from ${email} no longer exists. The account may have been deleted. |
+| beingDeleted(email) | ${email} is being deleted, so its access can't be changed. |
+| rejected(email) | We couldn't save that decision for {email}. Nothing was changed. Refresh, then try again. (a 400) |
 | loading | Loading access requests… |
 | loadError.title / body | We couldn't load access requests. / Please try again. If it keeps happening, check your internet connection. |
 | loadError.action / busy | Try again / Loading access requests… |

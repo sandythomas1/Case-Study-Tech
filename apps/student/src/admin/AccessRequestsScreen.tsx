@@ -2,7 +2,7 @@ import { useCallback, useContext, useEffect, useRef, useState, useSyncExternalSt
 import { AccessibilityInfo, ActivityIndicator, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { PoliteAnnouncement } from '../access/arrival';
-import { documentTitle } from '../access/copy';
+import { accessCopy, documentTitle } from '../access/copy';
 import { session } from '../auth/runtime';
 import { ArrivalFocus } from '../components/arrivalFocus';
 import { Banner } from '../components/Banner';
@@ -26,11 +26,15 @@ type QueueView =
   | { kind: 'loading' }
   | { kind: 'failed' }
   | { kind: 'loaded'; rows: AccessRequestItem[]; nextCursor?: string }
-  // `lost`: this account was the admin earlier on this page and no longer is (R7).
+  // `lost`: the server said earlier that this account is the admin, and no longer does (R7).
   | { kind: 'notAvailable'; lost: boolean };
 
-// The one message slot: a polite success, or an alert. A new `id` is a new announcement.
-type Message = { id: number; tone: 'done' | 'alert'; text: string };
+// The message slot: a polite success, or an alert. A new `id` is a new announcement. Each message
+// replaces the one before, except an uncertain outcome: it tells the admin to look under All, so it
+// stays through filter changes and Refresh until that account's decision gets a definite answer.
+type Message = { id: number; tone: 'done' | 'alert'; uid: string; text: string; body?: string; uncertain?: boolean };
+
+const keptUncertain = (messages: Message[]) => messages.filter((message) => message.uncertain);
 
 type FocusRequest =
   | { target: 'heading' | 'message' | 'retry' }
@@ -38,9 +42,11 @@ type FocusRequest =
 
 type LoadReason = 'open' | 'filter' | 'refresh' | 'retry' | 'reload';
 
-// The admin's access-request queue (#76): filter, review and decide access requests. Only the
-// server's 200 shows it; a 403 `not_authorized` closes it at once. Names and emails are shown as
-// text only: never logged, stored on the device or put in an address (R9).
+// The admin's access-request queue (#76): filter, review and decide access requests. Until the
+// server has answered an admin call with 200 in this sign-in, the page says only that it is checking
+// access, or that the check failed: no title, filters or Refresh. A 403 `not_authorized` closes the
+// queue at once. Names and emails are shown as text only: never logged, stored on the device or put
+// in an address (R9).
 // The queue belongs to one sign-in: sign-out or another account drops its rows and late answers.
 export function AccessRequestsScreen() {
   const state = useSyncExternalStore(session.subscribe, () => session.state, () => session.state);
@@ -51,22 +57,25 @@ function Queue() {
   const takeArrivalFocus = useContext(ArrivalFocus);
   const mode = useLayoutMode();
   const heading = useRef<FocusTarget>(null);
-  const messageRef = useRef<FocusTarget>(null);
+  const newestMessage = useRef<FocusTarget>(null);
   const retryButton = useRef<FocusTarget>(null);
   const rowNodes = useRef(new Map<string, Partial<Record<RowRefKey, FocusTarget | null>>>());
   const mounted = useRef(false);
   // Only the newest page-1 load may change the list; a newer one drops older answers.
   const loadSeq = useRef(0);
   const filterRef = useRef<QueueFilter>('pending');
-  const hadQueue = useRef(false);
   // Set once the server said this account is not the admin. Nothing reopens the queue after that.
   const closed = useRef(false);
   const busyRef = useRef<Record<string, DecisionAction>>({});
   const messageId = useRef(0);
 
+  // Whether the server has said this account is the admin: the Admin entry's check already did, or
+  // this page's own first answer does.
+  const [opened, setOpened] = useState(() => adminStatus.current() === 'admin');
+  const wasAdmin = useRef(opened);
   const [view, setView] = useState<QueueView>({ kind: 'loading' });
   const [filter, setFilter] = useState<QueueFilter>('pending');
-  const [message, setMessage] = useState<Message>();
+  const [messages, setMessages] = useState<Message[]>([]);
   const [busy, setBusy] = useState<Record<string, DecisionAction>>({});
   const [confirming, setConfirming] = useState<Confirming>();
   const [loading, setLoading] = useState<LoadReason>();
@@ -77,11 +86,20 @@ function Queue() {
   const [spoken, setSpoken] = useState('');
 
   const notAvailable = view.kind === 'notAvailable';
-  const title = notAvailable ? copy.notAvailable.title : copy.title;
+  const title = notAvailable
+    ? copy.notAvailable.title
+    : opened
+      ? copy.title
+      : view.kind === 'failed'
+        ? accessCopy.error.title
+        : accessCopy.checking.title;
   useDocumentTitle(documentTitle(title));
 
+  // Opening the page moves focus to its heading, once. The heading keeps it while its words change.
+  // The approval arrival is taken too, so it can't move focus again on a later screen.
   useEffect(() => {
-    if (takeArrivalFocus()) moveFocus(heading.current);
+    takeArrivalFocus();
+    moveFocus(heading.current);
   }, [takeArrivalFocus]);
 
   // Focus moves once the screen shows its new state, so the target exists.
@@ -89,7 +107,7 @@ function Queue() {
     if (!focusRequest) return;
     if ('uid' in focusRequest) moveFocus(rowNodes.current.get(focusRequest.uid)?.[focusRequest.target] ?? null);
     else if (focusRequest.target === 'heading') moveFocus(heading.current);
-    else if (focusRequest.target === 'message') moveFocus(messageRef.current);
+    else if (focusRequest.target === 'message') moveFocus(newestMessage.current);
     else moveFocus(retryButton.current);
   }, [focusRequest]);
 
@@ -102,7 +120,10 @@ function Queue() {
     [],
   );
 
-  const say = (tone: Message['tone'], text: string) => setMessage({ id: ++messageId.current, tone, text });
+  const say = (message: Omit<Message, 'id'>) => {
+    const next: Message = { ...message, id: ++messageId.current };
+    setMessages((shown) => [...keptUncertain(shown).filter((each) => each.uid !== next.uid), next]);
+  };
 
   const announce = useCallback((text: string) => {
     if (Platform.OS === 'web') setSpoken(text);
@@ -115,10 +136,10 @@ function Queue() {
     loadSeq.current++;
     setSpoken('');
     setConfirming(undefined);
-    setMessage(undefined);
+    setMessages([]);
     setLoading(undefined);
     setMore({ busy: false, failed: false });
-    setView({ kind: 'notAvailable', lost: hadQueue.current });
+    setView({ kind: 'notAvailable', lost: wasAdmin.current });
   }, []);
 
   // Loads page 1 of `which`. Rows clear meanwhile, so nothing stale stays visible; a retry keeps
@@ -138,8 +159,10 @@ function Queue() {
       if (outcome.kind === 'left') return;
       if (outcome.kind === 'notAdmin') {
         close();
-        // The control that was pressed is gone, so focus goes to the new heading.
-        if (reason !== 'open') setFocusRequest({ target: 'heading' });
+        // The control that was pressed is gone, so focus goes to the new heading. On opening, focus
+        // is there already or the reader has moved on, so the new heading is only announced.
+        if (reason === 'open') announce(copy.notAvailable.title);
+        else setFocusRequest({ target: 'heading' });
         return;
       }
       if (outcome.kind === 'failed') {
@@ -150,7 +173,8 @@ function Queue() {
         }
         return;
       }
-      hadQueue.current = true;
+      wasAdmin.current = true;
+      setOpened(true);
       setView({ kind: 'loaded', rows: outcome.requests, nextCursor: outcome.nextCursor });
       const count = outcome.requests.length;
       announce(count > 0 ? copy.shown(count, outcome.nextCursor !== undefined) : emptyText(which));
@@ -170,12 +194,12 @@ function Queue() {
   function changeFilter(next: QueueFilter) {
     filterRef.current = next;
     setFilter(next);
-    setMessage(undefined);
+    setMessages(keptUncertain);
     void load(next, 'filter');
   }
 
   function refresh() {
-    setMessage(undefined);
+    setMessages(keptUncertain);
     void load(filterRef.current, 'refresh');
   }
 
@@ -227,8 +251,8 @@ function Queue() {
   }
 
   function settle(row: AccessRequestItem, action: DecisionAction, outcome: DecisionOutcome) {
-    const alertAndReload = (text: string) => {
-      say('alert', text);
+    const alertAndReload = (text: string, uncertain?: Pick<Message, 'body' | 'uncertain'>) => {
+      say({ tone: 'alert', uid: row.uid, text, ...uncertain });
       setFocusRequest({ target: 'message' });
       void load(filterRef.current, 'reload');
     };
@@ -241,20 +265,20 @@ function Queue() {
             : current,
         );
         const done = action === 'approve' ? (row.state === 'denied' ? copy.done.approveAgain : copy.done.approve) : copy.done[action];
-        say('done', done(row.email));
+        say({ tone: 'done', uid: row.uid, text: done(row.email) });
         setFocusRequest({ target: 'status', uid: row.uid });
         return;
       }
       case 'conflict':
         return alertAndReload(copy.conflict);
       case 'uncertain':
-        return alertAndReload(copy.uncertain(row.email));
+        return alertAndReload(copy.uncertain.title(row.email), { body: copy.uncertain.body, uncertain: true });
       case 'notFound':
-        return alertAndReload(copy.notFound);
+        return alertAndReload(copy.notFound(row.email));
       case 'beingDeleted':
         return alertAndReload(copy.beingDeleted(row.email));
       case 'rejected':
-        say('alert', copy.rejected(row.email));
+        say({ tone: 'alert', uid: row.uid, text: copy.rejected(row.email) });
         setFocusRequest({ target: 'message' });
         return;
       case 'notAdmin':
@@ -277,6 +301,10 @@ function Queue() {
     setFocusRequest({ target: 'opener', uid: row.uid });
   }
 
+  // Before the first 200 the page uses the access screen's words, which name no admin page.
+  const waiting = opened ? copy.loading : accessCopy.checking.status;
+  const failure = opened ? copy.loadError : checkFailed;
+
   return (
     <SafeAreaView style={pageStyles.safeArea} edges={['top', 'left', 'right', 'bottom']}>
       <ScrollView contentContainerStyle={pageStyles.scroll}>
@@ -284,92 +312,100 @@ function Queue() {
           <AdminBackLink />
           <PageHeader
             title={title}
-            intro={notAvailable ? (view.lost ? copy.notAvailable.lost : copy.notAvailable.body) : copy.intro}
+            intro={notAvailable ? (view.lost ? copy.notAvailable.lost : copy.notAvailable.body) : opened ? copy.intro : undefined}
             headingRef={heading}
           />
           <PoliteAnnouncement text={spoken} />
-          {notAvailable ? null : (
+          {opened && !notAvailable ? (
+            <View style={[styles.controls, mode === 'wide' && styles.controlsWide]}>
+              <FilterGroup current={filter} onChange={changeFilter} />
+              <Button
+                label={loading === 'refresh' ? copy.refreshBusy : copy.refresh}
+                tone="secondary"
+                busy={loading === 'refresh'}
+                announceLabel
+                onPress={refresh}
+              />
+            </View>
+          ) : null}
+          {messages.map((message, index) => (
+            <View
+              key={message.id}
+              ref={index === messages.length - 1 ? newestMessage : undefined}
+              {...focusableFromCode}
+              testID="admin-message"
+            >
+              {message.tone === 'done' ? (
+                <Notice kind="standard" title={message.text} />
+              ) : (
+                <Banner tone="error" title={message.text}>{message.body}</Banner>
+              )}
+            </View>
+          ))}
+          {view.kind === 'loading' ? (
+            <View style={styles.loading}>
+              <ActivityIndicator color={colors.accent} aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants" />
+              <StatusText announcement={waiting}>{waiting}</StatusText>
+            </View>
+          ) : null}
+          {view.kind === 'failed' ? (
             <>
-              <View style={[styles.controls, mode === 'wide' && styles.controlsWide]}>
-                <FilterGroup current={filter} onChange={changeFilter} />
+              <Banner key={retries} tone="error" title={failure.title}>
+                {failure.body}
+              </Banner>
+              <View style={pageStyles.actions}>
                 <Button
-                  label={loading === 'refresh' ? copy.refreshBusy : copy.refresh}
-                  tone="secondary"
-                  busy={loading === 'refresh'}
+                  ref={retryButton}
+                  label={loading === 'retry' ? failure.busy : failure.action}
+                  busy={loading === 'retry'}
                   announceLabel
-                  onPress={refresh}
+                  onPress={() => void load(filterRef.current, 'retry')}
                 />
               </View>
-              {message ? (
-                <View ref={messageRef} {...focusableFromCode} testID="admin-message">
-                  {message.tone === 'done' ? (
-                    <Notice key={message.id} kind="standard" title={message.text} />
-                  ) : (
-                    <Banner key={message.id} tone="error" title={message.text} />
-                  )}
-                </View>
-              ) : null}
-              {view.kind === 'loading' ? (
-                <View style={styles.loading}>
-                  <ActivityIndicator color={colors.accent} aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants" />
-                  <StatusText announcement={copy.loading}>{copy.loading}</StatusText>
-                </View>
-              ) : null}
-              {view.kind === 'failed' ? (
-                <>
-                  <Banner key={retries} tone="error" title={copy.loadError.title}>
-                    {copy.loadError.body}
-                  </Banner>
-                  <View style={pageStyles.actions}>
-                    <Button
-                      ref={retryButton}
-                      label={loading === 'retry' ? copy.loadError.busy : copy.loadError.action}
-                      busy={loading === 'retry'}
-                      announceLabel
-                      onPress={() => void load(filterRef.current, 'retry')}
-                    />
-                  </View>
-                </>
-              ) : null}
-              {view.kind === 'loaded' && view.rows.length === 0 ? (
-                <Text style={styles.empty} testID="admin-empty">
-                  {emptyText(filter)}
-                </Text>
-              ) : null}
-              {view.kind === 'loaded' && view.rows.length > 0 ? (
-                <>
-                  <RequestList
-                    rows={view.rows}
-                    heading={copy.filters[filter]}
-                    mode={mode}
-                    busy={busy}
-                    confirming={confirming}
-                    onDecide={(row, action) => void decide(row, action)}
-                    onConfirmOpen={openConfirmation}
-                    onConfirmCancel={cancelConfirmation}
-                    refFor={refFor}
+            </>
+          ) : null}
+          {view.kind === 'loaded' && view.rows.length === 0 ? (
+            <Text style={styles.empty} testID="admin-empty">
+              {emptyText(filter)}
+            </Text>
+          ) : null}
+          {view.kind === 'loaded' && view.rows.length > 0 ? (
+            <>
+              <RequestList
+                rows={view.rows}
+                busy={busy}
+                confirming={confirming}
+                onDecide={(row, action) => void decide(row, action)}
+                onConfirmOpen={openConfirmation}
+                onConfirmCancel={cancelConfirmation}
+                refFor={refFor}
+              />
+              {more.failed ? <AlertText>{copy.loadMoreError}</AlertText> : null}
+              {view.nextCursor !== undefined ? (
+                <View style={pageStyles.actions}>
+                  <Button
+                    label={more.busy ? copy.loadMoreBusy : copy.loadMore}
+                    tone="secondary"
+                    busy={more.busy}
+                    announceLabel
+                    onPress={() => void loadMore()}
                   />
-                  {more.failed ? <AlertText>{copy.loadMoreError}</AlertText> : null}
-                  {view.nextCursor !== undefined ? (
-                    <View style={pageStyles.actions}>
-                      <Button
-                        label={more.busy ? copy.loadMoreBusy : copy.loadMore}
-                        tone="secondary"
-                        busy={more.busy}
-                        announceLabel
-                        onPress={() => void loadMore()}
-                      />
-                    </View>
-                  ) : null}
-                </>
+                </View>
               ) : null}
             </>
-          )}
+          ) : null}
         </View>
       </ScrollView>
     </SafeAreaView>
   );
 }
+
+const checkFailed = {
+  title: accessCopy.error.bannerTitle,
+  body: accessCopy.error.bannerBody,
+  action: accessCopy.error.action,
+  busy: accessCopy.error.busy,
+};
 
 // The filter decides the empty words: the client can't tell whether other filters have rows.
 function emptyText(filter: QueueFilter) {

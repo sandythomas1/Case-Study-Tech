@@ -1,12 +1,11 @@
 import { useId, type ReactNode } from 'react';
-import { Platform, StyleSheet, Text, View } from 'react-native';
+import { Platform, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { Button } from '../components/Button';
 import { focusableFromCode, type FocusTarget } from '../components/foundation';
-import type { LayoutMode } from '../theme/layout';
 import { palette } from '../theme/palette';
 import { radii } from '../theme/radii';
 import { spacing } from '../theme/spacing';
-import { typeFor, typography } from '../theme/typography';
+import { typography } from '../theme/typography';
 import type { AccessRequestItem, DecisionAction, RequestState } from './api';
 import { adminCopy as copy } from './copy';
 import { requestedTime } from './format';
@@ -30,23 +29,25 @@ type RowProps = {
 
 type RequestListProps = Omit<RowProps, 'row' | 'busy' | 'confirming'> & {
   rows: readonly AccessRequestItem[];
-  // The current filter's name, the h2 the cards' h3 emails sit under.
-  heading: string;
-  mode: LayoutMode;
   busy: Readonly<Record<string, DecisionAction>>;
   confirming?: Confirming;
 };
 
-// The requests: a table with a header row on the wide web layout, and one card per request with
-// every value labelled by its column header everywhere else, so headers are never lost (R8).
-export function RequestList({ rows, heading, mode, busy, confirming, ...handlers }: RequestListProps) {
+// Narrower than this, five columns are too cramped to read, so this list uses cards. Only this list:
+// the rest of the page keeps the app's own breakpoint.
+const TABLE_MIN_WIDTH = 960;
+
+// The requests: a table with a header row on the web when there is room for it, and one card per
+// request with every value labelled by its column header everywhere else, so headers are never lost (R8).
+export function RequestList({ rows, busy, confirming, ...handlers }: RequestListProps) {
+  const { width } = useWindowDimensions();
   const rowProps = (row: AccessRequestItem): RowProps => ({
     row,
     busy: busy[row.uid],
     confirming: confirming?.uid === row.uid ? confirming.action : undefined,
     ...handlers,
   });
-  if (mode === 'wide')
+  if (Platform.OS === 'web' && width >= TABLE_MIN_WIDTH)
     return (
       <View role="table" aria-label={copy.title} style={styles.table} testID="admin-requests">
         <View role="row" style={[styles.tableRow, styles.headerRow]}>
@@ -60,11 +61,8 @@ export function RequestList({ rows, heading, mode, busy, confirming, ...handlers
       </View>
     );
   return (
-    <View style={styles.cards}>
-      <Text role="heading" aria-level={2} style={[typeFor('h2', mode), styles.listHeading]}>{heading}</Text>
-      <View role="list" style={styles.cards} testID="admin-requests">
-        {rows.map((row) => <RequestCard key={row.uid} {...rowProps(row)} />)}
-      </View>
+    <View role="list" aria-label={copy.title} style={styles.cards} testID="admin-requests">
+      {rows.map((row) => <RequestCard key={row.uid} {...rowProps(row)} />)}
     </View>
   );
 }
@@ -98,7 +96,7 @@ function RequestCard(props: RowProps) {
   const { row, refFor } = props;
   return (
     <View role="listitem" style={styles.card} testID={`admin-request-${row.uid}`}>
-      <Text ref={refFor(row.uid, 'email')} role="heading" aria-level={3} {...focusableFromCode} style={[styles.cardEmail, styles.wrapAnywhere]}>
+      <Text ref={refFor(row.uid, 'email')} role="heading" aria-level={2} {...focusableFromCode} style={[styles.cardEmail, styles.wrapAnywhere]}>
         {row.email}
       </Text>
       <Labelled label={copy.columns.name}>
@@ -125,7 +123,11 @@ function Labelled({ label, children }: { label: string; children: ReactNode }) {
 }
 
 function NameText({ name }: { name: string }) {
-  return name.trim() ? <Text style={styles.value}>{name}</Text> : <Text style={[styles.value, styles.muted]}>{copy.noName}</Text>;
+  return name.trim() ? (
+    <Text style={[styles.value, styles.name, styles.wrapAnywhere]}>{name}</Text>
+  ) : (
+    <Text style={[styles.value, styles.muted]}>{copy.noName}</Text>
+  );
 }
 
 // The status word carries the meaning; the colour pair only repeats it.
@@ -186,9 +188,9 @@ type KeyDown = { nativeEvent: { key: string }; preventDefault(): void };
 // takes focus when it opens. Cancel, or Escape on web, closes it (R3, R8).
 function Confirmation({ row, action, busy, onDecide, onConfirmCancel, refFor }: RowProps & { action: Confirming['action'] }) {
   const questionId = useId();
+  const bodyId = useId();
   const words = action === 'deny' ? copy.confirmDeny : copy.confirmRevoke;
   const sending = busy === action;
-  const name = row.name.trim() ? row.name : copy.noName;
   const onKeyDown =
     Platform.OS === 'web'
       ? (event: KeyDown) => {
@@ -202,6 +204,7 @@ function Confirmation({ row, action, busy, onDecide, onConfirmCancel, refFor }: 
       ref={refFor(row.uid, 'group')}
       role="group"
       aria-labelledby={questionId}
+      aria-describedby={bodyId}
       {...focusableFromCode}
       onKeyDown={onKeyDown}
       style={styles.confirm}
@@ -210,7 +213,11 @@ function Confirmation({ row, action, busy, onDecide, onConfirmCancel, refFor }: 
       <Text ref={refFor(row.uid, 'question')} nativeID={questionId} style={[styles.question, styles.wrapAnywhere]}>
         {words.question(row.email)}
       </Text>
-      <Text style={styles.value}>{words.body(name)}</Text>
+      {/* The name is the account's own text, so it stays out of the app's sentences. */}
+      <Labelled label={copy.columns.name}>
+        <NameText name={row.name} />
+      </Labelled>
+      <Text nativeID={bodyId} style={styles.value}>{words.body}</Text>
       <View style={styles.actions}>
         <Button
           label={sending ? busyLabels[action] : words.confirm}
@@ -232,12 +239,13 @@ const styles = StyleSheet.create({
   cell: { padding: spacing[3], gap: spacing[1] },
   columnHeader: { ...typography.meta, color: palette.ink },
   email: { ...typography.label, color: palette.ink },
-  // Long addresses wrap at any character instead of overflowing (web only; native wraps by itself).
+  // Beside its label, a long name shrinks to the space left instead of running out of the card.
+  name: { flexShrink: 1 },
+  // Long addresses and names wrap at any character instead of overflowing (web only; native wraps by itself).
   wrapAnywhere: Platform.OS === 'web' ? ({ wordBreak: 'break-word', overflowWrap: 'anywhere' } as object) : {},
   value: { ...typography.body, color: palette.ink },
   muted: { color: palette.muted },
   cards: { gap: spacing[3] },
-  listHeading: { color: palette.ink },
   card: { backgroundColor: palette.white, borderRadius: radii.notice, borderWidth: 1, borderColor: palette.border, padding: spacing[4], gap: spacing[2] },
   cardEmail: { ...typography.label, fontSize: 18, lineHeight: 24, color: palette.ink },
   labelled: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: spacing[3], rowGap: spacing[1] },

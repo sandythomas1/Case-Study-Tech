@@ -46,14 +46,12 @@ export const adminCopy = {
   actionName: (label: string, email: string) => `${label}, ${email}`,
   confirmDeny: {
     question: (email: string) => `Deny access for ${email}?`,
-    body: (name: string) =>
-      `Name: ${name}. This account won't be able to practice or ask again. You can approve it again later.`,
+    body: "This account won't be able to practice or ask for access again. You can still approve it later.",
     confirm: 'Deny access',
   },
   confirmRevoke: {
     question: (email: string) => `Revoke access for ${email}?`,
-    body: (name: string) =>
-      `Name: ${name}. They lose access the next time they use the app. Their saved scores are kept. You can approve them again later.`,
+    body: 'This account loses access right away, even during a practice session. Its saved scores are kept. You can approve it again later.',
     confirm: 'Revoke access',
   },
   cancel: 'Cancel',
@@ -65,12 +63,15 @@ export const adminCopy = {
   },
   // Issue, verbatim
   conflict: 'This request changed. Refresh to see its current status.',
-  uncertain: (email: string) =>
-    `We couldn't confirm whether your decision for ${email} was saved. The list has been reloaded. Check its status before you try again.`,
-  notFound: 'This request no longer exists. The account may have been deleted. The list has been reloaded.',
-  beingDeleted: (email: string) => `${email} is being deleted, so its access can't be changed. The list has been reloaded.`,
+  uncertain: {
+    title: (email: string) => `We couldn't confirm whether your decision for ${email} was saved.`,
+    body: 'Look for this account under All and check its status before you decide again.',
+  },
+  notFound: (email: string) => `The request from ${email} no longer exists. The account may have been deleted.`,
+  beingDeleted: (email: string) => `${email} is being deleted, so its access can't be changed.`,
   // A 400: the server refused the decision before changing anything.
-  rejected: (email: string) => `We couldn't save that decision for ${email}. Nothing was changed. Try again.`,
+  rejected: (email: string) =>
+    `We couldn't save that decision for ${email}. Nothing was changed. Refresh, then try again.`,
   loading: 'Loading access requests…',
   loadError: {
     title: "We couldn't load access requests.",

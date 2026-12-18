@@ -50,7 +50,11 @@ describe('admin requests', () => {
     expect(calls(api, '/v1/admin/')).toEqual([['/v1/admin/access-decisions', 'POST', body, 'id-token']]);
   });
 
-  it.each(['/v1/scores', '/v1/sessions', '/v1/access', '/v1/administrator', 'https://elsewhere.example.test/v1/admin/x'])(
+  it.each(['/v1/scores', '/v1/sessions', '/v1/access', '/v1/administrator', 'https://elsewhere.example.test/v1/admin/x',
+    // fetch resolves dot segments, plain or encoded, so these would reach a student route.
+    '/v1/admin/../scores', '/v1/admin/%2e%2e/scores', '/v1/admin/%2E%2E/sessions', '/v1/admin/.%2e/scores',
+    '/v1/admin/access-requests/../../scores', '/v1/admin/access-requests/%2e%2e/%2e%2e/scores?state=pending',
+    '/v1/admin\\..\\scores', '/v1/admin/access-requests/', '/v1/admin/access-requests#x', '/v1/admin/', '/v1/admin/other'])(
     'refuses to send %s, which is not an admin route',
     async (path) => {
       const { session, api } = setup('approved');
