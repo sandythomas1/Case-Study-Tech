@@ -297,7 +297,281 @@ def test_a_deletion_marker_blocks_the_create_inside_the_transaction(store):
     assert not store.client.collection("access").document(profile.uid).get().exists
 
 
-# #40: the history read against the real store.
+# #73: admin decisions and the queue against the real transaction and query.
+
+
+def emulator_client():
+    assert os.environ["FIRESTORE_EMULATOR_HOST"] in {"127.0.0.1:8085", "localhost:8085"}
+    return firestore.Client(
+        project="demo-casestudy-tech", credentials=AnonymousCredentials()
+    )
+
+
+def seed_access(client, state, requested_at, *, version=1, uid=None):
+    """A synthetic access record as #72 creates it, in a given state (synthetic data only)."""
+    uid = uid or f"admin-{uuid4().hex}"
+    client.collection("access").document(uid).set(
+        {
+            "display_name": "Synthetic Student",
+            "email": f"{uid}@test.invalid",
+            "state": state,
+            "requested_at": requested_at,
+            "decided_at": None,
+            "version": version,
+        }
+    )
+    return uid
+
+
+def access_doc(store, uid):
+    return store.client.collection("access").document(uid).get()
+
+
+ADMIN = "admin-owner"
+
+
+def test_a_valid_decision_updates_state_time_version_and_log_only(store):
+    from cst_accounts.domain import AccessState, Decision
+
+    uid = seed_access(store.client, "pending", datetime.now(UTC) - timedelta(hours=1))
+    before = access_doc(store, uid).to_dict()
+    now = datetime.now(UTC)
+
+    result = store.decide_access(uid, Decision.APPROVE, 1, ADMIN, now)
+
+    assert (result.state, result.version) == (AccessState.APPROVED, 2)
+    after = access_doc(store, uid).to_dict()
+    assert after["state"] == "approved"
+    assert after["version"] == 2
+    assert abs(after["decided_at"] - now) < timedelta(milliseconds=1)
+    # The name, email and request time are never rewritten (TM-5).
+    for unchanged in ("display_name", "email", "requested_at"):
+        assert after[unchanged] == before[unchanged]
+    [entry] = after["decisions"]
+    assert set(entry) == {"action", "at", "by"}
+    assert (entry["action"], entry["by"]) == ("approve", ADMIN)
+    assert store.access_state(uid) is AccessState.APPROVED
+
+
+def test_an_invalid_transition_through_the_transaction_changes_nothing(store):
+    from cst_accounts.domain import Decision, InvalidTransition
+
+    uid = seed_access(store.client, "pending", datetime.now(UTC))
+    before = access_doc(store, uid)
+
+    with pytest.raises(InvalidTransition):
+        store.decide_access(uid, Decision.REVOKE, 1, ADMIN, datetime.now(UTC))
+
+    after = access_doc(store, uid)
+    assert after.to_dict() == before.to_dict()
+    assert after.update_time == before.update_time
+
+
+def test_a_stale_version_is_a_conflict_and_the_record_is_unchanged(store):
+    from cst_accounts.domain import Decision, VersionConflict
+
+    uid = seed_access(store.client, "pending", datetime.now(UTC), version=3)
+    before = access_doc(store, uid)
+
+    for stale in (1, 2, 4):
+        with pytest.raises(VersionConflict):
+            store.decide_access(uid, Decision.APPROVE, stale, ADMIN, datetime.now(UTC))
+
+    after = access_doc(store, uid)
+    assert after.to_dict() == before.to_dict()
+    assert after.update_time == before.update_time
+
+
+def test_concurrent_decisions_with_one_version_let_exactly_one_win(store):
+    from concurrent.futures import ThreadPoolExecutor
+
+    from cst_accounts.domain import Decision, Unavailable, VersionConflict
+
+    uid = seed_access(store.client, "pending", datetime.now(UTC))
+    decisions = [Decision.APPROVE, Decision.DENY] * 4
+
+    def attempt(decision):
+        try:
+            return store.decide_access(uid, decision, 1, ADMIN, datetime.now(UTC))
+        except (VersionConflict, Unavailable) as error:
+            return type(error).__name__
+
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        results = list(pool.map(attempt, decisions))
+
+    winners = [result for result in results if not isinstance(result, str)]
+    assert len(winners) == 1
+    assert {result for result in results if isinstance(result, str)} <= {
+        "VersionConflict",
+        "Unavailable",
+    }
+    stored = access_doc(store, uid).to_dict()
+    assert stored["version"] == 2
+    assert len(stored["decisions"]) == 1
+    assert stored["state"] == winners[0].state.value
+
+
+def test_the_decision_log_keeps_the_twenty_newest_entries(store):
+    from cst_accounts.domain import Decision
+
+    uid = seed_access(store.client, "pending", datetime.now(UTC))
+    start = datetime.now(UTC)
+    store.decide_access(uid, Decision.APPROVE, 1, ADMIN, start)
+    # 24 more: revoke, re-approve, revoke, ... (25 decisions in all).
+    for n in range(2, 26):
+        action = Decision.REVOKE if n % 2 == 0 else Decision.APPROVE
+        store.decide_access(uid, action, n, ADMIN, start + timedelta(seconds=n))
+
+    stored = access_doc(store, uid).to_dict()
+    assert stored["version"] == 26
+    entries = stored["decisions"]
+    assert len(entries) == 20
+    assert all(set(entry) == {"action", "at", "by"} for entry in entries)
+    assert all(entry["by"] == ADMIN for entry in entries)
+    # Oldest trimmed: the entries are decisions 6..25, oldest first.
+    assert [entry["at"] for entry in entries] == [
+        start + timedelta(seconds=n) for n in range(6, 26)
+    ]
+    assert entries[-1]["action"] == "approve"
+    assert store.access_state(uid).value == "approved"
+
+
+def test_a_decision_after_erasure_is_not_found_and_recreates_nothing(store):
+    from cst_accounts.domain import Decision, RequestNotFound
+
+    uid = seed_access(store.client, "approved", datetime.now(UTC), version=2)
+    store.erase_student_data(uid)
+
+    with pytest.raises(RequestNotFound):
+        store.decide_access(uid, Decision.REVOKE, 2, ADMIN, datetime.now(UTC))
+
+    assert not access_doc(store, uid).exists
+
+
+def test_a_decision_on_an_account_being_deleted_is_refused_with_no_change(store):
+    from cst_accounts.domain import Decision, DeletionPending
+
+    uid = seed_access(store.client, "pending", datetime.now(UTC))
+    store.request_deletion(uid, datetime.now(UTC))
+    before = access_doc(store, uid)
+
+    with pytest.raises(DeletionPending):
+        store.decide_access(uid, Decision.APPROVE, 1, ADMIN, datetime.now(UTC))
+
+    after = access_doc(store, uid)
+    assert after.to_dict() == before.to_dict()
+    assert after.update_time == before.update_time
+
+
+@pytest.mark.parametrize(
+    "record",
+    [
+        {"state": "approved"},  # a hand-made legacy record
+        {"state": "pending", "requested_at": "2026-12-01", "version": 1},
+        {"state": "pending", "version": "1"},
+    ],
+)
+def test_a_decision_on_a_malformed_record_fails_closed(store, record):
+    from cst_accounts.domain import Decision, Unavailable
+
+    uid = f"admin-malformed-{uuid4().hex}"
+    ref = store.client.collection("access").document(uid)
+    ref.set(record)
+    with pytest.raises(Unavailable):
+        store.decide_access(uid, Decision.APPROVE, 1, ADMIN, datetime.now(UTC))
+    assert ref.get().to_dict() == record
+
+
+def test_erasure_removes_the_record_together_with_its_decisions(store):
+    from cst_accounts.domain import AccessState, Decision
+
+    uid = seed_access(store.client, "pending", datetime.now(UTC))
+    store.decide_access(uid, Decision.APPROVE, 1, ADMIN, datetime.now(UTC))
+    store.decide_access(uid, Decision.REVOKE, 2, ADMIN, datetime.now(UTC))
+    assert len(access_doc(store, uid).to_dict()["decisions"]) == 2
+
+    store.erase_student_data(uid)
+
+    assert not access_doc(store, uid).exists
+    assert store.access_state(uid) is AccessState.MISSING
+
+
+def test_a_revoke_keeps_the_students_scores(store):
+    from cst_accounts.domain import AccessState, Decision
+
+    uid = seed_access(store.client, "approved", datetime.now(UTC), version=2)
+    store.client.collection("students").document(uid).collection("scores").document(
+        "one"
+    ).set(stored_record("routine_intake"))
+
+    store.decide_access(uid, Decision.REVOKE, 2, ADMIN, datetime.now(UTC))
+
+    assert store.access_state(uid) is AccessState.DENIED
+    assert [record["record_id"] for record in store.scores(uid)] == ["one"]
+
+
+def all_pages(store, state, limit):
+    from cst_accounts.domain import AccessState
+
+    filter_state = None if state == "all" else AccessState(state)
+    pages, after = [], None
+    while True:
+        page = store.list_access_requests(filter_state, limit, after)
+        assert len(page.records) <= limit
+        pages.append(page)
+        if page.next is None:
+            return pages
+        after = page.next
+
+
+@pytest.fixture(scope="module")
+def seeded_queue():
+    """60 synthetic records across the three states, one shared time per state for a tie."""
+    client = emulator_client()
+    base = datetime.now(UTC) - timedelta(days=1)
+    run = uuid4().hex[:8]
+    seeded = {}
+    for n in range(60):
+        state = ("pending", "approved", "denied")[n % 3]
+        # Records 0, 3 and 6 share one time (pending ties); so do 1 and 4 (approved).
+        if n in {0, 3, 6}:
+            at = base
+        elif n in {1, 4}:
+            at = base - timedelta(seconds=1)
+        else:
+            at = base - timedelta(minutes=n)
+        uid = seed_access(client, state, at, uid=f"queue-{run}-{n:02d}")
+        seeded[uid] = (state, at)
+    yield seeded
+    client.close()
+
+
+@pytest.mark.parametrize("state", ["pending", "approved", "denied", "all"])
+def test_paging_is_newest_first_tied_by_uid_with_no_gap_or_duplicate(
+    store, seeded_queue, state
+):
+    pages = all_pages(store, state, limit=7)
+    listed = [record for page in pages for record in page.records]
+    keys = [(record.requested_at, record.uid) for record in listed]
+
+    # The whole queue, including other tests' records, is in strict newest-first order.
+    assert keys == sorted(keys, reverse=True)
+    assert len(set(keys)) == len(keys)
+    if state != "all":
+        assert {record.state.value for record in listed} == {state}
+    mine = [record.uid for record in listed if record.uid in seeded_queue]
+    expected = sorted(
+        (uid for uid, (s, _) in seeded_queue.items() if state in {"all", s}),
+        key=lambda uid: (seeded_queue[uid][1], uid),
+        reverse=True,
+    )
+    assert mine == expected
+    # Each tie (records 0, 3, 6 and records 1, 4) is broken by UID, descending.
+    for tie in ({0, 3, 6}, {1, 4}):
+        tied = [uid for uid in mine if int(uid[-2:]) in tie]
+        assert tied == sorted(tied, reverse=True)
+        if state == "all":
+            assert len(tied) == len(tie)
 
 
 def test_history_reads_newest_first_and_skips_a_malformed_record(store):

@@ -79,7 +79,8 @@ file differ, this file records the decisions and the code as built (plan PA-11).
    gateway user info and caller-supplied UIDs are never trusted.
    Before approval, only access state, request access, sign-out and deletion are reachable. A
    request emails the owner (#74), who decides in the admin queue (#73, #76). The admin is server
-   configuration, never a client claim.
+   configuration, never a client claim. The admin routes use the server-configured admin guard
+   instead of the approval check (owner, 2026-12-18, #73).
 3. **Practice turn (AD-1).** The app sends the student's turn (audio or text) together with the
    signed state from the previous reply. Before doing anything else, the session service checks the
    signature, that the state belongs to the verified UID, and that the time limit has not passed.
@@ -164,7 +165,7 @@ Do not replace these without an owner decision and a new decision record.
 | Audio, transcript, excerpts, narrative feedback | App memory during the session and report view, including the signed state; request bodies in transit; service memory while processing; the speech provider and Agent Platform under written zero-retention terms | Firestore (except the saved transcript in the next row), any database or cache, logs, analytics, crash reports, test fixtures, an external session store, device storage |
 | Saved transcript of a completed session (POLICY DAT-1) | Firestore under the owner's UID, encrypted by the grading service with a Cloud KMS key; decrypted only by the accounts service for its owner; the app while the student reviews it; a file the student chooses to export | Any other student, the admin or any human principal, any model or vendor, an eval or calibration set, logs, the development project (as real data) |
 | Score record: overall and category scores, completion time, crisis safety result | Firestore under the owner's UID; the app. A labeled demo sample (`sample: true`, POLICY SCO-10) only in the development project, under the demo student | Any other student; the admin. A sample: the production project, any real student |
-| Access record: display name, Google email, state, times | Firestore (server-only); the admin queue; the owner's email (name and email only) | Logs; any account other than its owner and the admin |
+| Access record: display name, Google email, state, times, version, up to 20 decision entries (action, time, admin UID; owner, 2026-12-18, #73), erased with the account | Firestore (server-only); the admin queue; the owner's email (name and email only) | Logs; any account other than its owner and the admin |
 | Grading record: session id, creation and expiry times | The `grading-records` Firestore database (server-only, TTL-deleted) | Any UID, reason, conduct label or session content; any client |
 | Firebase ID token | App memory; request headers | Disk on any platform, logs |
 | Refresh token | Native SecureStore; web memory | Logs, web storage |

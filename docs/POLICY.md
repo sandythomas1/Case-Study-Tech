@@ -148,8 +148,10 @@ or technical jargon (SDD §6.3).
   session content may live is fixed in `docs/ARCHITECTURE.md` §7.
 - DAT-2. The server keeps only these per student: score records (§2, including the demo student's
   labeled samples in the development project, SCO-10), saved transcripts (DAT-1), and
-  one access request holding the Google display name, Google email, state, and request and decision
-  times (**owner, 2026-10-31**). Each stays until it expires or the account is deleted. During a
+  one access request holding the Google display name, Google email, state, request and decision
+  times, a version, and up to 20 decision entries (action, time, admin UID), erased with the
+  account (**owner, 2026-10-31; decision entries owner, 2026-12-18, #73**). Each stays until it
+  expires or the account is deleted. During a
   deletion, a marker keyed by UID holds only the request, deadline and progress times. It is removed
   two hours after the deletion completes. Per session, not per student, a grading record keyed by
   the random session id holds only its creation and expiry times: no UID, no reason and no session
@@ -192,7 +194,8 @@ system-design-course invite flow.
   cannot re-request or trigger more email.
 - ACC-7. Approval is enforced by every protected API and by the database rules, not only by the UI.
   It is checked on every protected request, with no cached approval, so a revoke applies on the next
-  request. A failed access check fails closed, never as approved.
+  request. A failed access check fails closed, never as approved. The admin routes use the
+  server-configured admin guard instead (owner, 2026-12-18, #73).
 - ACC-8. Revoking access does not delete scores. Only account deletion does (DAT-3).
 - ACC-9. The same gate runs in every environment. Development uses approved test accounts.
 

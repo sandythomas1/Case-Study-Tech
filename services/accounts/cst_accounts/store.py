@@ -1,7 +1,9 @@
 """Owner-scoped Firestore reads, access records and durable deletion requests."""
 
+import re
 from collections.abc import Iterator
 from contextlib import contextmanager
+from dataclasses import replace
 from datetime import datetime, timedelta
 
 from google.api_core.exceptions import AlreadyExists, GoogleAPICallError
@@ -9,18 +11,33 @@ from google.cloud import firestore
 from google.cloud.firestore_v1.base_query import FieldFilter
 
 from .domain import (
+    MAX_DECISION_ENTRIES,
+    UID_PATTERN,
     AccessDenied,
+    AccessPage,
+    AccessRecord,
     AccessState,
+    Decision,
     DeletionPending,
     DeletionRequest,
+    ListCursor,
     Profile,
+    RequestNotFound,
     Unavailable,
+    VersionConflict,
+    next_state,
 )
 
 # Server-only collection (infra/firestore.rules denies every client read and
 # write). One document per account, keyed by the verified UID.
 ACCESS = "access"
 _STORED_STATES = {AccessState.PENDING, AccessState.APPROVED, AccessState.DENIED}
+# The admin queue query (#73): `state ==` (left out for "all"), then these orders. The
+# composite index `google_firestore_index.access_queue` in infra/accounts/main.tf must
+# match: state ASCENDING, then these fields (tests/test_admin_access.py checks it).
+QUEUE_FILTER_FIELD = "state"
+QUEUE_ORDER = (("requested_at", "DESCENDING"), ("__name__", "DESCENDING"))
+_DECISION_KEYS = frozenset({"action", "at", "by"})
 
 
 def _stored_state(data: dict[str, object] | None) -> AccessState:
@@ -30,6 +47,25 @@ def _stored_state(data: dict[str, object] | None) -> AccessState:
         return AccessState(state)
     # Never guess: an unreadable record is an outage, not an approval.
     raise Unavailable()
+
+
+def _listed_record(uid: str, data: dict[str, object]) -> AccessRecord:
+    """A queue record, or Unavailable when it, or its id, is malformed."""
+    if re.fullmatch(UID_PATTERN, uid) is None:
+        # Not decidable (TM-9), and no cursor could resume after it.
+        raise Unavailable()
+    return AccessRecord.from_stored(uid, data)
+
+
+def _decision_entries(stored: object) -> list[dict[str, object]]:
+    """The stored decision log, or Unavailable when it is malformed (TM-8)."""
+    if stored is None:
+        return []
+    if not isinstance(stored, list) or not all(
+        isinstance(entry, dict) and set(entry) == _DECISION_KEYS for entry in stored
+    ):
+        raise Unavailable()
+    return list(stored)
 
 
 @contextmanager
@@ -116,6 +152,92 @@ class FirestoreAccounts:
         if state is AccessState.MISSING:
             raise Unavailable()  # Nothing was written: an outage, never a guess.
         return state
+
+    def list_access_requests(
+        self, state: AccessState | None, limit: int, after: ListCursor | None
+    ) -> AccessPage:
+        """One page of the admin queue (#73, TM-10): newest request first, ties by UID.
+
+        Reads ``limit + 1`` documents; the extra one only says another page exists. A
+        malformed record is skipped and counted, never guessed at (TM-12).
+        """
+        query = self.client.collection(ACCESS).order_by(
+            QUEUE_ORDER[0][0], direction=QUEUE_ORDER[0][1]
+        )
+        query = query.order_by(QUEUE_ORDER[1][0], direction=QUEUE_ORDER[1][1])
+        if state is not None:
+            query = query.where(
+                filter=FieldFilter(QUEUE_FILTER_FIELD, "==", state.value)
+            )
+        if after is not None:
+            # Values only: the cursor never names a document to read (TM-11).
+            query = query.start_after(
+                {"requested_at": after.requested_at, "__name__": after.uid}
+            )
+        with storage_operation():
+            documents = list(query.limit(limit + 1).stream())
+        window = documents[:limit]
+        records: list[AccessRecord] = []
+        for document in window:
+            try:
+                records.append(_listed_record(document.id, document.to_dict() or {}))
+            except Unavailable:
+                continue
+        following = None
+        if len(documents) > limit:
+            if not records:
+                # A full page with nothing readable leaves no place to resume: fail
+                # closed rather than hide the rest of the queue.
+                raise Unavailable()
+            last = records[-1]
+            following = ListCursor(requested_at=last.requested_at, uid=last.uid)
+        return AccessPage(tuple(records), following, skipped=len(window) - len(records))
+
+    def decide_access(
+        self, uid: str, decision: Decision, version: int, admin_uid: str, now: datetime
+    ) -> AccessRecord:
+        """Apply one decision in one transaction that never creates a record (TM-5).
+
+        The access record and the deletion marker are read together, so an erasure or a
+        deletion request that lands in parallel wins: ``update`` fails on a missing
+        document instead of writing the name and email back (DAT-3).
+        """
+        ref = self.client.collection(ACCESS).document(uid)
+        marker = self.client.collection("account_deletions").document(uid)
+
+        @firestore.transactional
+        def decide_once(transaction: firestore.Transaction) -> AccessRecord:
+            snapshot = ref.get(transaction=transaction)
+            deleting = marker.get(transaction=transaction).exists
+            if not snapshot.exists:
+                raise RequestNotFound()
+            data = snapshot.to_dict() or {}
+            record = AccessRecord.from_stored(uid, data)
+            entries = _decision_entries(data.get("decisions"))
+            if deleting:
+                raise DeletionPending()
+            # Before the transition: a stale client's view of the state is stale too.
+            if version != record.version:
+                raise VersionConflict()
+            state = next_state(record.state, decision)
+            # `by` is the verified caller and `at` the server clock (TM-8).
+            entries.append({"action": decision.value, "at": now, "by": admin_uid})
+            # Never the name, email or requested_at (TM-5).
+            transaction.update(
+                ref,
+                {
+                    "state": state.value,
+                    "decided_at": now,
+                    "version": record.version + 1,
+                    "decisions": entries[-MAX_DECISION_ENTRIES:],
+                },
+            )
+            return replace(
+                record, state=state, decided_at=now, version=record.version + 1
+            )
+
+        with storage_operation():
+            return decide_once(self.client.transaction())
 
     def scores(self, uid: str) -> list[dict[str, object]]:
         with storage_operation():
