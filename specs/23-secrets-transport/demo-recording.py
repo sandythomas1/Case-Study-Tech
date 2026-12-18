@@ -31,9 +31,7 @@ DIST = CLIENT / "dist"
 PYTHON = sys.executable
 BASH = os.environ.get("BASH_BIN", "C:/Program Files/Git/bin/bash.exe" if os.name == "nt" else "bash")
 VENDOR_CHECK = "scripts/ci/check_client_vendor_free.py"
-# GIT_ATTR_NOSYSTEM: Git for Windows converts .docx to text in a diff and stops when it can't, which
-# cuts the history scan short. The Linux runner has no such converter.
-BASE_ENV = {k: v for k, v in os.environ.items() if k != "VIRTUAL_ENV"} | {"GIT_ATTR_NOSYSTEM": "1"}
+BASE_ENV = {k: v for k, v in os.environ.items() if k != "VIRTUAL_ENV"}
 KEY_CHARS = string.ascii_letters + string.digits + "-_"
 ANSI = re.compile(r"\x1b\[[0-9;]*m")
 
@@ -76,7 +74,7 @@ def gitleaks(mode: str, source: Path, leaks: int) -> list[str]:
 def scene_plain_http() -> list[Block]:
     out = run([PYTHON, "-I", "infra/accounts/check_gateway.py"], expect=0)
     plain = [line for line in out if line.startswith("PASS http://")]
-    assert len(plain) >= 3 and all("refused or redirected" in line for line in plain), out
+    assert len(plain) >= 3 and all(re.search(r"redirected to HTTPS|refused", line) for line in plain), out
     return [("$ python infra/accounts/check_gateway.py   # live, read-only, no credential",
              [*plain, out[-1]])]
 
@@ -149,7 +147,7 @@ def scene_server_keys() -> list[Block]:
 
 
 SCENES = [
-    ("AC1 · Plain HTTP is redirected to HTTPS (301, 302), or refused without a credential (403)",
+    ("AC1 · Plain HTTP: public hosts redirect to HTTPS, private services refuse it without a credential",
      scene_plain_http),
     ("AC2 · The repository history and the web, Android and iOS bundles are clean", scene_clean),
     ("AC2 · A fake key packed into a compiled bundle: gitleaks misses it, the new check fails",

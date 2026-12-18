@@ -67,6 +67,24 @@ class RunGitleaksTest(unittest.TestCase):
         self.assertIn("INF message", result.stdout)
         self.assertIn("attr=1", result.stdout)
 
+    def test_tee_never_hides_a_failure(self) -> None:
+        for name, level, code, tee in (("leak, output lost", "WRN", 1, "cat > /dev/null"),
+                                       ("leak, tee fails", "WRN", 1, "cat > /dev/null; exit 1"),
+                                       ("clean, tee fails", "INF", 0, "cat > /dev/null; exit 1")):
+            with self.subTest(name), tempfile.TemporaryDirectory() as tmp:
+                assert BASH is not None
+                (Path(tmp) / "source").mkdir()
+                for tool, body in (("gitleaks", FAKE), ("tee", f"#!/usr/bin/env bash\n{tee}\n")):
+                    (Path(tmp) / tool).write_text(body, encoding="utf-8", newline="\n")
+                    (Path(tmp) / tool).chmod(0o755)
+                result = subprocess.run(
+                    [BASH, "-c", 'export GITLEAKS_BIN="$PWD/gitleaks" PATH="$PWD:$PATH"; '
+                     'bash "$1" dir "$PWD/source"', "run", _SCRIPT.as_posix()],
+                    cwd=tmp, check=False, capture_output=True, text=True, timeout=60,
+                    env={**os.environ, "FAKE_LEVEL": level, "FAKE_EXIT": str(code)},
+                )
+                self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+
     def test_an_unknown_mode_is_refused(self) -> None:
         self.assertEqual(self.run_script("tree", "INF", 0).returncode, 2)
 

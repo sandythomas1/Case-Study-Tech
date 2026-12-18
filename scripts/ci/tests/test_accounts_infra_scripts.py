@@ -59,6 +59,17 @@ class PlaintextTest(unittest.TestCase):
             connection.return_value.request.assert_called_once_with("GET", "/health")
             connection.return_value.close.assert_called_once()
 
+    def test_a_403_stops_the_check_unless_the_service_is_private(self) -> None:
+        with (
+            mock.patch.object(gateway.http.client, "HTTPConnection") as connection,
+            redirect_stdout(io.StringIO()) as output,
+        ):
+            connection.return_value.getresponse.return_value.status = 403
+            with self.assertRaisesRegex(SystemExit, "HTTP 403"):
+                gateway.check_plaintext(f"https://{HOST}")
+            gateway.check_plaintext(f"https://{HOST}", private=True)
+        self.assertEqual(output.getvalue(), f"PASS http://{HOST}: plain HTTP refused (HTTP 403)\n")
+
 
 class KeyIdTest(unittest.TestCase):
     def test_the_server_key_and_its_replacements_are_accepted(self) -> None:

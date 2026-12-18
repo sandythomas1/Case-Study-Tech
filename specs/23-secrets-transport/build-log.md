@@ -8,3 +8,5 @@
 - Dispatches: security-reviewer (audit; the diff handles key patterns, a secret-copy script and logging of credentials) and qa-tester (independent proof of AC1–AC3, including trying to get a key past the check). Policy-reviewer: the diff touches logging tests and secrets docs; asked to check RC-06 and the scope boundary with #104 and #120.
 - Review round 1: no Critical or High. One policy blocker (the `latest` rule conflicted with #104) and 13 lower findings fixed; two accepted with reasons. See review.md.
 - Fix-round recheck: qa-tester (changed parts, re-recorded demo) and security-reviewer (rewritten runbook only).
+- Review round 2: QA PASS on all ACs and R1–R6; security's two Mediums closed, six new Lows fixed. Demo re-recorded at 258a058 and checked by the Lead.
+- Dispatches: 5 (security 2, QA 2, policy 1).
