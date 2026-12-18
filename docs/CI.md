@@ -114,6 +114,12 @@ In **Settings → Rules → Rulesets**, for each of the `dev`, `staging` and `ma
   `.gitleaks.toml` planted elsewhere is ignored.
 - `--gitleaks-ignore-path .github/.gitleaksignore` is the only intended ignore file.
   `--ignore-gitleaks-allow` disables inline `gitleaks:allow` comments.
+- It fails when gitleaks logs an error, because gitleaks can stop partway through the history and
+  still exit 0 (#23).
+- It can't see a Google key inside a compiled Android or iOS bundle. The gitleaks rule needs a quote,
+  space or line end after the key, and Hermes packs strings with nothing between them.
+  `scripts/ci/check_client_vendor_free.py` covers that case by matching the credential's own shape in
+  every exported bundle (#23).
 - It refuses to scan if a `.gitleaksignore` exists at the scan root, because gitleaks 8.30.1
   still reads that file. The synthetic-fixture check also fails on any tracked `.gitleaks.toml` or
   `.gitleaksignore` outside `.github/`.
