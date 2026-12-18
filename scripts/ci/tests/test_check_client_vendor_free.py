@@ -102,6 +102,14 @@ class ScanTest(unittest.TestCase):
                 )
                 self.assertEqual([f.rule for f in checker.scan_file(bundle)], [rule])
 
+    def test_a_credential_in_a_utf16_string_is_caught_once(self) -> None:
+        for rule, credential in CREDENTIALS.items():
+            for encoding in ("utf-16-le", "utf-16-be"):
+                with self.subTest(rule, encoding=encoding), tempfile.TemporaryDirectory() as tmp:
+                    bundle = Path(tmp) / "index.hbc"
+                    bundle.write_bytes(b"\xc6\x1f" + f"caf\u00e9{credential}x".encode(encoding))
+                    self.assertEqual([f.rule for f in checker.scan_file(bundle)], [rule])
+
     def test_credential_lookalikes_pass(self) -> None:
         clean = (
             "const short = 'AI" + "zaTooShort';\n"
@@ -113,12 +121,15 @@ class ScanTest(unittest.TestCase):
             path.write_text(clean, encoding="utf-8")
             self.assertEqual(checker.scan_file(path), [])
 
-    def test_node_modules_under_a_target_are_skipped(self) -> None:
+    def test_exported_package_assets_are_scanned(self) -> None:
+        # The web export ships files under dist/web/assets/node_modules. No target holds installed
+        # packages, so nothing is skipped.
         with tempfile.TemporaryDirectory() as tmp:
-            (Path(tmp) / "node_modules").mkdir()
-            (Path(tmp) / "node_modules" / "x.js").write_text(VIOLATIONS["Deepgram host"])
-            (Path(tmp) / "ok.ts").write_text("export {};\n")
-            self.assertEqual(checker.scan([Path(tmp)]), (1, []))
+            assets = Path(tmp) / "web" / "assets" / "node_modules"
+            assets.mkdir(parents=True)
+            (assets / "x.js").write_text(VIOLATIONS["Deepgram host"])
+            checked, findings = checker.scan([Path(tmp)])
+            self.assertEqual((checked, [f.rule for f in findings]), (1, ["Deepgram host"]))
 
 
 class MainTest(unittest.TestCase):

@@ -8,8 +8,10 @@ as bytes, so Hermes bytecode and source maps are covered too. Standard library o
 The credential rules back up the gitleaks scan of the same bundles (#23). gitleaks expects a
 quote, space or line end after a Google key, but Hermes packs its strings together with nothing
 between them, so a key compiled into an Android or iOS bundle passes gitleaks. These rules match
-the credential's own shape and need nothing around it. A key with no fixed shape (Deepgram's is
-plain hex) can't be matched this way; the host, SDK and public-variable rules cover that case.
+the credential's own shape and need nothing around it. They also run with the NUL bytes removed,
+because Hermes stores a string holding any non-ASCII character as UTF-16. A key with no fixed shape
+(Deepgram's is plain hex) can't be matched this way; the host, SDK and public-variable rules cover
+that case. A key that is split, reversed or encoded passes too: this catches accidents, not intent.
 
 A target that is missing, or a directory with no files, fails: a moved or empty export must not
 pass by finding nothing.
@@ -45,6 +47,8 @@ RULES: tuple[tuple[str, re.Pattern[bytes]], ...] = (
     ("Google speech host", re.compile(rb"speech\.googleapis", re.IGNORECASE)),
     ("Google speech SDK", re.compile(rb"@google-cloud/(speech|text-to-speech)", re.IGNORECASE)),
     ("public key variable", re.compile(rb"EXPO_PUBLIC_[A-Z0-9_]*(KEY|SECRET|TOKEN)[A-Z0-9_]*")),
+)
+CREDENTIAL_RULES: tuple[tuple[str, re.Pattern[bytes]], ...] = (
     ("Google API key", re.compile(rb"AIza[0-9A-Za-z_-]{35}")),
     ("Google OAuth client secret", re.compile(rb"GOCSPX-[0-9A-Za-z_-]{28}")),
     ("Google access token", re.compile(rb"ya29\.[0-9A-Za-z_-]{20}")),
@@ -71,7 +75,7 @@ def files_in(target: Path) -> Iterator[Path]:
         raise TargetError(f"{_shown(target)} does not exist")
     found = False
     for path in sorted(target.rglob("*")):
-        if path.is_file() and "node_modules" not in path.parts:
+        if path.is_file():
             found = True
             yield path
     if not found:
@@ -80,11 +84,22 @@ def files_in(target: Path) -> Iterator[Path]:
 
 def scan_file(path: Path) -> list[Finding]:
     data = path.read_bytes()
-    findings: list[Finding] = []
-    for rule, pattern in RULES:
-        for match in pattern.finditer(data):
-            findings.append(Finding(path, data.count(b"\n", 0, match.start()) + 1, rule))
+    findings = _matches(path, data, RULES + CREDENTIAL_RULES)
+    if b"\x00" in data:
+        caught = {finding.rule for finding in findings}
+        utf16 = _matches(path, data.replace(b"\x00", b""), CREDENTIAL_RULES)
+        findings += [finding for finding in utf16 if finding.rule not in caught]
     return findings
+
+
+def _matches(
+    path: Path, data: bytes, rules: tuple[tuple[str, re.Pattern[bytes]], ...]
+) -> list[Finding]:
+    return [
+        Finding(path, data.count(b"\n", 0, match.start()) + 1, rule)
+        for rule, pattern in rules
+        for match in pattern.finditer(data)
+    ]
 
 
 def scan(targets: list[Path]) -> tuple[int, list[Finding]]:

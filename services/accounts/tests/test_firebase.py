@@ -108,7 +108,8 @@ def _unreachable(request):
 @pytest.mark.parametrize("handler", [_refused, _unreachable])
 def test_the_api_key_and_the_tokens_never_reach_a_log(handler, caplog, capfd):
     secrets = ("test-project-key", "google-credential", "student-refresh-token")
-    # The client's own INFO and DEBUG lines are what would carry a header or a body.
+    # Covers the adapter's own logs and errors. The mock transport skips httpcore, whose DEBUG
+    # lines would carry headers, so its level is asserted below.
     caplog.set_level(logging.DEBUG)
     with httpx.Client(transport=httpx.MockTransport(handler)) as client:
         provider = FirebaseIdentity(
@@ -121,6 +122,8 @@ def test_the_api_key_and_the_tokens_never_reach_a_log(handler, caplog, capfd):
             with pytest.raises((Rejected, Unavailable)) as error:
                 attempt()
             assert not any(secret in str(error.value) for secret in secrets)
+    for name in ("httpx", "httpcore"):
+        assert logging.getLogger(name).getEffectiveLevel() >= logging.WARNING
     out, err = capfd.readouterr()
     logged = out + err + caplog.text
     assert not any(secret in logged for secret in secrets)

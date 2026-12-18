@@ -6,3 +6,5 @@
 - Lead decision (L1): fix in `check_client_vendor_free.py`, which CI already runs over the same exports, not with a custom gitleaks rule. A gitleaks config change is an owner decision and lives in `.github/`.
 - No implementer, architect or devops: small, well-understood change, written by the Lead test-first where it adds logic.
 - Dispatches: security-reviewer (audit; the diff handles key patterns, a secret-copy script and logging of credentials) and qa-tester (independent proof of AC1–AC3, including trying to get a key past the check). Policy-reviewer: the diff touches logging tests and secrets docs; asked to check RC-06 and the scope boundary with #104 and #120.
+- Review round 1: no Critical or High. One policy blocker (the `latest` rule conflicted with #104) and 13 lower findings fixed; two accepted with reasons. See review.md.
+- Fix-round recheck: qa-tester (changed parts, re-recorded demo) and security-reviewer (rewritten runbook only).

@@ -14,13 +14,15 @@ Issue: https://github.com/sandythomas1/Case-Study-Tech/issues/23 (source of trut
 - R1. The bundle scan must catch a key compiled into an Android or iOS bundle. The pinned gitleaks does not:
   Hermes packs strings end to end and the gitleaks Google-key rule needs a delimiter after the key.
 - R2. A static test keeps the gateway HTTPS-only, every gateway and Terraform URL HTTPS, every key-like
-  server setting on Secret Manager at `latest`, and every secret value out of Terraform.
-- R3. The live check script proves plain HTTP is refused or redirected on the gateway, the web app and the
-  private accounts service.
+  server setting on Secret Manager (any version; #104 will pin them), and every secret version and key value
+  out of the Terraform configuration. Terraform state still holds the identity key (#104).
+- R3. The live check script proves plain HTTP is redirected on the gateway and the web app, and refused
+  without a credential on the three private services.
 - R4. A runbook rotates each provider key with no client release; the identity-key script accepts a
   replacement key's id.
 - R5. A test proves the server's API key and the Google and refresh tokens reach no log on a provider
   refusal or a network failure.
+- R6. A gitleaks scan that could not read everything fails instead of passing.
 
 ## Acceptance criteria (from the Issue)
 - AC1. Plain HTTP requests are rejected or redirected.
