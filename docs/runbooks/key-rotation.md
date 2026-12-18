@@ -34,7 +34,8 @@ Both keys exist side by side until the new one is proven. Terraform makes the ne
 2. **Plan and apply it** with the live values, as in
    [the accounts README](../../infra/accounts/README.md). Always pass the live `image`, `admin_uid` and
    `session_service_url`. A plan without `admin_uid` clears the admin, and every admin call is then
-   refused. The plan must say **1 to add, 0 to destroy**. If it destroys or replaces anything, stop.
+   refused. The plan must say **1 to add, 0 to change, 0 to destroy**. The one change you may accept is
+   the removal of an old `key-rotation` label. If it changes, destroys or replaces anything else, stop.
    The new key's value is stored in the private Terraform state, as the old one's is (#104).
 3. **Copy it into Secret Manager.** The value stays in memory and is never printed.
 
@@ -50,13 +51,21 @@ Both keys exist side by side until the new one is proven. Terraform makes the ne
    ```
 
    The next `infra/accounts` plan shows that label's removal. Apply it or leave it.
-5. **Check it before you retire anything.** All four must hold:
+5. **Check it before you retire anything.** All five must hold:
+   - The new key is the one in use. The newest version is enabled and was created **before** the
+     serving revision. The other checks also pass on the old key, so don't skip this one.
+
+     ```powershell
+     gcloud.cmd secrets versions list accounts-identity-api-key --project=casestudy-tech-dev-2e03d0
+     gcloud.cmd run revisions list --service=accounts --region=us-central1 --project=casestudy-tech-dev-2e03d0 --sort-by="~metadata.creationTimestamp" --limit=1
+     ```
+
    - The newest revision serves 100% of traffic. After a manual rollback, traffic stays on the older
-     revision, which still uses the old key. In that case, send traffic to the new one first
-     ([ci-deploy.md](ci-deploy.md#rollback)).
+     revision, which still uses the old key. The second command sends it back to the newest one.
 
      ```powershell
      gcloud.cmd run services describe accounts --region=us-central1 --project=casestudy-tech-dev-2e03d0 --format="yaml(status.latestReadyRevisionName,status.traffic)"
+     gcloud.cmd run services update-traffic accounts --to-latest --region=us-central1 --project=casestudy-tech-dev-2e03d0
      ```
 
    - `python infra/accounts/check_gateway.py` passes.
@@ -73,11 +82,14 @@ Both keys exist side by side until the new one is proven. Terraform makes the ne
    ```
 
    Then remove the old `google_apikeys_key.identity` block in a reviewed change and point the
-   `identity_key_name` output at the new one. The plan must say **1 to destroy**, and it must name
-   `accounts-identity`, the old id.
+   `identity_key_name` output at the new one. The plan must say **0 to add, 1 to destroy**, and it must
+   name `accounts-identity`, the old id. The only change you may accept is the label from step 4.
 
 **To go back** before step 6, run step 3 with the old key's id, then step 4 with a new label. After
-step 6, `gcloud.cmd services api-keys undelete` restores a deleted key for 30 days.
+step 6, first restore the old key from the deleted keys on the Cloud console's Credentials page, which
+works for 30 days. Don't use `gcloud services api-keys undelete`: like `create`, it writes its whole
+response to the terminal. Then run steps 3 and 4 with the old id, and bring the key back under
+Terraform in a reviewed change.
 
 ## Session signing key
 

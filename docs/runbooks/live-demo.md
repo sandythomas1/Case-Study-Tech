@@ -29,7 +29,7 @@ deploys Hosting only. CI checks its own build, not this one, so deploy only if t
 ```powershell
 cd apps/student; npm ci; npm run export:web; cd ../..
 python scripts/ci/check_client_vendor_free.py apps/student/dist/web
-firebase.cmd deploy --only hosting --project casestudy-tech-dev-2e03d0
+if ($LASTEXITCODE -eq 0) { firebase.cmd deploy --only hosting --project casestudy-tech-dev-2e03d0 }
 ```
 
 Open the web app in one browser window with nothing else in it: no bookmarks bar, no other tabs and

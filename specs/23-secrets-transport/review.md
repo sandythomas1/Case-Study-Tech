@@ -19,4 +19,6 @@ Reviewers on afdc2e3: policy-reviewer, security-reviewer (audit), qa-tester. No 
 | 13 | QA | Low | Uppercase `HTTP://` and `.tf.json` files missed by the static test | Fixed |
 | 14 | Policy | Note | The private session and grading services were not probed | Fixed: both added |
 | 15 | Security | Low | The copy script does not check the key's API restrictions | Accepted: Terraform sets them, and the id is limited to this key and its numbered replacements |
+| 17 | Security recheck | Low | Runbook: `undelete` output, proof the new key is in use, in-place plan changes, restoring traffic; live-demo deployed even when the key check failed | Fixed |
+| 18 | Security recheck | Low | The partial-scan failure had no committed test | Fixed: `test_run_gitleaks.py` |
 | 16 | Security, QA | Low | Split, reversed or encoded keys, and Deepgram's plain hex, pass the scan | Accepted: documented in the script; the host, SDK and variable rules cover Deepgram |
