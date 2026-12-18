@@ -1,0 +1,4 @@
+focus: (body)
+announced (live regions):
+[|polite] Signing in…
+[alert|assertive] We couldn't load the scenarios. Please try again. If it keeps happening, check your internet connection.

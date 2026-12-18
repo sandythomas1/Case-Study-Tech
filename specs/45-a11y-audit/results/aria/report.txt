@@ -1,0 +1,92 @@
+# report (desktop 1280x800)
+
+## Chromium accessibility tree (CDP; honours inert)
+- RootWebArea "Your feedback report · CaseStudy Tech" [focusable, focused]
+  - main
+    - button "Back" [invalid=false, focusable]
+    - text: CaseStudy Tech
+    - text: PRACTICE COMPLETE
+    - heading "Your feedback report" [focusable, focused, level=1]
+      - text: Your feedback report
+    - text: Routine intake with Jordan
+    - text: Written feedback only. Scores aren't available for this scenario yet while we check that they're reliable.
+    - heading "What you handled well" [level=2]
+      - text: What you handled well
+    - list
+      - listitem [level=1]
+        - text: Reflects the client's stress back in the client's own words.
+        - list
+          - listitem [level=2]
+            - text: You · turn 3: "It sounds like the new job has been weighing on you."
+          - listitem [level=2]
+            - text: You · turn 7: "So work follows you home, and rest is hard to find."
+    - heading "What to try next" [level=2]
+      - text: What to try next
+    - list
+      - listitem [level=1]
+        - text: Ask one more open question about sleep before moving to planning.
+        - list
+          - listitem [level=2]
+            - text: You · turn 5: "What does a typical evening look like for you right now?"
+    - text: This is developmental feedback on a practice conversation. It is not a grade, it is not a validated assessment, and it does not measure clinical competence.
+    - heading "About this feedback" [level=2]
+      - text: About this feedback
+    - list
+      - listitem [level=1]
+        - text: • Scores aren't available for this scenario yet.
+      - listitem [level=1]
+        - text: • This report has no overall score.
+      - listitem [level=1]
+        - text: • The rubric behind this feedback is still a draft and hasn't been approved.
+    - text: No score was saved from this practice, so it won't appear in your score history.
+    - text: Rubric version 1.1.0 (draft) · Scoring rules version 1.0.0
+    - text: Based on 12 turns of your conversation
+    - text: Feedback written by AI (live-grader)
+    - text: For education and practice only. CaseStudy Tech doesn't serve real clients, diagnose, recommend treatment, or provide emergency services. It doesn't conduct a validated suicide-risk assessment, certify competence, 
+    - heading "Keep your reflection on your device" [level=2]
+      - text: Keep your reflection on your device
+    - text: Written feedback is temporary. Export a copy before leaving this report.
+    - button "Export report to device" [invalid=false, focusable]
+      - text: Export report to device
+    - button "Leave report" [invalid=false, focusable]
+      - text: Leave report
+    - button "Start a new practice" [invalid=false, focusable]
+      - text: Start a new practice
+
+## Live regions
+(none)
+
+## Unnamed controls
+(none)
+
+## Playwright ariaSnapshot (does not honour inert)
+- main:
+  - button "Back"
+  - text: CaseStudy Tech Practice complete
+  - heading "Your feedback report" [level=1]
+  - text: Routine intake with Jordan Written feedback only. Scores aren't available for this scenario yet while we check that they're reliable.
+  - heading "What you handled well" [level=2]
+  - list:
+    - listitem:
+      - text: Reflects the client's stress back in the client's own words.
+      - list:
+        - listitem: "You · turn 3: \"It sounds like the new job has been weighing on you.\""
+        - listitem: "You · turn 7: \"So work follows you home, and rest is hard to find.\""
+  - heading "What to try next" [level=2]
+  - list:
+    - listitem:
+      - text: Ask one more open question about sleep before moving to planning.
+      - list:
+        - listitem: "You · turn 5: \"What does a typical evening look like for you right now?\""
+  - text: This is developmental feedback on a practice conversation. It is not a grade, it is not a validated assessment, and it does not measure clinical competence.
+  - heading "About this feedback" [level=2]
+  - list:
+    - listitem: • Scores aren't available for this scenario yet.
+    - listitem: • This report has no overall score.
+    - listitem: • The rubric behind this feedback is still a draft and hasn't been approved.
+  - text: No score was saved from this practice, so it won't appear in your score history. Rubric version 1.1.0 (draft) · Scoring rules version 1.0.0 Based on 12 turns of your conversation Feedback written by AI (live-grader) For education and practice only. CaseStudy Tech doesn't serve real clients, diagnose, recommend treatment, or provide emergency services. It doesn't conduct a validated suicide-risk assessment, certify competence, or replace a licensed instructor or supervisor.
+  - heading "Keep your reflection on your device" [level=2]
+  - text: Written feedback is temporary. Export a copy before leaving this report.
+  - button "Export report to device"
+  - button "Leave report"
+  - button "Start a new practice"

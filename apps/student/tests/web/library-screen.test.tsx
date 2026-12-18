@@ -116,6 +116,14 @@ describe('the scenario library on the web', () => {
     expect(document.title).toBe('What would you like to practice? · CaseStudy Tech');
   });
 
+  it('puts its content in one main landmark (#45 B2)', async () => {
+    await openLibrary();
+    const mains = document.querySelectorAll('main, [role="main"]');
+    expect(mains).toHaveLength(1);
+    expect(mains[0].contains(document.querySelector('h1'))).toBe(true);
+    expect(mains[0].querySelectorAll('[data-testid="scenario-card"]')).toHaveLength(3);
+  });
+
   it('has no axe problems with the cards shown', async () => {
     await openLibrary();
     expect(document.querySelectorAll('[data-testid="scenario-card"]')).toHaveLength(3);

@@ -1,0 +1,35 @@
+# access-error (desktop 1280x800)
+
+## Chromium accessibility tree (CDP; honours inert)
+- RootWebArea "We couldn't check your access · CaseStudy Tech" [focusable, focused]
+  - main
+    - text: CaseStudy Tech
+    - heading "We couldn't check your access" [focusable, focused, level=1]
+      - text: We couldn't check your access
+    - alert [live=assertive]
+      - text: Please try again.
+      - text: If it keeps happening, check your internet connection.
+    - button "Try again" [invalid=false, focusable]
+      - text: Try again
+    - heading "Your account" [level=2]
+      - text: Your account
+    - button "Sign out" [invalid=false, focusable]
+      - text: Sign out
+    - button "Delete account" [invalid=false, focusable]
+      - text: Delete account
+
+## Live regions
+alert live=assertive
+
+## Unnamed controls
+(none)
+
+## Playwright ariaSnapshot (does not honour inert)
+- main:
+  - text: CaseStudy Tech
+  - heading "We couldn't check your access" [level=1]
+  - alert: Please try again. If it keeps happening, check your internet connection.
+  - button "Try again"
+  - heading "Your account" [level=2]
+  - button "Sign out"
+  - button "Delete account"

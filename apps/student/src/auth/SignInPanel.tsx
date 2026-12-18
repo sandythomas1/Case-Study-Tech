@@ -84,7 +84,7 @@ export function SignInPanel({ showPreviewNotice = false }: { showPreviewNotice?:
     wasBusy.current = busy;
   }, [busy, showsError]);
   return (
-    <SafeAreaView style={[styles.safeArea, wide ? styles.pageWide : styles.pageStacked]} edges={['top', 'left', 'right', 'bottom']}>
+    <SafeAreaView role="main" style={[styles.safeArea, wide ? styles.pageWide : styles.pageStacked]} edges={['top', 'left', 'right', 'bottom']}>
       <ScrollView contentContainerStyle={wide ? styles.scrollWide : styles.scrollStacked}>
         <View testID="sign-in-card" style={wide ? styles.cardWide : styles.cardStacked}>
           <View style={styles.brand}>

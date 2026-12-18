@@ -221,7 +221,7 @@ function StatusRow({ label, words, ready }: { label: string; words: string; read
 
 function Frame({ children }: { children: ReactNode }) {
   return (
-    <SafeAreaView style={pageStyles.safeArea} edges={['top', 'left', 'right', 'bottom']}>
+    <SafeAreaView role="main" style={pageStyles.safeArea} edges={['top', 'left', 'right', 'bottom']}>
       <ScrollView contentContainerStyle={[pageStyles.scroll, styles.centre]}>{children}</ScrollView>
     </SafeAreaView>
   );

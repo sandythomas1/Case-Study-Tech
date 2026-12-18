@@ -119,7 +119,7 @@ export function ReportScreen({ reading, scenario }: ReportScreenProps) {
   }
 
   return (
-    <SafeAreaView style={pageStyles.safeArea} edges={['top', 'left', 'right', 'bottom']}>
+    <SafeAreaView role="main" style={pageStyles.safeArea} edges={['top', 'left', 'right', 'bottom']}>
       {narrative ? <TopBar backButton={backButton} onBack={() => ask('scores', backButton)} /> : null}
       <ScrollView contentContainerStyle={pageStyles.scroll}>
         <View style={[styles.content, !narrative && styles.centred]}>

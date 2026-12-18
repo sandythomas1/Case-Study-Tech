@@ -1,0 +1,3 @@
+focus: heading "Microphone access is off."
+announced (live regions):
+[|polite] Signing in…

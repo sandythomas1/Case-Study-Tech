@@ -1,0 +1,51 @@
+# account (desktop 1280x800)
+
+## Chromium accessibility tree (CDP; honours inert)
+- RootWebArea "What would you like to practice? · CaseStudy Tech" [focusable, focused]
+  - main
+    - text: CaseStudy Tech
+    - heading "Account" [focusable, level=1]
+      - text: Account
+    - text: Preview
+    - text: Practice sessions and written feedback work now. Scores aren't shown yet.
+    - text: You are signed in with your Google account. You can sign out on this device or ask to delete your account and saved scores.
+    - button "Sign out" [invalid=false, focusable]
+      - text: Sign out
+    - button "Delete account" [invalid=false, focusable]
+      - text: Delete account
+  - tablist
+    - tab "Library" [focusable]
+      - text: Library
+    - tab "Score history" [focusable]
+      - text: Score history
+    - tab "Account" [focusable, focused, selected]
+      - text: Account
+
+## Live regions
+(none)
+
+## Unnamed controls
+(none)
+
+## Playwright ariaSnapshot (does not honour inert)
+- main:
+  - text: Scenario library
+  - heading "What would you like to practice?" [level=1]
+  - text: Two guided scenarios, designed for rehearsal. Scenarios cannot be created or edited. A supportive place to begin Routine intake
+  - heading "Jordan" [level=2]
+  - text: Build trust through listening
+  - 'button "View scenario: Jordan, Routine intake"': View scenario
+  - text: Practice collaboration Resistant client
+  - heading "Alex" [level=2]
+  - text: Meet hesitation with curiosity
+  - 'button "View scenario: Alex, Resistant client"': View scenario
+- main:
+  - text: CaseStudy Tech
+  - heading "Account" [level=1]
+  - text: Preview Practice sessions and written feedback work now. Scores aren't shown yet. You are signed in with your Google account. You can sign out on this device or ask to delete your account and saved scores.
+  - button "Sign out"
+  - button "Delete account"
+- tablist:
+  - tab "Library"
+  - tab "Score history"
+  - tab "Account" [selected]

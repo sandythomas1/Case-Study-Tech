@@ -1,0 +1,51 @@
+# session-conduct-warning (desktop 1280x800)
+
+## Chromium accessibility tree (CDP; honours inert)
+- RootWebArea "Practice with Jordan · CaseStudy Tech" [focusable, focused]
+  - main
+    - heading "Jordan" [focusable, level=1]
+      - text: Jordan
+    - text: Simulated client
+    - timer "9 minutes 20 seconds remaining"
+      - text: 09:20
+      - text: remaining
+    - button "End session" [invalid=false, focusable]
+      - text: End session
+    - alert [live=assertive]
+      - text: Please keep language respectful.
+      - text: Repeating this will end the session.
+    - log "Practice conversation" [focusable]
+      - text: You · turn 1
+      - text: What brings you in today?
+      - text: Jordan · turn 1
+      - text: Mostly school, I guess. Exams have been a lot.
+      - text: You · turn 2
+      - text: You are useless.
+      - text: Jordan · turn 2
+      - text: Mostly school, I guess. Exams have been a lot.
+    - text: Jordan: Mostly school, I guess. Exams have been a lot.
+    - text: Your response
+    - textbox "Your response" [invalid=false, focusable, focused]
+    - button "Send message" [disabled, invalid=false]
+      - text: Send
+
+## Live regions
+timer "9 minutes 20 seconds remaining" live=implicit
+alert live=assertive
+log "Practice conversation" live=implicit
+
+## Unnamed controls
+(none)
+
+## Playwright ariaSnapshot (does not honour inert)
+- main:
+  - heading "Jordan" [level=1]
+  - text: Simulated client
+  - timer "9 minutes 20 seconds remaining": 09:20 remaining
+  - button "End session"
+  - alert: Please keep language respectful. Repeating this will end the session.
+  - log "Practice conversation": You · turn 1 What brings you in today? Jordan · turn 1 Mostly school, I guess. Exams have been a lot. You · turn 2 You are useless. Jordan · turn 2 Mostly school, I guess. Exams have been a lot.
+  - text: "Jordan: Mostly school, I guess. Exams have been a lot. Your response"
+  - textbox "Your response":
+    - /placeholder: Write a response to Jordan…
+  - button "Send message" [disabled]: Send

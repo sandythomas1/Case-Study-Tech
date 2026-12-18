@@ -7,6 +7,7 @@ import { session } from '../auth/runtime';
 import { ArrivalFocus } from '../components/arrivalFocus';
 import { Banner } from '../components/Banner';
 import { Button } from '../components/Button';
+import { focusStyles } from '../components/foundation';
 import { Icon } from '../components/icons/Icon';
 import { colors, moveFocus, StatusText, styles as pageStyles, type FocusTarget } from '../components/Page';
 import { PageHeader } from '../components/presentation/PageHeader';
@@ -99,7 +100,7 @@ export function HistoryScreen() {
   const toLibrary = () => router.navigate('/library');
 
   return (
-    <SafeAreaView style={pageStyles.safeArea} edges={['top', 'left', 'right', 'bottom']}>
+    <SafeAreaView role="main" style={pageStyles.safeArea} edges={['top', 'left', 'right', 'bottom']}>
       <ScrollView contentContainerStyle={pageStyles.scroll}>
         <View style={styles.content}>
           <PageHeader eyebrow={copy.eyebrow} title={copy.title} intro={copy.intro} headingRef={heading} />
@@ -157,6 +158,8 @@ function SessionRow({ entry, number, scenario, initiallyOpen }: SessionRowProps)
   const safety = entry.safetyResult ? copy.safety[entry.safetyResult] : undefined;
   const failed = entry.safetyResult === 'not_demonstrated';
   const label = scoreLabel(entry.safetyResult);
+  // The keyboard focus ring, drawn inside: the row's rounded card clips anything outside it.
+  const [focused, setFocused] = useState(false);
   return (
     <View style={styles.row} testID={`history-entry-${entry.recordId}`}>
       <Pressable
@@ -164,7 +167,9 @@ function SessionRow({ entry, number, scenario, initiallyOpen }: SessionRowProps)
         aria-expanded={open}
         aria-label={sessionName(number, scenario, entry.sample === true, safety, label, entry.overall)}
         onPress={() => setOpen((was) => !was)}
-        style={({ pressed }) => [styles.rowHeader, pressed && styles.pressed]}
+        onFocus={() => setFocused(true)}
+        onBlur={() => setFocused(false)}
+        style={({ pressed }) => [styles.rowHeader, pressed && styles.pressed, focused && focusStyles.insetRing]}
       >
         <View style={styles.number} aria-hidden accessible={false} importantForAccessibility="no-hide-descendants">
           <Text style={styles.numberText}>{number}</Text>
@@ -190,10 +195,12 @@ function SessionRow({ entry, number, scenario, initiallyOpen }: SessionRowProps)
         </View>
       </Pressable>
       {open ? (
-        <View style={styles.categories} testID="history-categories">
+        <View role="list" style={styles.categories} testID="history-categories">
           {historyCategories.map((category, index) => (
+            // A list item may carry the spoken name; a plain container may not (#45).
             <View
               key={category.id}
+              role="listitem"
               style={[styles.category, index > 0 && styles.categoryDivider]}
               accessible
               aria-label={`${category.name}, ${copy.outOfFiveSpoken(entry.levels[index])}`}

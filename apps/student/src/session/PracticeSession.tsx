@@ -1,5 +1,5 @@
 import { useRouter } from 'expo-router';
-import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { AccessibilityInfo, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { documentTitle } from '../access/copy';
@@ -203,55 +203,57 @@ function ConversationScreen(props: ConversationScreenProps) {
   );
 
   return (
-    <SafeAreaView style={pageStyles.safeArea} edges={['top', 'left', 'right', 'bottom']}>
+    <SafeAreaView role="main" style={pageStyles.safeArea} edges={['top', 'left', 'right', 'bottom']}>
       <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        {header}
-        {warned ? (
-          // Above the voice or text body, so a switch to text keeps it without saying it again.
-          <View testID="conduct-warning" style={[styles.warning, mode === 'wide' && styles.warningWide]}>
-            <Banner tone="warning" title={copy.conductWarning.title}>{copy.conductWarning.body}</Banner>
-          </View>
-        ) : null}
-        {holdsConversation(conversation) ? (
-          inVoice ? (
-            <VoiceSession
-              request={request}
-              name={name}
-              voice={voice}
-              controller={controller}
-              paused={controller.endDialog.open || controller.leaveDialog.open}
-              endAgainButton={endAgainButton}
-              onSpeakingChange={setSpeaking}
-              onEnd={(opener) => askToEnd(opener)}
-              onUseText={props.onUseText}
-            />
+        <ScrollsWhenShort>
+          {header}
+          {warned ? (
+            // Above the voice or text body, so a switch to text keeps it without saying it again.
+            <View testID="conduct-warning" style={[styles.warning, mode === 'wide' && styles.warningWide]}>
+              <Banner tone="warning" title={copy.conductWarning.title}>{copy.conductWarning.body}</Banner>
+            </View>
+          ) : null}
+          {holdsConversation(conversation) ? (
+            inVoice ? (
+              <VoiceSession
+                request={request}
+                name={name}
+                voice={voice}
+                controller={controller}
+                paused={controller.endDialog.open || controller.leaveDialog.open}
+                endAgainButton={endAgainButton}
+                onSpeakingChange={setSpeaking}
+                onEnd={(opener) => askToEnd(opener)}
+                onUseText={props.onUseText}
+              />
+            ) : (
+              <TextSession
+                controller={controller}
+                name={name}
+                input={input}
+                endAgainButton={endAgainButton}
+                continuedFromVoice={continuedFromVoice}
+              />
+            )
           ) : (
-            <TextSession
-              controller={controller}
-              name={name}
-              input={input}
-              endAgainButton={endAgainButton}
-              continuedFromVoice={continuedFromVoice}
-            />
-          )
-        ) : (
-          <ScrollView contentContainerStyle={pageStyles.scroll}>
-            <Outside
-              conversation={conversation}
-              name={name}
-              retryingStart={controller.retryingStart}
-              failedStarts={controller.failedStarts}
-              cardHeading={cardHeading}
-              startAgainButton={startAgainButton}
-              onStartAgain={(fromFailure) => {
-                if (!fromFailure) props.onNewTextSession();
-                controller.startAgain(fromFailure);
-              }}
-              onBackToLibrary={() => router.dismissTo('/library')}
-              onBackToPreparation={props.onBackToPreparation}
-            />
-          </ScrollView>
-        )}
+            <ScrollView contentContainerStyle={pageStyles.scroll}>
+              <Outside
+                conversation={conversation}
+                name={name}
+                retryingStart={controller.retryingStart}
+                failedStarts={controller.failedStarts}
+                cardHeading={cardHeading}
+                startAgainButton={startAgainButton}
+                onStartAgain={(fromFailure) => {
+                  if (!fromFailure) props.onNewTextSession();
+                  controller.startAgain(fromFailure);
+                }}
+                onBackToLibrary={() => router.dismissTo('/library')}
+                onBackToPreparation={props.onBackToPreparation}
+              />
+            </ScrollView>
+          )}
+        </ScrollsWhenShort>
       </KeyboardAvoidingView>
       <Dialog
         visible={controller.endDialog.open}
@@ -281,6 +283,19 @@ function ConversationScreen(props: ConversationScreenProps) {
         <BodyText>{copy.leave.body}</BodyText>
       </Dialog>
     </SafeAreaView>
+  );
+}
+
+// On the web the whole screen scrolls when the header, the conversation and the message box don't
+// fit, as at 400% zoom (320 x 256 CSS px), so nothing is cut off and the conversation keeps its
+// minimum height (WCAG 1.4.10, #45). When they fit, it fills the screen exactly as before. Phones keep
+// the fixed layout: keyboard avoidance there needs the message box pinned above the keyboard.
+function ScrollsWhenShort({ children }: { children: ReactNode }) {
+  if (Platform.OS !== 'web') return children;
+  return (
+    <ScrollView style={styles.fill} contentContainerStyle={styles.screen}>
+      {children}
+    </ScrollView>
   );
 }
 
@@ -398,6 +413,7 @@ function unscoredSentence(reason: EndReason): string {
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
+  screen: { flexGrow: 1 },
   starting: { width: '100%', maxWidth: 680, alignSelf: 'center' },
   warning: { width: '100%', maxWidth: 820, alignSelf: 'center', paddingHorizontal: spacing[4], paddingTop: spacing[3] },
   // Flush with the 820 px conversation card on wide screens (web-17).

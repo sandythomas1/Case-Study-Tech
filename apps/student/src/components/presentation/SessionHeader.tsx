@@ -24,7 +24,8 @@ type SessionHeaderProps = {
 
 // The bar across the top of a practice session: who the client is, the time left and the way out.
 // In the stacked layout the time and End session take a row of their own, the timer at the left and
-// End at the right edge. The timer stays in that row once End is gone, so nothing jumps.
+// End at the right edge. The timer stays in that row once End is gone, so nothing jumps. On a very
+// narrow screen (400% zoom) End wraps under the timer instead of running off the edge (WCAG 1.4.10).
 export function SessionHeader({ title, subtitle, avatarTone, timer, endAction, headingRef }: SessionHeaderProps) {
   const mode = useLayoutMode();
   return (
@@ -63,6 +64,6 @@ const styles = StyleSheet.create({
   names: { flexShrink: 1 },
   title: { ...typography.h2, color: palette.ink },
   subtitle: { ...typography.meta, fontWeight: '400', color: palette.muted },
-  controls: { flexDirection: 'row', alignItems: 'center', gap: spacing[3] },
+  controls: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing[3], maxWidth: '100%' },
   controlsRow: { width: '100%', justifyContent: 'space-between' },
 });
