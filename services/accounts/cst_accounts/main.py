@@ -1,17 +1,18 @@
 """Production factory and deletion-job entrypoint using workload identity."""
 
+import re
 from datetime import UTC, datetime
 
 import firebase_admin
 from fastapi import FastAPI
 from google.cloud import firestore
-from pydantic import Field, SecretStr
+from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from .api import create_app
 from .content_free_log import log_error, log_event
 from .deletion import process_deletions
-from .domain import AccountStore, IdentityProvider
+from .domain import UID_PATTERN, AccountStore, IdentityProvider
 from .firebase import FirebaseIdentity
 from .store import FirestoreAccounts
 
@@ -24,6 +25,19 @@ class Settings(BaseSettings):
     identity_api_key: SecretStr = Field(min_length=1)
     request_uri: str
     allowed_origins: tuple[str, ...] = ()
+    # The one admin Firebase UID (#73), set by Terraform. Empty means no admin: every
+    # admin call is refused. A malformed value stops the revision from starting (TM-2).
+    admin_uid: str = ""
+
+    @field_validator("admin_uid")
+    @classmethod
+    def _admin_uid_shape(cls, value: str) -> str:
+        if not value.strip():
+            return ""
+        # Exact, never normalized: the comparison in api.py is exact too.
+        if re.fullmatch(UID_PATTERN, value) is None:
+            raise ValueError("admin_uid is not a valid UID")
+        return value
 
 
 def dependencies(settings: Settings) -> tuple[FirebaseIdentity, FirestoreAccounts]:
@@ -45,7 +59,12 @@ def dependencies(settings: Settings) -> tuple[FirebaseIdentity, FirestoreAccount
 def app_factory() -> FastAPI:
     settings = Settings()
     auth, store = dependencies(settings)
-    return create_app(auth, store, settings.allowed_origins)
+    if not settings.admin_uid:
+        # Once per start, without the value. Student routes are unaffected.
+        log_event("admin_not_configured", severity="WARNING")
+    return create_app(
+        auth, store, settings.allowed_origins, admin_uid=settings.admin_uid or None
+    )
 
 
 def run_sweep(auth: IdentityProvider, store: AccountStore, now: datetime) -> int:

@@ -92,6 +92,24 @@ paths:
     post:
       operationId: requestDeletion
       responses: { '202': { description: Accepted }, '401': { description: Rejected } }
+  # Admin access decisions (#73). Both keep the global firebase security and the default
+  # accounts backend; only the preflights are open. The service admits one configured UID.
+  /v1/admin/access-requests:
+    options:
+      operationId: adminAccessRequestsPreflight
+      security: []
+      responses: { '200': { description: CORS preflight } }
+    get:
+      operationId: listAccessRequests
+      responses: { '200': { description: One page of access requests }, '400': { description: Invalid query }, '401': { description: Rejected }, '403': { description: Not authorized }, '503': { description: Unavailable } }
+  /v1/admin/access-decisions:
+    options:
+      operationId: adminAccessDecisionsPreflight
+      security: []
+      responses: { '200': { description: CORS preflight } }
+    post:
+      operationId: decideAccess
+      responses: { '200': { description: Decision applied }, '400': { description: Invalid request }, '401': { description: Rejected }, '403': { description: Not authorized }, '404': { description: No such request }, '409': { description: Stale version or not allowed }, '503': { description: Unavailable } }
 %{ if SESSION_SERVICE_URL != "" ~}
   # Session routes (AD-4 per-route backend). Placeholders until #31 fixes the
   # contract. The grading service has no route here (AD-3).

@@ -209,6 +209,12 @@ ALLOWED_WITHOUT_APPROVAL = {
     ("POST", "/v1/access/request"),
     ("POST", "/v1/account/deletion"),
 }
+# Admin routes (#73) depend on the admin guard instead (owner decision E1, 2026-12-18).
+# Closed too: a new admin route must be named here, and every /v1/admin/ path must be.
+ADMIN_ROUTES = {
+    ("GET", "/v1/admin/access-requests"),
+    ("POST", "/v1/admin/access-decisions"),
+}
 
 
 def dependency_calls(dependant):
@@ -218,11 +224,13 @@ def dependency_calls(dependant):
 
 
 def test_every_route_outside_the_allow_list_depends_on_the_approval_guard():
+    """Each route is in exactly one closed set: ungated, approval guard or admin guard."""
     from fastapi.routing import APIRoute, APIWebSocketRoute
 
-    app = create_app(FakeAuth(), FakeStore())
+    app = create_app(FakeAuth(), FakeStore(), admin_uid="admin-owner")
     guard = app.state.approval_guard
-    seen = set()
+    admin_guard = app.state.admin_guard
+    seen, admin_guarded = set(), set()
     for route in app.routes:
         if isinstance(route, APIRoute):
             methods = sorted(route.methods or ())
@@ -234,29 +242,52 @@ def test_every_route_outside_the_allow_list_depends_on_the_approval_guard():
             assert path == "/openapi.json", f"unchecked route {route!r}"
             continue
         for method in methods:
-            seen.add((method, route.path))
-            guarded = any(call is guard for call in dependency_calls(route.dependant))
-            if (method, route.path) in ALLOWED_WITHOUT_APPROVAL:
-                assert not guarded, (method, route.path)
+            key = (method, route.path)
+            seen.add(key)
+            calls = list(dependency_calls(route.dependant))
+            guarded = any(call is guard for call in calls)
+            admin = any(call is admin_guard for call in calls)
+            if admin:
+                admin_guarded.add(key)
+            if key in ALLOWED_WITHOUT_APPROVAL:
+                assert not guarded and not admin, key
+            elif key in ADMIN_ROUTES:
+                assert admin and not guarded, f"{method} {route.path} skips the admin guard"
             else:
-                assert guarded, f"{method} {route.path} skips the approval guard"
-    # The allow-list names only routes that exist, so it can't silently grow.
+                assert guarded and not admin, f"{method} {route.path} skips the approval guard"
+            if route.path.startswith("/v1/admin/"):
+                assert key in ADMIN_ROUTES, f"{method} {route.path} is not in ADMIN_ROUTES"
+    # The lists name only routes that exist, so they can't silently grow.
     assert seen >= ALLOWED_WITHOUT_APPROVAL
+    assert admin_guarded == ADMIN_ROUTES
+    assert seen >= ADMIN_ROUTES
+    assert not ALLOWED_WITHOUT_APPROVAL & ADMIN_ROUTES
     assert {(m, p) for m, p in PROTECTED} <= seen
 
 
 def test_no_setting_turns_the_gate_off(monkeypatch):
     # ACC-9: the same gate in every environment. create_app takes no flag and
-    # reads no environment variable that could skip it.
+    # reads no environment variable that could skip it. The admin UID (#73) is
+    # not student approval: the admin with no approved record is still refused.
     import inspect
 
     from cst_accounts import api
 
-    assert set(inspect.signature(create_app).parameters) == {"auth", "store", "origins"}
+    assert set(inspect.signature(create_app).parameters) == {
+        "auth",
+        "store",
+        "origins",
+        "admin_uid",
+    }
     for name in ("ENV", "APP_ENV", "DEBUG", "SKIP_ACCESS_GATE", "ACCESS_GATE"):
         monkeypatch.setenv(name, "off")
-    with TestClient(create_app(FakeAuth(), FakeStore())) as client:
+    store = FakeStore()
+    with TestClient(create_app(FakeAuth(), store, admin_uid="admin-owner")) as client:
         assert client.get("/v1/scores", headers=NEW).status_code == 403
+        assert "admin-owner" not in store.access
+        admin = client.get("/v1/scores", headers=headers("admin-owner"))
+        assert admin.status_code == 403
+        assert admin.json() == {"detail": "access_not_approved"}
     assert "environ" not in inspect.getsource(api)
 
 

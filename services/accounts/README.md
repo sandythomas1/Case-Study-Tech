@@ -19,7 +19,54 @@ The MVP is invite-only (POLICY ACC-4…ACC-9). Each account has at most one serv
 - Every other route except `/health`, sign-in, refresh and deletion depends on the `approved` guard, `GET /v1/me` included (owner, 2026-11-24). An unapproved account gets 403 `access_not_approved`. The guard reads the record on every request, with no cache. A failed or malformed read is a 503, never an approval. `tests/test_access.py` walks the route table and fails on a route that skips the guard. **#31 must copy that test and guard every session route.**
 - `infra/firestore.rules` lets an owner read their scores only while `access/{uid}` says `approved`, and no client can read or write `access/*`.
 - Deletion cleanup removes the access record with the scores. A denied student who deletes their account can request again (accepted risk, POLICY §10).
-- There is no approval tool until #73. In development, the owner approves a synthetic test account by setting `access/{uid}.state` to `approved` in the console. Until #75, a pending account can't finish sign-in in the app, because sign-in calls `/v1/me`. Because `/v1/me` is gated, **every** existing synthetic dev account needs an approved record before the next deploy, or app sign-in fails for it too. The admin queue (#73) and email (#76) should show the verified email as the primary identifier and the name second: the cleaned name can still imitate another person's, for example with look-alike letters. A name longer than 256 characters after cleanup gets `profile_unusable` (accepted for the MVP).
+- #73 adds the admin approval API (below). A hand-made console record such as `{"state": "approved"}` still gates a student, but the admin API neither lists nor decides it (it lacks `requested_at` and `version`), so the owner edits such records by hand. Until #75, a pending account can't finish sign-in in the app, because sign-in calls `/v1/me`. Because `/v1/me` is gated, **every** existing synthetic dev account needs an approved record before the next deploy, or app sign-in fails for it too. The admin queue (#73) and email (#76) should show the verified email as the primary identifier and the name second: the cleaned name can still imitate another person's, for example with look-alike letters. A name longer than 256 characters after cleanup gets `profile_unusable` (accepted for the MVP).
+
+## Admin access decisions (#73)
+
+Two admin-only routes let the owner list access requests and decide them. #76 (queue screen) and #74 (email) build on this contract.
+
+**Admin identity.** The admin is one Firebase UID in `CST_ADMIN_UID`, set by Terraform (`var.admin_uid` in `infra/accounts/main.tf`, passed with `-var` or an untracked tfvars file, never committed). `main.py` reads it and passes it to `create_app(..., admin_uid=...)`, and `api.py` reads no environment variable. It fails closed: if it is unset, empty or whitespace, every admin call gets 403 `not_authorized` for everyone, including the owner, and startup logs WARNING `admin_not_configured` once, without the value. Student routes are unaffected. Any other value must match `^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$`, or `Settings()` fails and the revision does not start (Terraform validates the same pattern before apply). No body, query or header field, custom claim, email or Firestore field ever grants admin.
+
+**Two guards (owner decision E1, 2026-12-18).** Every route is in exactly one closed set, which `tests/test_access.py` walks:
+
+- the ungated allow-list;
+- the `approved` guard (student routes);
+- `ADMIN_ROUTES`, which use `admin_only`.
+
+`admin_only` verifies the token, compares the UID with `hmac.compare_digest` before any store read, then checks the admin's own deletion marker. The admin needs no access record, and admin is not student approval: the admin UID with no approved record still gets 403 `access_not_approved` on `/v1/scores`. Every `/v1/admin/` path must be in `ADMIN_ROUTES`.
+
+**`GET /v1/admin/access-requests?state=&limit=&cursor=`**
+
+- `state` is `pending` (default), `approved`, `denied` or `all`. `limit` is 1 to 50 (default 25). Any other query parameter is 400.
+- The response is `{"requests": [Item], "next_cursor": str | null}`, newest request first, with ties broken by UID descending. `all` is newest first across states. A null `next_cursor` means the last page.
+- Item: `{uid, display_name, email, state, requested_at, decided_at | null, version}`, with times as UTC `YYYY-MM-DDTHH:MM:SSZ`. The decision log is not returned. A malformed record is skipped, and only its count is logged (`access_list_skipped`, `failed`).
+- Cursor: opaque to clients. It is base64url (no padding) of strict JSON `{state, requested_at (µs since epoch), uid}`, at most 512 characters. A cursor only works with the filter that produced it; a different filter, or a bad or oversized cursor, gets 400 without echoing it. It is unsigned on purpose, because tampering only moves the admin's own page position.
+- The query needs the composite index `google_firestore_index.access_queue` (`state` ASC, `requested_at` DESC, `__name__` DESC). Without it the list returns 503.
+
+**`POST /v1/admin/access-decisions`**
+
+- The body is `{"uid": <UID pattern>, "action": "approve" | "deny" | "revoke", "version": <int 1..2^31-1>}`. Extra fields, a query string or a non-integer version get 400.
+- Allowed transitions: approve on pending or denied (re-approve), deny on pending, revoke on approved. A revoke stores `denied` and keeps the scores (ACC-8), and the student's next protected request gets 403.
+- The response is `{uid, state, version, decided_at}`, with no name or email.
+- One Firestore transaction reads the record and the target's deletion marker. It writes with `update` only: `state`, `decided_at`, `version + 1`, and `decisions` (each entry exactly `{action, at, by}`, with `by` the verified admin UID and the 20 newest kept). It never writes the name, email or `requested_at`, and never recreates an erased record. `erase_student_data` removes the entries with the record (DAT-2, DAT-3).
+
+**Version and retry.** Send the `version` from the list. A stale version gets 409 `version_conflict` and changes nothing. There is no hidden idempotency: a retry after a lost response also gets 409, so list again and decide on the fresh version.
+
+| Status | `detail` | When |
+|---|---|---|
+| 401 | `Sign in again.` | Missing or invalid token |
+| 403 | `not_authorized` | Any non-admin, for every target, query and body (one byte-identical answer, no store read), or no admin configured |
+| 400 | `Invalid request.` | The admin's bad query, cursor or body. Malformed JSON is 400 for everyone, because it is rejected before the guard runs and depends on no stored data |
+| 403 | `account_deletion_pending` | The admin's own deletion is pending |
+| 404 | `access_request_not_found` | No access record for the target |
+| 409 | `version_conflict` | Stale version |
+| 409 | `invalid_transition` | Transition not allowed |
+| 409 | `account_deletion_pending` | The target's deletion is pending |
+| 503 | `Service temporarily unavailable.` | Store outage, malformed target record, or missing index |
+
+**Logs.** Event names only, never a UID, name, email or cursor: `access_approved`, `access_denied`, `access_revoked`, `access_decision_conflict`, `access_decision_invalid`, `admin_access_refused` (INFO), and `access_list_skipped` with `failed`. The Firestore `decisions` entries are the audit trail; the logs are not.
+
+**For #76 and #74.** The display name is untrusted text. HTML-escape it and the email, never put either in a URL or mail header, and show the verified email as the primary identifier with the name second.
 
 ## Logging
 

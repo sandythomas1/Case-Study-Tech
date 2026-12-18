@@ -26,6 +26,16 @@ variable "allowed_origins" {
   type    = list(string)
   default = ["https://casestudy-tech-dev-2e03d0.web.app", "https://casestudy-tech-dev-2e03d0.firebaseapp.com"]
 }
+# The one admin Firebase UID for the admin access routes (#73). Empty means no admin: every
+# admin call is refused. Pass it with -var or an untracked tfvars file; never commit it.
+variable "admin_uid" {
+  type    = string
+  default = ""
+  validation {
+    condition     = var.admin_uid == "" || can(regex("^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$", var.admin_uid))
+    error_message = "admin_uid must be empty or one Firebase UID (letters, digits, _ and -)."
+  }
+}
 
 locals {
   services = toset([
@@ -162,6 +172,10 @@ resource "google_cloud_run_v2_service" "accounts" {
         value = jsonencode(var.allowed_origins)
       }
       env {
+        name  = "CST_ADMIN_UID"
+        value = var.admin_uid
+      }
+      env {
         name = "CST_IDENTITY_API_KEY"
         value_source {
           secret_key_ref {
@@ -291,6 +305,26 @@ resource "google_api_gateway_gateway" "accounts" {
   region     = var.region
   api_config = google_api_gateway_api_config.accounts.id
   lifecycle { ignore_changes = [api_config] }
+}
+# The admin access queue query (#73): state ==, then requested_at and document id, newest first.
+# services/accounts/cst_accounts/store.py QUEUE_ORDER must match (tests/test_admin_access.py).
+# The "all" filter uses the automatic single-field index. Without this index the list is a 503.
+resource "google_firestore_index" "access_queue" {
+  project    = var.project_id
+  database   = "(default)"
+  collection = "access"
+  fields {
+    field_path = "state"
+    order      = "ASCENDING"
+  }
+  fields {
+    field_path = "requested_at"
+    order      = "DESCENDING"
+  }
+  fields {
+    field_path = "__name__"
+    order      = "DESCENDING"
+  }
 }
 resource "google_logging_metric" "sweeps" {
   name   = "account_deletion_sweeps"

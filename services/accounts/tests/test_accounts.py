@@ -17,7 +17,9 @@ from cst_accounts.api import create_app
 
 # Synthetic accounts only (POLICY ACC-9). student-a and student-b are
 # pre-approved test accounts; student-new has never requested access.
-SYNTHETIC_ACCOUNTS = {"student-a", "student-b", "student-new"}
+# admin-owner is the synthetic admin UID that tests pass to create_app (#73); it has
+# no access record.
+SYNTHETIC_ACCOUNTS = {"student-a", "student-b", "student-new", "admin-owner"}
 
 
 class FakeAuth:
@@ -96,13 +98,34 @@ def score_record(scenario_id, record_id, *, level=4, completed_at="2026-12-01T10
     return record
 
 
+def access_meta(uid, requested_at, *, version=1, decided_at=None, decisions=None):
+    """The rest of a synthetic access record (#73), beside FakeStore.access[uid]."""
+    return {
+        "display_name": f"Synthetic {uid}",
+        "email": f"{uid}@test.invalid",
+        "requested_at": requested_at,
+        "decided_at": decided_at,
+        "version": version,
+        "decisions": list(decisions or []),
+    }
+
+
+SEEDED_AT = datetime(2026, 11, 24, 9, 0, tzinfo=UTC)
+
+
 class FakeStore:
     def __init__(self):
         self.records = {
             "student-a": [score_record("routine_intake", "record-a1", level=3)],
             "student-b": [score_record("resistant_client", "record-b1", level=4)],
         }
+        # uid -> state, as #72's tests read it. The other access-record fields (#73) live
+        # in access_meta; a record with no meta is a hand-made legacy record (malformed).
         self.access = {"student-a": "approved", "student-b": "approved"}
+        self.access_meta = {
+            "student-a": access_meta("student-a", SEEDED_AT, version=2),
+            "student-b": access_meta("student-b", SEEDED_AT, version=2),
+        }
         self.access_unavailable = False
         self.requests = {}
         self.erased = []
@@ -125,10 +148,100 @@ class FakeStore:
         # Mirrors the Firestore transaction: the marker is re-read at create time.
         if self.pending(profile.uid):
             raise DeletionPending()
+        if profile.uid not in self.access:
+            self.access_meta[profile.uid] = access_meta(profile.uid, now)
         state = self.access.setdefault(profile.uid, "pending")
         if state == "denied":
             raise AccessDenied()
         return AccessState(state)
+
+    def _record(self, uid):
+        from cst_accounts.domain import AccessRecord, Unavailable
+
+        if uid not in self.access_meta:
+            raise Unavailable()
+        return AccessRecord.from_stored(
+            uid, {"state": self.access[uid], **self.access_meta[uid]}
+        )
+
+    def list_access_requests(self, state, limit, after):
+        """Mirrors FirestoreAccounts: newest request first, ties by UID descending."""
+        import re
+
+        from cst_accounts.domain import (
+            UID_PATTERN,
+            AccessPage,
+            ListCursor,
+            Unavailable,
+        )
+
+        if self.access_unavailable:
+            raise Unavailable()
+        # Like Firestore's order_by, a record with no requested_at is not in the query.
+        candidates = [
+            uid
+            for uid, value in self.access.items()
+            if (state is None or value == state.value)
+            and uid in self.access_meta
+            and self.access_meta[uid].get("requested_at") is not None
+        ]
+
+        def key(uid):
+            return (self.access_meta[uid]["requested_at"], uid)
+
+        candidates.sort(key=key, reverse=True)
+        if after is not None:
+            candidates = [
+                uid for uid in candidates if key(uid) < (after.requested_at, after.uid)
+            ]
+        window = candidates[:limit]
+        records = []
+        for uid in window:
+            try:
+                if re.fullmatch(UID_PATTERN, uid) is None:
+                    raise Unavailable()
+                records.append(self._record(uid))
+            except Unavailable:
+                continue
+        following = None
+        if len(candidates) > limit:
+            if not records:
+                raise Unavailable()
+            following = ListCursor(records[-1].requested_at, records[-1].uid)
+        return AccessPage(tuple(records), following, skipped=len(window) - len(records))
+
+    def decide_access(self, uid, decision, version, admin_uid, now):
+        """Mirrors the Firestore transaction's check order and its single update."""
+        from dataclasses import replace
+
+        from cst_accounts.domain import (
+            MAX_DECISION_ENTRIES,
+            DeletionPending,
+            RequestNotFound,
+            Unavailable,
+            VersionConflict,
+            next_state,
+        )
+
+        if self.access_unavailable:
+            raise Unavailable()
+        if uid not in self.access:
+            raise RequestNotFound()
+        record = self._record(uid)
+        if self.pending(uid):
+            raise DeletionPending()
+        if version != record.version:
+            raise VersionConflict()
+        state = next_state(record.state, decision)
+        meta = self.access_meta[uid]
+        entries = [*meta["decisions"], {"action": decision.value, "at": now, "by": admin_uid}]
+        self.access[uid] = state.value
+        meta.update(
+            decided_at=now,
+            version=record.version + 1,
+            decisions=entries[-MAX_DECISION_ENTRIES:],
+        )
+        return replace(record, state=state, decided_at=now, version=record.version + 1)
 
     def scores(self, uid):
         return self.records.get(uid, [])
@@ -159,6 +272,7 @@ class FakeStore:
             raise Unavailable()
         self.records.pop(uid, None)
         self.access.pop(uid, None)
+        self.access_meta.pop(uid, None)
         self.erased.append(uid)
 
     def complete_deletion(self, uid, now):

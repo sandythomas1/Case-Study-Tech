@@ -40,6 +40,22 @@ class AccessDenied(Exception):
     """A denied or revoked account cannot request access again (POLICY ACC-6)."""
 
 
+class NotAuthorized(Exception):
+    """The caller is not the configured admin, or no admin is configured (#73, R6)."""
+
+
+class RequestNotFound(Exception):
+    """No access record exists for the decision's target (#73)."""
+
+
+class VersionConflict(Exception):
+    """The decision carried a version other than the stored one (#73, R4)."""
+
+
+class InvalidTransition(Exception):
+    """The decision is not allowed from the record's current state (#73, R3)."""
+
+
 class AccessState(StrEnum):
     """Owner approval state of an account. A revoked account is ``denied``."""
 
@@ -47,6 +63,111 @@ class AccessState(StrEnum):
     PENDING = "pending"
     APPROVED = "approved"
     DENIED = "denied"
+
+
+class Decision(StrEnum):
+    """An admin's decision on an access record (#73). Re-approve is ``approve``."""
+
+    APPROVE = "approve"
+    DENY = "deny"
+    REVOKE = "revoke"
+
+
+# Firebase-shaped UIDs only: no `/`, `.`, `__x__`, whitespace or control characters, so a
+# value can never name another Firestore path (TM-9). Match with re.fullmatch.
+UID_PATTERN: Final = r"^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$"
+# The newest decision entries kept on an access record (owner, 2026-12-18, POLICY DAT-2).
+MAX_DECISION_ENTRIES: Final = 20
+
+_TRANSITIONS: Final[dict[tuple[AccessState, Decision], AccessState]] = {
+    (AccessState.PENDING, Decision.APPROVE): AccessState.APPROVED,
+    (AccessState.DENIED, Decision.APPROVE): AccessState.APPROVED,
+    (AccessState.PENDING, Decision.DENY): AccessState.DENIED,
+    (AccessState.APPROVED, Decision.REVOKE): AccessState.DENIED,
+}
+
+
+def next_state(state: AccessState, decision: Decision) -> AccessState:
+    """The state ``decision`` leads to from ``state``. Every other pair is rejected (TM-6).
+
+    A revoke stores ``denied``; it never touches scores (POLICY ACC-8).
+    """
+    try:
+        return _TRANSITIONS[(state, decision)]
+    except KeyError:
+        raise InvalidTransition() from None
+
+
+_STORED_STATES: Final = frozenset(
+    {AccessState.PENDING, AccessState.APPROVED, AccessState.DENIED}
+)
+
+
+def _aware_time(value: object) -> datetime:
+    if isinstance(value, datetime) and value.tzinfo is not None:
+        return value
+    raise Unavailable()
+
+
+@dataclass(frozen=True)
+class AccessRecord:
+    """One access record as the admin sees it (POLICY DAT-2).
+
+    The name and email never appear in a repr, so a stray log or traceback cannot carry
+    them (POLICY DAT-7). The decision entries are stored but never read back here.
+    """
+
+    uid: str
+    display_name: str = field(repr=False)
+    email: str = field(repr=False)
+    state: AccessState
+    requested_at: datetime
+    decided_at: datetime | None
+    version: int
+
+    @classmethod
+    def from_stored(cls, uid: str, data: dict[str, object]) -> "AccessRecord":
+        """Read a stored record field by field. Anything malformed fails closed (ACC-7)."""
+        state = data.get("state")
+        version = data.get("version")
+        name, email = data.get("display_name"), data.get("email")
+        decided_at = data.get("decided_at")
+        if not (isinstance(state, str) and state in _STORED_STATES):
+            raise Unavailable()
+        # bool is an int; a version is a positive whole number only.
+        if isinstance(version, bool) or not isinstance(version, int) or version < 1:
+            raise Unavailable()
+        if not isinstance(name, str) or not isinstance(email, str):
+            raise Unavailable()
+        return cls(
+            uid=uid,
+            display_name=name,
+            email=email,
+            state=AccessState(state),
+            requested_at=_aware_time(data.get("requested_at")),
+            decided_at=None if decided_at is None else _aware_time(decided_at),
+            version=version,
+        )
+
+
+@dataclass(frozen=True)
+class ListCursor:
+    """Where the next page starts: after this (requested_at, uid) in newest-first order."""
+
+    requested_at: datetime
+    uid: str
+
+
+@dataclass(frozen=True)
+class AccessPage:
+    """One page of access records, newest request first.
+
+    ``skipped`` counts malformed records left out of the page, for a count-only log.
+    """
+
+    records: tuple[AccessRecord, ...]
+    next: ListCursor | None
+    skipped: int = 0
 
 
 @dataclass(frozen=True)
@@ -199,3 +320,18 @@ class AccountStore(Protocol):
     def erase_student_data(self, uid: str) -> None: ...
     def complete_deletion(self, uid: str, now: datetime) -> None: ...
     def retry_deletion(self, uid: str, now: datetime) -> None: ...
+    def list_access_requests(
+        self, state: AccessState | None, limit: int, after: ListCursor | None
+    ) -> AccessPage:
+        """Up to ``limit`` records in ``state`` (None for all), newest request first,
+        ties broken by UID descending, starting after ``after``."""
+        ...
+    def decide_access(
+        self, uid: str, decision: Decision, version: int, admin_uid: str, now: datetime
+    ) -> AccessRecord:
+        """Apply one decision atomically and return the updated record.
+
+        Raises RequestNotFound, Unavailable (malformed), DeletionPending (the target's),
+        VersionConflict or InvalidTransition, in that order, and then writes nothing.
+        """
+        ...
