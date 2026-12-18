@@ -93,6 +93,11 @@ implementation details the Issue and docs leave open. Mention anything noteworth
 - **Architecture:** a new service, dependency, data store or contract, or anything in ARCHITECTURE §5–§8.
 - **Security or privacy:** auth, access rules, secrets, logging of user data or any third party.
 - **Policy:** an owner decision (POLICY §1), an accepted risk (§10) or an open question (ARCHITECTURE §10).
+- **Cost or vendor approval:** an Issue that adds, chooses or benchmarks a paid service, model, vendor or
+  always-on resource. State its monthly cost and any vendor approval gate before any code
+  (`issue-workflow` Skill, Start step 5). In #20 both surfaced late: crisis speech needed a vendor
+  approval that would not come back in time, and the open-model option needed an always-on GPU at
+  roughly $690 a month.
 - **Scope:** a missing requirement, a criterion that cannot be met as written, or conflicting sources.
 - **UX:** user-visible wording or flow that the Issue and its figures do not settle.
 
