@@ -47,9 +47,9 @@ evidence: the field value or the blocker's number and state. Never fix a failed 
    The body lists each criterion with its evidence, the checks you ran with pass and fail counts,
    and any decision a reviewer should look at.
 4. Set Status to Agent Review.
-5. Route review by the Issue's Review Depth field. Run the reviewers that the `CLAUDE.md` "Agents"
-   table names for this diff. Who may merge is set in `CLAUDE.md` "Git and PRs", and any change
-   to `CLAUDE.md`, `.claude/` or `.github/` always waits for the owner.
+5. Run the reviewers that the `CLAUDE.md` "Agents" table names for this diff. The diff decides
+   which reviewers run; there are no review levels. Who may merge is set in `CLAUDE.md`
+   "Git and PRs", and any change to `CLAUDE.md`, `.claude/` or `.github/` always waits for the owner.
 6. Post a progress comment with the evidence. Tick only the criteria you verified.
 7. After the merge into `dev`, the board-sync workflow sets Done in Dev for each `Refs #<n>` and
    comments (`docs/PROJECT_BOARD.md` §6). Check that it did; if its run failed, fix the cause and

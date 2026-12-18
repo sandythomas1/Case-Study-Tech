@@ -59,8 +59,12 @@ the `services/accounts` layout and tooling.
 - Feature PRs target `dev` and say `Refs #<n>`. Commit only that Issue's files. A PR that delivers
   only part of an Issue says `Part of #<n>` instead, because merging a `Refs` PR moves the Issue to
   Done in Dev (`docs/PROJECT_BOARD.md` §6).
-- AiDev may merge its own Standard review PR into `dev` once QA passes and no blocking finding
-  remains. Deep review and Owner decision PRs wait for the owner's review before merging.
+- The lead agent may merge any feature PR into `dev` once QA passes, the reviewers the "Agents"
+  table names for the diff return no blocking finding, and the CI gate is green. There are no
+  review levels (owner, 2026-12-18). An `ESCALATE`, a Critical or High finding, or an owner decision
+  that is not yet recorded on the Issue stops the merge and goes to the owner.
+- After each merge the lead posts a merge brief on the Issue: what merged, the evidence, what the
+  reviewers found and how it was fixed, and anything the owner should know.
 - Changes to `CLAUDE.md`, `.claude/` or `.github/` always wait for the owner's review. AiDev never
   merges a change to its own instructions.
 - Only the owner may merge into `staging` or `main`, deploy, change Rulesets, touch production,
@@ -74,8 +78,7 @@ the `services/accounts` layout and tooling.
   body and in the Issue's progress comment. This project has no `specs/` folder.
 - New logic has tests for behavior, edge cases and failure modes.
 - Tests, lint and type checks pass. Report any failure with its output.
-- Review matches the Issue's Review Depth field. The levels are defined in
-  `docs/lab3/implementation-plan.md` under "Review depth".
+- The reviewers the "Agents" table names for the diff have run, and no blocking finding remains.
 - User-visible changes include screenshots of the running app.
 - Docs are updated when behavior, commands or a decision changed.
 - The PR is open, the Issue has a progress comment, and the board matches reality.
