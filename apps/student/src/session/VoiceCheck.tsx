@@ -104,6 +104,7 @@ export function VoiceCheck({ name, voice, onBegin, onUseText, onBackToPreparatio
     return (
       <Frame>
         <SessionCard
+          icon="mic"
           eyebrow={copy.denied.eyebrow}
           title={unusable ? copy.unusable.title : copy.denied.title}
           level={1}
