@@ -131,7 +131,8 @@ The prototype's `FlowTarget` names are the nodes on the flow page (Fig. 2). Each
 
 A signed-in student sees `/access` until the service says their access is approved (#75). Only
 approved opens Library and the other student screens. Any other state, or a deep link to a student
-screen, shows `/access` and calls nothing protected. Every state has the "Your account" section with
+screen, shows `/access` and calls nothing protected; the only other call asks whether the account is the
+admin (see [Admin access requests](#admin-access-requests)). Every state has the "Your account" section with
 Sign out and Delete account (the same confirmation as Account). The layout is `Brand` plus `PageHeader`,
 nearest to rows 01 and 02. Copy and focus rules are in `specs/075-access-state-screens/ui.md`.
 
@@ -159,6 +160,23 @@ When Waiting turns into approved (Check again, coming back to the app, or the ti
 says "Your access is approved." and opens Library with focus on its heading. If the delete confirmation
 is open at that moment, Library opens after it closes.
 
+## Admin access requests
+
+Built in #76 from the #58 primitives. The prototype has no screen for it, so there is no capture or
+figure. Layout, copy and focus rules are in `specs/76-admin-queue-screen/ui.md`. The route is
+`/admin/access-requests`. It needs a sign-in but no approved access, and the server (#73) decides who
+the admin is.
+
+| State | Heading (h1) | When | Controls |
+|---|---|---|---|
+| Admin section | Admin (an h2 on Account and `/access`) | Only after the server says this account is the admin. Never on Checking | "Review access requests" → Access requests |
+| List | Access requests | The admin opens the page. Web from 700 px shows a table; narrower screens show labelled cards | Back. Filters Pending (default), Approved, Denied, All. Refresh. Load more requests. Per request: Approve and Deny, Revoke, or Approve again |
+| Confirmation | Access requests | Deny or Revoke was pressed. It opens in place of that request's buttons | "Deny access" or "Revoke access" sends the decision. Cancel (or Esc on web) → closes, focus returns to the button |
+| Request changed, or outcome not confirmed | Access requests | The request changed first, or the answer never arrived. The list reloads and nothing is sent again | As List |
+| Empty | Access requests | No requests for the filter | As List, without requests |
+| Couldn't load | Access requests | The list failed to load | Try again |
+| Not available | This page isn't available | Anyone who is not the admin opens the page, or the admin loses that role. All requests are cleared | Back |
+
 ## States the prototype does not show
 
 These states are required by policy or the report contract, but the pinned prototype has no screen
@@ -167,6 +185,7 @@ for them. Build them from the policy and the Issue, using the nearest row's layo
 | State | Required by | Nearest row | Route | Owner |
 |---|---|---|---|---|
 | Access checking, request access, waiting, not granted, error | PA-12, ACC-4 to ACC-7 | 01, 02 | `/access` (see Access states below) | #75, with #72 for the guard |
+| Admin access-request queue | RC-02, RC-11, ACC-6, ACC-7 | none | `/admin/access-requests` (see Admin access requests above) | #76, with #73 for the decisions |
 | Separate Sign in screen | `apps/student/README.md` (Welcome leads to Sign in) | 01 | `/sign-in` | #25 (closed) |
 | Deletion request failed (message stays in the dialog) | `apps/student/README.md`, #46 | 28 | Dialog over `/account` | #46 (closed) |
 | Session ended at the time limit | SES-5, US-04 | 17, 10 | `/library/session` | #32 (text), #43 (voice) |

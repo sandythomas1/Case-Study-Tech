@@ -106,6 +106,16 @@ export class AccessUnavailable extends Error {
   }
 }
 
+// An admin request was not sent, or its result was dropped, because the sign-in ended or changed.
+export class SignInChanged extends Error {
+  constructor() {
+    super("The sign-in changed.");
+  }
+}
+
+// The admin routes (#73). `adminRequest` sends to nothing else, so student routes keep the approval check.
+const isAdminPath = (path: string) => path.startsWith("/v1/admin/");
+
 function signal() {
   let fire = () => {};
   const fired = new Promise<void>((resolve) => {
@@ -441,6 +451,38 @@ export class Session {
       throw error;
     }
     if (!stillApproved()) throw new AccessUnavailable();
+    return result;
+  }
+  // The one way to call an admin route (#73). The server decides who the admin is, and the admin
+  // needs no access record, so this sends in any signed-in access state. It never retries, and a
+  // refusal never changes the student's access: only an ended sign-in is acted on here.
+  async adminRequest(
+    path: string,
+    method: "GET" | "POST" = "GET",
+    body?: unknown,
+  ): Promise<unknown> {
+    if (!isAdminPath(path)) throw new Error("Not an admin route");
+    const state = this.snapshot;
+    if (state.status !== "authenticated") throw new SignInChanged();
+    const account = state.account;
+    const current = () => this.signedIn(account) !== undefined;
+    let token: string;
+    try {
+      token = await this.accessToken();
+    } catch (error) {
+      if (!current()) throw new SignInChanged();
+      throw error;
+    }
+    if (!current()) throw new SignInChanged();
+    let result: unknown;
+    try {
+      result = await this.api(path, method, body, token);
+    } catch (error) {
+      if (account === this.generation && endsSession(error))
+        await this.end(endedBy(error, messages.expired));
+      throw error;
+    }
+    if (!current()) throw new SignInChanged();
     return result;
   }
   async signIn(credential: string) {

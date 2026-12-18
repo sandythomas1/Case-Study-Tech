@@ -35,7 +35,13 @@ const libraryHeading = 'Choose a practice';
 const protectedRoutes = ['/library', '/library/session', '/library/preparation', '/library/report', '/history', '/account'];
 // Everything a student who is not approved may call. Any other path is a protected call.
 const allowedPaths = ['/v1/auth/google', '/v1/auth/refresh', '/v1/access', '/v1/access/request', '/v1/account/deletion'];
-const calledPaths = () => [...new Set(testApi.mock.calls.map(([path]) => path))];
+// The one other call: asking the server whether this account is the admin (#76). Exactly this read,
+// so any other admin path, filter or method still counts as protected.
+const adminCheck = { path: '/v1/admin/access-requests?state=pending&limit=1', method: 'GET' };
+const protectedCalls = () =>
+  testApi.mock.calls
+    .filter(([path, method]) => !allowedPaths.includes(path) && !(path === adminCheck.path && method === adminCheck.method))
+    .map(([path]) => path);
 const requestCalls = () => callsTo('/v1/access/request', 'POST');
 
 type Held = { resolve(value: unknown): void; reject(error: unknown): void };
@@ -170,7 +176,7 @@ describe('deep links while not approved', () => {
   )('in %s, %s shows the access screen and calls nothing protected', async (access, route) => {
     await openAs(access, route);
     await expectAccessScreen(headings[access]);
-    expect(calledPaths().filter((path) => !allowedPaths.includes(path))).toEqual([]);
+    expect(protectedCalls()).toEqual([]);
   });
 
   it.each(protectedRoutes)('after a failed check, %s shows the access screen', async (route) => {
@@ -178,7 +184,24 @@ describe('deep links while not approved', () => {
     answerAccessWith(() => { throw new ApiError(503); });
     await renderRouter('./src/app', { initialUrl: route });
     await expectAccessScreen(headings.error);
-    expect(calledPaths().filter((path) => !allowedPaths.includes(path))).toEqual([]);
+    expect(protectedCalls()).toEqual([]);
+  });
+
+  it.each([
+    ['the admin', () => ({ requests: [], next_cursor: null })],
+    ['not the admin', () => { throw new ApiError(403, 'not_authorized'); }],
+    ['unknown, after a failed check', () => { throw new ApiError(503); }],
+  ])('keeps the student screens closed when the account is %s', async (_, answer) => {
+    await signInForTest('pending');
+    testApi.mockImplementation(async (path) => (path === adminCheck.path ? answer() : respond(path)));
+    await renderRouter('./src/app', { initialUrl: '/library' });
+    await expectAccessScreen(headings.pending);
+    await waitFor(() => expect(callsTo(adminCheck.path, 'GET')).toHaveLength(1));
+    await act(async () => undefined);
+    await expectAccessScreen(headings.pending);
+    expect(testSession.state).toMatchObject({ status: 'authenticated', access: 'pending' });
+    await expect(testSession.protectedRequest('/v1/scores')).rejects.toThrow('Access is not available.');
+    expect(protectedCalls()).toEqual([]);
   });
 
   it('keeps the deep link when the saved sign-in turns out to be approved', async () => {
