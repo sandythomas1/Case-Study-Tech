@@ -10,3 +10,4 @@
 - Fix-round recheck: qa-tester (changed parts, re-recorded demo) and security-reviewer (rewritten runbook only).
 - Review round 2: QA PASS on all ACs and R1–R6; security's two Mediums closed, six new Lows fixed. Demo re-recorded at 258a058 and checked by the Lead.
 - Dispatches: 5 (security 2, QA 2, policy 1).
+- CI green on a499ca3 (250 client files, 142 commits, 464 script tests). Active plan removed before the merge; final roster: security-reviewer, policy-reviewer, qa-tester; the Lead implemented.
