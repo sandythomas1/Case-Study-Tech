@@ -23,11 +23,13 @@ owner's promotion, [ci-deploy.md](ci-deploy.md)). Before a recording day, check 
 **The web app is not part of that deploy yet (#210).** CI rolls the Cloud Run services, but Firebase
 Hosting changes only when the owner deploys it. Until 2026-12-12 it still served the 2026-11-22 build,
 which broke sign-in once the services moved on. After every promotion that changes `apps/student`,
-the owner builds the web export from the promoted commit and deploys Hosting only:
+the owner builds the web export from the promoted commit, checks that exact build for keys and
+deploys Hosting only. CI checks its own build, not this one, so deploy only if the check passes (#23):
 
 ```powershell
 cd apps/student; npm ci; npm run export:web; cd ../..
-firebase.cmd deploy --only hosting --project casestudy-tech-dev-2e03d0
+python scripts/ci/check_client_vendor_free.py apps/student/dist/web
+if ($LASTEXITCODE -eq 0) { firebase.cmd deploy --only hosting --project casestudy-tech-dev-2e03d0 }
 ```
 
 Open the web app in one browser window with nothing else in it: no bookmarks bar, no other tabs and
