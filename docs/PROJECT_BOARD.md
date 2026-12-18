@@ -20,7 +20,7 @@ real state of the work. The board is the shared source of truth between humans a
    - `## Implementation Requirements` — concrete, checkable bullets.
    - `## Acceptance Criteria` — `- [ ]` checkboxes that can be verified by a test or demo.
 3. Add it to the Project and set **every** field (IDs in the reference section below):
-   Status, Plan Phase, Stage, Priority, Area, Sequence, Review Depth. Field values live
+   Status, Plan Phase, Stage, Priority, Area, Sequence. Field values live
    on the Project — do not duplicate them in the issue body. Record each predecessor as a native **blocked by** link.
 4. Large features: split into sub-issues under a parent issue so **Sub-issues progress** tracks
    completion.
@@ -44,8 +44,8 @@ Rules:
 - If work is blocked, keep its status and post a comment explaining the blocker.
 - **Start an Issue only when Status is Ready** (POLICY AGT-4). An agent that changes an Issue's scope
   or acceptance criteria says what changed and why in a comment.
-- The **Human Review** field is retired (owner, 2026-12-16). It stays on the board as history. Don't
-  set it or check it.
+- The **Human Review** field (owner, 2026-12-16) and the **Review Depth** field (owner, 2026-12-18)
+  are retired. They stay on the board as history. Don't set them or check them.
 - When a merge unblocks an Issue, move it from Backlog to Ready and comment which merge did it.
 
 ### 3. Post progress every time code is changed
@@ -139,7 +139,7 @@ The progress comment is posted with the workflow's own `GITHUB_TOKEN` (`issues: 
 | Area field | `PVTSSF_lAHOCK80dM4BnqMQzhmNu-8` |
 | Sequence field (number) | `PVTF_lAHOCK80dM4BnqMQzhmNu_A` |
 | Human Review field (retired) | `PVTSSF_lAHOCK80dM4BnqMQzhoEHQI` |
-| Review Depth field | `PVTSSF_lAHOCK80dM4BnqMQzhoEHQM` |
+| Review Depth field (retired) | `PVTSSF_lAHOCK80dM4BnqMQzhoEHQM` |
 
 | Field | Option IDs |
 |---|---|
@@ -149,7 +149,7 @@ The progress comment is posted with the workflow's own `GITHUB_TOKEN` (`issues: 
 | Priority | Critical `1c0c1737` · High `e68906f0` · Medium `fa3e95de` · Low `a0d7eb8a` |
 | Area | Frontend `487e38a4` · Backend `eb3eed31` · AI/ML `f40e696c` · Infrastructure `964aa312` · Documentation `0ebe01b1` |
 | Human Review (retired) | Pending `de66efff` · Reviewed `4cbb57be` |
-| Review Depth | Owner decision `4c5f0aaf` · Deep review `cfa8f276` · Standard review `e73ecfc2` |
+| Review Depth (retired) | Owner decision `4c5f0aaf` · Deep review `cfa8f276` · Standard review `e73ecfc2` |
 
 If an ID stops working, re-read them with `gh project field-list 1 --owner sandythomas1 --format json`.
 
@@ -167,7 +167,7 @@ gh project item-list 1 --owner sandythomas1 --format json
 # including Status. Also prints the project item ID.
 gh api graphql -F query=@docs/issue-gates.graphql -F n=<n>
 
-# Set a single-select field (Status, Plan Phase, Stage, Priority, Area, Review Depth)
+# Set a single-select field (Status, Plan Phase, Stage, Priority, Area)
 gh project item-edit --project-id PVT_kwHOCK80dM4BnqMQ --id <item-id> --field-id <field-id> --single-select-option-id <option-id>
 
 # Set Sequence

@@ -643,7 +643,7 @@ this plan are rewritten, and new Issues fill only the gaps. Nothing is duplicate
 ### What an agent-ready Issue contains
 
 The body extends the project `CLAUDE.md` structure. Board fields (Status, Plan Phase, Stage,
-Priority, Area, Sequence, Review Depth) live on the Project, not in the body (§7).
+Priority, Area, Sequence) live on the Project, not in the body (§7).
 
 | Section | Contents |
 |---|---|
@@ -659,17 +659,17 @@ Priority, Area, Sequence, Review Depth) live on the Project, not in the body (§
 
 ### Review depth
 
-AiDev may merge a Standard review PR into `dev` once QA passes and no blocking finding remains. A
-Deep review or Owner decision PR waits for the owner's review before it merges. Every merge past
-`dev` and every deploy is done by a human (AG-9; owner decision 2026-11-12). One Project field carries
-review (§7); the Human Review field was retired on 2026-12-16.
-**Review Depth** tells the owner how deep to look:
+Review levels are retired (owner, 2026-12-18; the Human Review field was retired on 2026-12-16).
+The **Review Depth** field stays on the board as history and is no longer set or checked.
 
-| Level | Applies to | Owner does |
-|---|---|---|
-| Owner decision | ADRs, vendor terms, the anchor spec, calibration labels, the release gate review | Makes or approves the decision the Issue records |
-| Deep review | Auth, Firestore rules, deletion, privacy, secrets, infrastructure, safeguards, grading | Reads the whole diff and runs or inspects the evidence |
-| Standard review | Screens, shared UI, docs, tooling | Checks acceptance-criteria evidence and skims the diff |
+The lead agent may merge any feature PR into `dev` once QA passes, the reviewers that `CLAUDE.md`
+"Agents" names for the diff return no blocking finding, and the CI gate is green (owner decisions
+2026-12-08, #188, and 2026-12-18). The diff decides which reviewers run. A reviewer `ESCALATE`, a
+Critical or High finding, or an owner decision that is not yet recorded on the Issue stops the merge
+and goes to the owner. After each merge the lead posts a merge brief on the Issue.
+
+Unchanged: every merge past `dev` and every deploy is done by a human (AG-9; owner decision
+2026-11-12), and changes to `CLAUDE.md`, `.claude/` or `.github/` wait for the owner's review.
 
 ### 5.1 Issue Map
 
@@ -830,7 +830,7 @@ and asks (AG-1). The owner then fixes the Issue for a task detail, or this plan 
 | Dependencies (§4.1, §5.1 "Depends On") | Native **blocked by** links | 107 links (90 at handoff, then 14 for #72 to #76 and 3 for #77). #19 (vendor terms) is linked only to #70, because terms block the release, not development (§4) |
 | Open decisions (§6.3) | Status stays Backlog, with a comment naming the OD | #31 waited on OD-1 until 2026-10-31 |
 | Review state | **Human Review** (retired 2026-12-16) | Pending → Reviewed |
-| Review depth (§5) | **Review Depth** | Owner decision · Deep review · Standard review |
+| Review depth (§5) | **Review Depth** (retired 2026-12-18) | Owner decision · Deep review · Standard review |
 | Epics (§5 sizing rule 6) | Parent issue and **Sub-issues progress** | #4, #5, #6, #11–#16, #56 |
 | Ownership and kind of work | **Priority**, **Area** | Unchanged from the backlog proposal |
 | Two lanes (§4 rule 1) | Count of child Issues In Progress | At most one critical-path and one off-path Issue |
