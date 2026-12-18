@@ -191,3 +191,27 @@ The same drift #191 fixed recurred: Expo published more SDK 58 patch releases, s
 **Lockfile:** regenerate it with the npm that CI's Node 24 ships (here `npx npm@11 install --package-lock-only`, npm 11.21.3). The first push used the local npm 11.6.2, which left out the optional peer dependencies `@emnapi/core` and `@emnapi/runtime` (1.11.3). CI's `npm ci` then refused the lockfile as out of sync.
 
 **Recurrence:** this is the second time in three days. `expo install --check` fails whenever Expo ships a patch, independent of our changes. A scheduled dependency-alignment job, or making this step advisory, would stop it from blocking unrelated PRs. That is a CI policy choice for the owner (`.github/`).
+## Expo patch alignment, 2026-12-18 (#234)
+
+The drift #191 and #205 fixed recurred a third time: Expo published more SDK 58 patch releases, so `npx expo install --check` in the Student app CI job failed on every branch with no code change. It blocked PR #233. These moved to the versions the SDK expects:
+
+| Package | Before | After |
+|---|---|---|
+| expo | 58.1.3 | 58.1.4 |
+| expo-router | 58.1.0 | 58.1.1 |
+| jest-expo | 58.0.16 | 58.0.17 |
+
+| Check | Result |
+|---|---|
+| `npx npm@11 ci`, then `npx expo install --check` | Dependencies are up to date |
+| `npx expo-doctor` | 20/20 checks passed |
+| `npm audit --audit-level=high` | Exit 0. 27 moderate findings, 0 high, 0 critical, in the same 27 packages as the `dev` lockfile |
+| `npm run lint`, `npm run typecheck` | Clean |
+| `npm test` | 2285 passed, 2 skipped, 92 suites |
+| `expo export` for web, Android and iOS | All three exported |
+
+**Lockfile:** the three ranges were edited in `package.json` and the lockfile regenerated with `npx npm@11 install --package-lock-only` (npm 11.21.3), as #205 recorded. No optional peer entry was dropped. The Expo packages pin their own `@expo/*` and Babel dependencies, so the lockfile also takes those patch releases, and `babel-preset-expo` 58.0.28 and `@expo/metro-config` now resolve `flow-parser` 0.340.0 in place of `hermes-parser` 0.36.1.
+
+**Limitation:** expo-router includes native code. As before, the JavaScript exports prove bundling only. No installed Android or iOS build was made for this patch bump.
+
+**Recurrence:** third repair in ten days (2026-12-09, 12-11, 12-18). The CI policy choice named under #205 is still open for the owner.
