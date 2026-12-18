@@ -1,0 +1,8 @@
+# Build log: #23 secrets and transport
+
+- 2026-12-18. Owner: "/build work on 3 issues in parallel on the workflow board". Picked with #76 and #187: Ready, Critical, in the owner's 2026-12-16 pick list, no file overlap. Worktree ../cst-23 (parallel exception), removed after push.
+- Start checks 0–4 passed (configuration matches dev; Ready; #18 and #51 closed; no open decision).
+- Finding: gitleaks 8.30.1 exits 0 on a Google-shaped key planted in the string table of the real Android bundle; the new check exits 1. The unmodified web, Android and iOS exports are clean (225 files).
+- Lead decision (L1): fix in `check_client_vendor_free.py`, which CI already runs over the same exports, not with a custom gitleaks rule. A gitleaks config change is an owner decision and lives in `.github/`.
+- No implementer, architect or devops: small, well-understood change, written by the Lead test-first where it adds logic.
+- Dispatches: security-reviewer (audit; the diff handles key patterns, a secret-copy script and logging of credentials) and qa-tester (independent proof of AC1–AC3, including trying to get a key past the check). Policy-reviewer: the diff touches logging tests and secrets docs; asked to check RC-06 and the scope boundary with #104 and #120.

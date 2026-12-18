@@ -1,9 +1,15 @@
-"""Fail when the student client could call a speech vendor directly or ship a key (#20, T1).
+"""Fail when the student client could call a speech vendor directly or ship a key (#20 T1, #23).
 
 The client talks only to the API Gateway (RC-06, ARCHITECTURE §5). A vendor host or SDK in the
 client means a direct call, and an `EXPO_PUBLIC_*KEY` variable is inlined into the public web
 export. This scans the client source and config and every exported bundle (web, Android, iOS),
 as bytes, so Hermes bytecode and source maps are covered too. Standard library only.
+
+The credential rules back up the gitleaks scan of the same bundles (#23). gitleaks expects a
+quote, space or line end after a Google key, but Hermes packs its strings together with nothing
+between them, so a key compiled into an Android or iOS bundle passes gitleaks. These rules match
+the credential's own shape and need nothing around it. A key with no fixed shape (Deepgram's is
+plain hex) can't be matched this way; the host, SDK and public-variable rules cover that case.
 
 A target that is missing, or a directory with no files, fails: a moved or empty export must not
 pass by finding nothing.
@@ -39,6 +45,10 @@ RULES: tuple[tuple[str, re.Pattern[bytes]], ...] = (
     ("Google speech host", re.compile(rb"speech\.googleapis", re.IGNORECASE)),
     ("Google speech SDK", re.compile(rb"@google-cloud/(speech|text-to-speech)", re.IGNORECASE)),
     ("public key variable", re.compile(rb"EXPO_PUBLIC_[A-Z0-9_]*(KEY|SECRET|TOKEN)[A-Z0-9_]*")),
+    ("Google API key", re.compile(rb"AIza[0-9A-Za-z_-]{35}")),
+    ("Google OAuth client secret", re.compile(rb"GOCSPX-[0-9A-Za-z_-]{28}")),
+    ("Google access token", re.compile(rb"ya29\.[0-9A-Za-z_-]{20}")),
+    ("private key", re.compile(rb"-----BEGIN [A-Z ]{0,20}PRIVATE KEY-----")),
 )
 
 
@@ -105,12 +115,12 @@ def main(argv: list[str]) -> int:
         # The rule name only: the matched text could be part of a key.
         print(
             f"::error file={_shown(finding.path)},line={finding.line}::"
-            f"{finding.rule} in the client (the client may call only the API Gateway)",
+            f"{finding.rule} in the client (it may call only the API Gateway and holds no key)",
             file=sys.stderr,
         )
     if findings:
         return 1
-    print(f"No vendor host, SDK or public key variable in {checked} client files.")
+    print(f"No vendor host, SDK, public key variable or credential in {checked} client files.")
     return 0
 
 

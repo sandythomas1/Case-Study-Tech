@@ -2,18 +2,35 @@
 
 Run only after Terraform has created the named key and secret. Authentication is
 the current gcloud principal; no downloaded service-account key is required.
+To rotate, pass the replacement key's id (docs/runbooks/key-rotation.md):
+
+    python infra/accounts/bootstrap_identity_secret.py --key-id=accounts-identity-2
 """
 
+import argparse
 import base64
 import json
+import re
 import subprocess
 import urllib.error
 import urllib.request
 
 PROJECT = "casestudy-tech-dev-2e03d0"
+DEFAULT_KEY_ID = "accounts-identity"
+# Only this server key and its numbered replacements, so no other key can reach the secret.
+KEY_ID = re.compile(r"accounts-identity(-[0-9]{1,4})?")
 
 
-def main() -> None:
+def checked_key_id(value: str) -> str:
+    if not KEY_ID.fullmatch(value):
+        raise argparse.ArgumentTypeError("expected accounts-identity or accounts-identity-<number>")
+    return value
+
+
+def main(argv: list[str] | None = None) -> None:
+    parser = argparse.ArgumentParser(description="Copy the identity API key into Secret Manager.")
+    parser.add_argument("--key-id", type=checked_key_id, default=DEFAULT_KEY_ID)
+    key_id = parser.parse_args(argv).key_id
     token = subprocess.check_output(
         ["gcloud.cmd", "auth", "print-access-token", "--project=" + PROJECT, "--quiet"],
         text=True,
@@ -32,7 +49,7 @@ def main() -> None:
             return json.load(response)
 
     key = request(
-        f"https://apikeys.googleapis.com/v2/projects/{PROJECT}/locations/global/keys/accounts-identity/keyString"
+        f"https://apikeys.googleapis.com/v2/projects/{PROJECT}/locations/global/keys/{key_id}/keyString"
     )["keyString"]
     request(
         f"https://secretmanager.googleapis.com/v1/projects/{PROJECT}/secrets/accounts-identity-api-key:addVersion",
