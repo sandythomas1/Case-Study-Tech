@@ -1,6 +1,0 @@
-# Admin access-request queue screen (#76)
-Branch: feature/76-admin-queue-screen · Lead run: 2026-12-18 · Status: verifying
-Intent: admin-only page in apps/student listing access requests with filters and approve/deny/revoke/re-approve. AC: non-admin never sees route or menu entry; each action and confirmation tested; conflict, uncertain outcome and empty states tested; accessibility checks pass; screenshots synthetic only.
-Change surfaces: UI/language (new screen, menu entry, confirmations), security/data (names and emails shown to the admin in the client), no backend or contract change.
-Likely touch points: apps/student/src/app/ (new admin route, layouts), apps/student/src/admin/ (new), apps/student/src/components/presentation/Navigation.tsx, apps/student/src/auth/transport.ts (reuse), apps/student/tests/, the #57 screen inventory doc.
-Coordination: PRs #230 (#45), #231 (#60), #232 (#69) are open against apps/student and on hold until #227; avoid restyling shared components they touch.

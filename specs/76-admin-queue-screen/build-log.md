@@ -34,4 +34,7 @@
 - Lead decision (L1): fix focus in the queue and the stuck ring in the shared Button. Keeping busy buttons focusable app-wide would be a separate Issue, because about 20 files use Button. D7: the table starts at 1040 px instead of 960.
 12. DONE implementer (fix round 2, the last allowed): D6, D7 and two documentation corrections.
 - Round 2 outcome: suite 2520 passed, 2 skipped; lint and typecheck clean. The Lead read the shared Button diff: only the ring drawing changed.
-13. PENDING qa-tester (final check): are D6 and D7 closed in a real browser, and does the shared Button change leave another screen intact? Final demo and screenshots.
+13. DONE qa-tester (final check): are D6 and D7 closed in a real browser, and does the shared Button change leave another screen intact? Final demo and screenshots.
+- Final QA on 9c939e6: PASS, 5 of 5. Browser tests 112 passed; suite 2520 passed, 2 skipped. D6 and D7 closed; the shared Button checked on the access screen and Account. The Lead checked the demo frames.
+- Follow-ups filed: #240 (988 link ignores Enter) and #241 (lost focus on other screens).
+- Final roster: ux-language-advocate, implementer, security-reviewer, policy-reviewer, qa-tester. Two fix rounds. The active plan is removed with this commit.
