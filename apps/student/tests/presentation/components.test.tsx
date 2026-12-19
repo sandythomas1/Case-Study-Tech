@@ -235,8 +235,8 @@ describe('ScenarioCard', () => {
 
 describe('HeaderTabs and TabBarLabel', () => {
   const items = (onPress = noop) => [
-    { key: 'a', label: 'First', current: true, onPress },
-    { key: 'b', label: 'Second', current: false, onPress },
+    { key: 'a', label: 'First', href: '/first', current: true, onPress },
+    { key: 'b', label: 'Second', href: '/second', current: false, onPress },
   ];
 
   it('exposes the current tab as selected on iOS and Android, not by colour alone (D-23)', async () => {

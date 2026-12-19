@@ -12,7 +12,7 @@ import { ReportStatePanel } from '../../src/components/report/ReportStatePanel';
 import { ScoreHero } from '../../src/components/report/ScoreHero';
 import { ScoreRing } from '../../src/components/report/ScoreRing';
 import { fixtures, primaryOverall } from '../presentation/fixtures';
-import { cleanupWeb, expectNoAxeViolations, renderWeb } from './support/dom';
+import { cleanupWeb, expectNoAxeViolations, press, renderWeb, tab } from './support/dom';
 
 afterEach(cleanupWeb);
 
@@ -118,8 +118,8 @@ describe('axe finds no WCAG 2.2 AA problems in the presentation components on th
       <HeaderTabs
         label="Supplied landmark"
         items={[
-          { key: 'a', label: 'First', current: true, onPress: noop },
-          { key: 'b', label: 'Second', current: false, onPress: noop },
+          { key: 'a', label: 'First', href: '/first', current: true, onPress: noop },
+          { key: 'b', label: 'Second', href: '/second', current: false, onPress: noop },
         ]}
       />,
     );
@@ -132,6 +132,20 @@ describe('axe finds no WCAG 2.2 AA problems in the presentation components on th
     ]);
     expect(links.some((link) => link.hasAttribute('aria-selected'))).toBe(false);
     await expectNoAxeViolations();
+  });
+
+  it('in HeaderTabs, where Enter opens the tab inside the app, without the browser following it (#240)', async () => {
+    const onPress = jest.fn();
+    let click: Event | undefined;
+    // Caught on the way down, because the press handler stops the click on its way up.
+    const watch = (event: Event) => { click = event; };
+    document.addEventListener('click', watch, true);
+    await renderWeb(<HeaderTabs label="Supplied landmark" items={[{ key: 'a', label: 'First', href: '/first', current: false, onPress }]} />);
+    await tab();
+    await press('Enter');
+    document.removeEventListener('click', watch, true);
+    expect(onPress).toHaveBeenCalledTimes(1);
+    expect(click?.defaultPrevented).toBe(true);
   });
 
   it('in a ScoreHero and a labelled ScoreRing, with no percent anywhere', async () => {
