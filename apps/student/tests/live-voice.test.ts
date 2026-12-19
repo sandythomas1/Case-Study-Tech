@@ -372,6 +372,43 @@ describe('live voice adapter', () => {
     expect(tracks[1]!.stopped).toBe(false);
   });
 
+  it('shares one opening microphone between turns, even after a cancelled request settles', async () => {
+    const { target, opened } = slowMicrophone();
+    const stop = new AbortController();
+    const first = target.voice.takeTurn('s', { signal: stop.signal, onSent: jest.fn() });
+    stop.abort();
+    target.voice.release();
+    const second = target.voice.requestMicrophone();
+    opened[0]!();
+    await first;
+    // The cancelled request must not clear the newer one, or a third would open another microphone.
+    const third = target.voice.requestMicrophone();
+    expect(opened).toHaveLength(2);
+    opened[1]!();
+    await expect(Promise.all([second, third])).resolves.toEqual(['granted', 'granted']);
+    expect(target.contexts).toHaveLength(1);
+  });
+
+  it.each([
+    ['no audio context can be made', 0, () => {
+      throw new Error('synthetic');
+    }],
+    ['the audio context cannot use it', 1, (contexts: FakeContext[]) => {
+      const context = new FakeContext();
+      context.createMediaStreamSource = () => {
+        throw new Error('synthetic');
+      };
+      contexts.push(context);
+      return context;
+    }],
+  ] as const)('turns off a microphone that opened when %s', async (_, made, createContext) => {
+    const contexts: FakeContext[] = [];
+    const target = rig({ createContext: () => createContext(contexts) });
+    await expect(target.voice.requestMicrophone()).resolves.toBe('unusable');
+    expect(target.track.stopped).toBe(true);
+    expect(contexts.map((context) => context.closed)).toEqual(Array(made).fill(true));
+  });
+
   it('plays nothing when playback was stopped while the audio was still opening', async () => {
     const { target, opened } = slowMicrophone();
     const turn = target.voice.takeTurn('s', { signal: new AbortController().signal, onSent: jest.fn() });
