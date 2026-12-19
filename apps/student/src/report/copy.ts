@@ -30,8 +30,8 @@ export const reportCopy = {
   W5: 'Session complete',
   // settled: F-18
   W6: 'A moment for reflection.',
-  // settled: F-18
-  W7: 'Your complete conversation is being reviewed against the six fixed categories. No score is shown until a complete report is ready.',
+  // approved — owner, 2026-12-19 (Issue 228): says how long it takes and what to do meanwhile
+  W7: 'Your conversation is being reviewed against the six fixed categories. This can take a minute or two. Keep this page open.',
   // settled: F-20 (D-30 placeholder)
   W8: 'Overall weighted score',
   // settled: F-20 shows "{display} /5"; approved — owner decision 7: how it is spoken

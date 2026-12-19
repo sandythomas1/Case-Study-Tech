@@ -19,7 +19,7 @@ export const sessionCopy = {
   fallbackName: 'Your client',
   subtitle: 'Simulated client',
   starting: (name: string) => `Starting your session with ${name}…`,
-  end: { label: 'End session', busy: 'Ending session…' },
+  end: { label: 'End session' },
   confirmEnd: {
     title: 'End this session?',
     body: "You won't be able to continue this conversation, and anything you haven't sent will be cleared.",

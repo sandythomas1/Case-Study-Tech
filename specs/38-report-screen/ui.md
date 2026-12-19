@@ -70,7 +70,7 @@ and two decimals (D-1, D-6), radar from real levels (D-7), `CategoryRow` weight 
 | W4 | chip | Complete report | F-20 | Rule PROPOSED: only when all six levels show |
 | W5 | pending eyebrow | Session complete | F-18 | |
 | W6 | pending h1 | A moment for reflection. | F-18 | |
-| W7 | pending body | Your complete conversation is being reviewed against the six fixed categories. No score is shown until a complete report is ready. | F-18 | |
+| W7 | pending body | Your conversation is being reviewed against the six fixed categories. This can take a minute or two. Keep this page open. | Owner, 2026-12-19 (#228) | F-18 gave no wait time |
 | W8 | hero eyebrow/h2 | Overall weighted score | F-20 (D-30 placeholder) | |
 | W9 | score | {display} /5, spoken "{display} out of 5" | F-20 format; spoken PROPOSED | "/5" reads badly aloud |
 | W10 | pending status | Preparing your feedback. | PROPOSED | D-15 needs an announcement |

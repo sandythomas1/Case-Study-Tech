@@ -2,6 +2,7 @@ import { act } from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { ApiError } from '../../src/auth/transport';
 import { ConnectivityContext } from '../../src/preparation/connectivity';
+import { reportCopy } from '../../src/report/copy';
 import { sessionCopy } from '../../src/session/copy';
 import { SessionScreen } from '../../src/session/SessionScreen';
 import type { StartRequest } from '../../src/session/startRequest';
@@ -243,5 +244,52 @@ describe('the text session on the web', () => {
     expect(focusedName()).toBe(sessionCopy.endFailed.action);
     expect(document.querySelector('[role="alert"]')?.textContent).toContain(sessionCopy.endFailed.title);
     await expectNoAxeViolations();
+  });
+});
+
+describe('while a session is graded, on the web', () => {
+  // Whether the browser would ask before unloading the page now.
+  const unloadIsHeld = () => {
+    const event = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(event);
+    return event.defaultPrevented;
+  };
+  const announcer = () => document.querySelector('[data-testid="waiting-announcer"]');
+  const body = () => document.querySelector('[data-testid="session-body"]') as HTMLElement;
+
+  it('asks before a reload, says it is preparing the feedback, focuses the heading and passes axe', async () => {
+    let settleEnd!: (value: unknown) => void;
+    endAnswer = () => new Promise((resolve) => (settleEnd = resolve));
+    await openSession();
+    const region = announcer();
+    expect(region?.getAttribute('aria-live')).toBe('polite');
+    expect(region?.textContent).toBe('');
+    expect(unloadIsHeld()).toBe(false);
+
+    await endFromKeyboard();
+    expect(announcer()).toBe(region);
+    expect(region?.textContent).toBe(reportCopy.W10);
+    expect(focusedName()).toBe(reportCopy.W6);
+    expect(document.title).toBe(`${reportCopy.W6} · CaseStudy Tech`);
+    expect(getComputedStyle(body()).display).toBe('none');
+    expect(unloadIsHeld()).toBe(true);
+    await expectNoAxeViolations();
+
+    await act(async () => settleEnd({ outcome: 'unscored', reason: 'grading_unavailable', ended_by: 'student' }));
+    await settle();
+    expect(getComputedStyle(body()).display).not.toBe('none');
+    expect(region?.textContent).toBe('');
+    expect(unloadIsHeld()).toBe(false);
+    expect(focusedName()).toBe(sessionCopy.ended.student.title);
+  });
+
+  it('lets the page go again after a failed end', async () => {
+    endAnswer = () => {
+      throw new TypeError('Network request failed');
+    };
+    await openSession();
+    await endFromKeyboard();
+    expect(focusedName()).toBe(sessionCopy.endFailed.action);
+    expect(unloadIsHeld()).toBe(false);
   });
 });
