@@ -583,7 +583,18 @@ function fakeAppState() {
   return { move: (state: AppStateStatus) => act(async () => listeners.forEach((listener) => listener(state))) };
 }
 
-describe('when no conversation is held', () => {
+describe('when the student can no longer talk', () => {
+  it('turns the microphone off at the message limit', async () => {
+    const port = await openVoiceSession();
+    const before = port.releases;
+    replies = [new ApiError(409, 'turn_limit_reached')];
+    await hear(port);
+    await waitFor(() => expect(port.releases).toBeGreaterThan(before));
+    expect(screen.queryByRole('button', { name: copy.mute })).toBeNull();
+    expect(endButtons()[0]).toBeEnabled();
+    expect(port.listening).toBe(false);
+  });
+
   it('turns the microphone off behind the lost card', async () => {
     const port = await openVoiceSession();
     const before = port.releases;

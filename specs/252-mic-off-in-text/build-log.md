@@ -17,3 +17,6 @@
 4. qa-tester, resumed. Routing: the rule now decides when a running voice session may listen; I expect proof that it never cuts one off.
 5. policy-reviewer, resumed. Routing: its suspected finding is fixed; I expect a check of the new lines only.
 6. pr-reviewer. Routing: a verdict counts for one commit.
+## Outcomes on `74d3385`
+- qa-tester PASS, policy-reviewer nothing blocking, pr-reviewer PASS, CI green. All three reviewers raised the message limit. Fixed here, because the same one-line rule decides it.
+- Third commit: QA, policy and PR review again on the new lines only.

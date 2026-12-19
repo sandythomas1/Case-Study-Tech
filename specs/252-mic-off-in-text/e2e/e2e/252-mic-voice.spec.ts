@@ -89,6 +89,18 @@ test('the microphone is off behind the lost card', async ({ page }) => {
   await expect.poll(() => tracks(page)).toEqual(['ended']);
 });
 
+test('the microphone is off at the message limit', async ({ page }) => {
+  await openCheck(page, { turn: { status: 409, body: { detail: 'turn_limit_reached' } } });
+  await button(page, 'Begin session').click();
+  await listening(page);
+  expect(await tracks(page)).toEqual(['live']);
+  await say(page);
+  await expect(button(page, 'Mute microphone')).toHaveCount(0, { timeout: 9000 });
+  await expect.poll(() => tracks(page)).toEqual(['ended']);
+  await button(page, 'Use text instead').click();
+  expect(await tracks(page)).toEqual(['ended']);
+});
+
 test('the microphone is off when the session could not start', async ({ page }) => {
   await openCheck(page, { start: { status: 500, body: { detail: 'synthetic_failure' } } });
   await expect(button(page, 'Begin session')).toBeEnabled();

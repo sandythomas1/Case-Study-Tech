@@ -26,7 +26,7 @@ import type { EndReason } from './sessionApi';
 import { SessionCard } from './SessionCard';
 import type { StartRequest } from './startRequest';
 import { TextSession } from './TextSession';
-import { holdsConversation, outOfTime, useConversation, type ConversationController, type Stage } from './useConversation';
+import { canTalk, holdsConversation, outOfTime, useConversation, type ConversationController, type Stage } from './useConversation';
 import { VoiceCheck } from './VoiceCheck';
 import { VoiceSession } from './VoiceSession';
 
@@ -152,11 +152,11 @@ function ConversationScreen(props: ConversationScreenProps) {
       focusWhenFree(() => moveFocus(cardHeading.current));
   }, [shownPhase, focusWhenFree]);
 
-  // The microphone and the speaker are used only while a voice conversation is held. They stop in text,
-  // behind every card (it couldn't start, was lost, or the safeguards ended it, #33) and behind the
-  // waiting screen. Running after the voice body has gone, this also ends a listen that began as the
-  // student left it.
-  const silent = !inVoice || ending || !(phase.name === 'starting' || holdsConversation(conversation));
+  // The microphone and the speaker are used only while a voice conversation can go on. They stop in
+  // text, at the message or time limit, behind the waiting screen and behind every card (it couldn't
+  // start, was lost, or the safeguards ended it, #33). Running after the voice body has gone, this also
+  // ends a listen that began as the student left it.
+  const silent = !inVoice || !canTalk(conversation);
   useEffect(() => {
     if (silent) voice?.release();
   }, [silent, voice]);

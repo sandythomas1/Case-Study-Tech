@@ -33,3 +33,14 @@ Physical microphones, Firefox, Safari, iOS and Android (no live voice there yet)
 All four findings are fixed in the second commit. `252-mic-voice.spec.ts` has one browser test for each, plus one for a session that can't
 start: 5 of 5 fail on the build of `90386de` and pass with the fix. The two tests for AC1 and AC2 still pass. In Jest, 6 new tests failed
 before the fix; the voice, session, conversation, palette and audit suites then passed (853). Type check and lint are clean.
+## Second QA round, on `74d3385`
+Independent QA again: 6 of 6 criteria proven, the four findings above come back clean, 34 of 34 of its own browser checks pass, and 741 tests
+in the voice, session and conversation suites. No flow was found where the rule cuts off a running voice session: mute and unmute, a failed
+or retried start, failed turns, a failed end, a cancelled end dialog, offline and back, a hidden tab and the interrupted card. All 5
+mutations were caught by Jest; removing the `ending` part was not caught by the browser specs.
+
+It had one Low finding, which the policy and PR reviews also raised: the microphone stayed on at the message limit, with no Mute button.
+
+## Third commit (the Lead's own checks)
+The microphone is now also off at the message and time limits. The new Jest test and the new browser test both fail with the second commit's
+rule and pass now. Browser specs 8 of 8; the voice, session, conversation, palette and audit suites 854; type check and lint clean.
