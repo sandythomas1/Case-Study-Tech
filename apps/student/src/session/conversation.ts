@@ -116,7 +116,7 @@ export const canSend = (conversation: Conversation) =>
   canEdit(conversation) && prepareMessage(conversation.draft) !== undefined;
 
 // A typed or spoken turn is on its way to the client.
-const inFlight = (conversation: Conversation) => conversation.pending !== undefined || conversation.voiceTurn;
+export const inFlight = (conversation: Conversation) => conversation.pending !== undefined || conversation.voiceTurn;
 
 // Never while a turn is on its way, even once the time ran out, so an end can't race a turn the
 // safeguards might end for conduct (#68, owner decision R9). `retry` holds its text but sends nothing.

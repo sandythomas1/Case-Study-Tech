@@ -20,7 +20,7 @@ import { useUnloadGuard } from '../report/useUnloadGuard';
 import { layout, useLayoutMode } from '../theme/layout';
 import { spacing } from '../theme/spacing';
 import type { VoicePort } from '../voice/port';
-import type { Conversation } from './conversation';
+import { inFlight, type Conversation } from './conversation';
 import { sessionCopy as copy } from './copy';
 import type { EndReason } from './sessionApi';
 import { SessionCard } from './SessionCard';
@@ -153,11 +153,26 @@ function ConversationScreen(props: ConversationScreenProps) {
       focusWhenFree(() => moveFocus(cardHeading.current));
   }, [shownPhase, focusWhenFree]);
 
-  // The safeguards ended the session: capture and playback stop at once (#33).
-  const endedForConduct = shownPhase === 'conduct-ended';
+  // Capture and playback stop at once when the safeguards end the session (#33), and whenever the
+  // wait begins: by End session, by Try again or at the time limit. Nothing is heard behind it.
+  const silent = ending || shownPhase === 'conduct-ended';
   useEffect(() => {
-    if (endedForConduct) voice?.release();
-  }, [endedForConduct, voice]);
+    if (silent) voice?.release();
+  }, [silent, voice]);
+
+  // What a screen reader hears on the web as the wait begins. The timer goes with the wait, so its
+  // "Time is up" is said here, unless it was already heard: from the timer while a last turn was in
+  // flight, or from an earlier wait whose end failed.
+  const byTime = outOfTime(conversation);
+  const lastTurn = byTime && inFlight(conversation);
+  const timeUpHeard = useRef(false);
+  const [waitingWords, setWaitingWords] = useState('');
+  useEffect(() => {
+    if (ending) setWaitingWords(byTime && !timeUpHeard.current ? `${timeIsUp} ${reportCopy.W10}` : reportCopy.W10);
+    else setWaitingWords('');
+    if (!byTime) timeUpHeard.current = false;
+    else if (ending || lastTurn) timeUpHeard.current = true;
+  }, [ending, byTime, lastTurn]);
 
   // The conduct warning strip is an alert, which the web reads out as it appears. A native live
   // region is not read when it mounts, so iOS and Android are told once, when the warning first
@@ -171,10 +186,14 @@ function ConversationScreen(props: ConversationScreenProps) {
     AccessibilityInfo.announceForAccessibilityWithOptions(conductWarningAnnouncement, { queue: true });
   }, [warned]);
 
-  // A failed end puts its Try again under the keyboard on the web; screen readers hear the alert.
+  // A failed end moves focus to its Try again, because the waiting heading that had it is gone. The
+  // web reads the alert out as it appears; iOS and Android don't, so they are told (see above).
   const endFailed = conversation.notice === 'end-failed';
   useEffect(() => {
-    if (endFailed && Platform.OS === 'web') focusWhenFree(() => moveFocus(endAgainButton.current));
+    if (!endFailed) return;
+    focusWhenFree(() => moveFocus(endAgainButton.current));
+    if (Platform.OS !== 'web')
+      AccessibilityInfo.announceForAccessibilityWithOptions(`${copy.endFailed.title} ${copy.endFailed.body}`, { queue: true });
   }, [endFailed, focusWhenFree]);
 
   const askToEnd = (opener: RefObject<FocusTarget | null>) => {
@@ -216,7 +235,7 @@ function ConversationScreen(props: ConversationScreenProps) {
         {Platform.OS === 'web' ? (
           // A live region is read only when its text changes, so this one is here from the start (D-15).
           <Text testID="waiting-announcer" accessibilityLiveRegion="polite" style={styles.visuallyHidden}>
-            {ending ? waitingAnnouncement(outOfTime(conversation)) : ''}
+            {waitingWords}
           </Text>
         ) : null}
         {ending ? <Waiting crisis={request.scenarioId === 'crisis_risk'} headingRef={waitingHeading} /> : null}
@@ -301,9 +320,6 @@ function ConversationScreen(props: ConversationScreenProps) {
     </SafeAreaView>
   );
 }
-
-// What a screen reader hears on the web as the wait begins. The timer's own "Time is up" goes with it.
-const waitingAnnouncement = (byTime: boolean) => (byTime ? `${timeIsUp} ${reportCopy.W10}` : reportCopy.W10);
 
 // The whole screen while the session is graded (Figma state 18, Issue 228): no header, timer or
 // actions. A crisis attempt keeps the 988 resources, as the report's own waiting state does.

@@ -1,9 +1,9 @@
 import { expect, test, type Page } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-import type { Reply } from './support/api';
+import { openSignIn, signIn, type Reply } from './support/api';
 import { beat, caption } from './support/pr-demo';
-import { composer, endButton, endDialog, graded, liveNarrativeReport, REPLY, send, SessionApi, SHOTS, startTextSession } from './support/session';
+import { composer, endButton, endDialog, goInApp, graded, liveNarrativeReport, REPLY, send, SessionApi, SHOTS, startTextSession } from './support/session';
 
 // #228 in real Chromium: the waiting screen while a session is graded, the browser's question before a
 // reload, and the conversation coming back after a failed end. Also the PR demo: captions are no-ops
@@ -31,7 +31,8 @@ function heldEnds() {
 }
 
 async function confirmEnd(page: Page) {
-  await endButton(page).click();
+  // By voice there are two: one in the header and one by the controls.
+  await endButton(page).first().click();
   await endDialog(page).getByRole('button', { name: 'End session' }).click();
 }
 
@@ -138,6 +139,76 @@ test('AC3 · a failed end brings the conversation back as it was', async ({ page
   await beat(page, 2000);
   await again.click();
   await expectWaiting(page);
+  await answerEnd(graded(liveNarrativeReport()));
+  await expect(page.getByRole('heading', { level: 1, name: 'Your feedback report' })).toBeVisible();
+});
+
+test('AC1 · nothing behind the waiting screen can be reached, and leaving still asks', { tag: '@not-in-demo' }, async ({ page }) => {
+  const { session, answerEnd } = heldEnds();
+  await startTextSession(page, session);
+  await send(page, 'What brings you in today?');
+  await expect(page.getByText(REPLY, { exact: true })).toBeVisible();
+  await confirmEnd(page);
+  await expectWaiting(page);
+  // Neither Tab nor the accessibility tree reaches the conversation.
+  for (let stop = 0; stop < 4; stop += 1) {
+    await page.keyboard.press('Tab');
+    expect(await page.getByTestId('session-body').evaluate((body) => body.contains(document.activeElement))).toBe(false);
+  }
+  const cdp = await page.context().newCDPSession(page);
+  const { nodes } = await cdp.send('Accessibility.getFullAXTree');
+  const names = nodes.filter((node) => !node.ignored).map((node) => String(node.name?.value ?? ''));
+  expect(names).toContain(W6);
+  for (const hidden of [REPLY, 'Your response', 'Practice conversation', 'End session']) expect(names).not.toContain(hidden);
+
+  await title(page).focus();
+  const leave = page.getByRole('dialog', { name: 'Leave this session?' });
+  await page.evaluate(() => history.back());
+  await leave.getByRole('button', { name: 'Keep practicing' }).click();
+  await expect(leave).toBeHidden();
+  await expectWaiting(page);
+  await answerEnd(graded(liveNarrativeReport()));
+  await expect(page.getByRole('heading', { level: 1, name: 'Your feedback report' })).toBeFocused();
+});
+
+test('AC1 · the microphone is off behind the waiting screen, even one that was still opening', { tag: '@not-in-demo' }, async ({ page, context }) => {
+  // A synthetic microphone that always carries a tone, and takes a second to open.
+  await context.grantPermissions(['microphone']);
+  await page.addInitScript(() => {
+    const tracks: MediaStreamTrack[] = [];
+    (window as unknown as { tracks: MediaStreamTrack[] }).tracks = tracks;
+    navigator.mediaDevices.getUserMedia = async () => {
+      if (tracks.length > 0) await new Promise((resolve) => setTimeout(resolve, 1000));
+      const audio = new AudioContext();
+      await audio.resume();
+      const tone = audio.createOscillator();
+      const out = audio.createMediaStreamDestination();
+      tone.connect(out);
+      tone.start();
+      tracks.push(...out.stream.getTracks());
+      return out.stream;
+    };
+  });
+  const microphones = () => page.evaluate(() => (window as unknown as { tracks: MediaStreamTrack[] }).tracks.map((track) => track.readyState));
+  const { session, answerEnd } = heldEnds();
+  await session.api.install(page);
+  await openSignIn(page);
+  await signIn(page, 'a');
+  await expect(page.getByRole('heading', { level: 1, name: 'What would you like to practice?' })).toBeVisible();
+  await goInApp(page, '/library/preparation?scenario=routine_intake');
+  await page.getByRole('button', { name: 'Start voice practice' }).click();
+  await page.getByRole('button', { name: 'Begin session', exact: true }).click();
+  await expect(page.getByTestId('voice-pill')).toBeVisible();
+  await expect.poll(microphones).toEqual(['live']);
+  await confirmEnd(page);
+  await expectWaiting(page);
+  await expect.poll(microphones).toEqual(['ended']);
+  // Listening starts again after a failed end; the end is tried again before the microphone is open.
+  await answerEnd({ status: 500, body: { detail: 'synthetic_failure' } });
+  await page.getByRole('button', { name: 'Try again' }).click();
+  await expectWaiting(page);
+  await expect.poll(microphones).toEqual(['ended', 'ended']);
+  expect(session.api.calls.filter((call) => call.path === '/v1/sessions/voice-turns')).toEqual([]);
   await answerEnd(graded(liveNarrativeReport()));
   await expect(page.getByRole('heading', { level: 1, name: 'Your feedback report' })).toBeVisible();
 });

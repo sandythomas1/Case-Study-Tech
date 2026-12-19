@@ -127,7 +127,7 @@ switch to its backup slide, then come back to the browser for the next step.
 | 2 | Preparation, then start a text session | #29, #32 | Live |
 | 3 | Conduct warning, then termination without a score | #33 | Live. Two demeaning lines aimed at the simulated client: the first shows "Please keep language respectful", the second ends the session with "No score was generated or saved" |
 | 4 | A new session, ended normally | #32 | Live (the dry run used the resistant client) |
-| 5 | Grading of the completed session | #35, #36, #68, #213 | Live: "Ending session…" for 15–30 seconds |
+| 5 | Grading of the completed session | #35, #36, #68, #213 | Live: "Ending session…" for 15–30 seconds. Once #228 is promoted and Hosting is redeployed, the waiting screen "A moment for reflection." shows instead |
 | 6 | The feedback report | #38 | Live: written feedback with cited turns; no score (#47 deferred) |
 | 7 | A voice session: speak, see what was heard, hear the reply | #219, #43, #44 | Live on the web once #219 is promoted and Hosting is redeployed: **Start voice practice**, allow the microphone, speak, pause about a second, and the reply plays after about 6 s (PA-2). Use a headset or a quiet room. Before #219 is deployed, the same button shows "Voice practice isn't available yet." with **Continue in text**. The mid-session recovery (#44) stays on its backup slide |
 | 8 | In a terminal: the safeguard test set | #48 | Run it locally. The calibration runner (#47) is deferred to Post-MVP, so don't show it |

@@ -18,6 +18,7 @@ a frozen conversation. A reload can't silently lose the report.
 - **The timer is removed, not hidden.** On iOS and Android it would otherwise say "Time is up" during the wait.
 - **The web has its own live region, there from the start.** A region that appears with its text already in it isn't read out. At the
   time limit it also says the timer's "Time is up", which goes with the timer.
+- **The microphone is off for the whole wait,** however it began. The voice controls are hidden, so nothing would show it was on.
 - **A crisis attempt keeps the 988 resources,** as the report's own waiting state does.
 - W7 changes for the report's waiting state too. They are the same screen.
 

@@ -44,12 +44,13 @@ function labelled(turns: readonly Turn[], clientName: string): Labelled[] {
 export function Thread({ clientName, turns, pending, replying, afterLostAttempt, continuedFromVoice = false }: ThreadProps) {
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const shown = labelled(turns, clientName);
-  const contentHeight = useRef(0);
+  const contentSize = useRef('');
   // Always to the newest turn, and never animated, so reduced motion is respected. The thread is out
   // of sight, with no height, while an end is on its way; coming back the same keeps its place.
-  function toNewestTurn(_width: number, height: number) {
-    if (height === 0 || height === contentHeight.current) return;
-    contentHeight.current = height;
+  function toNewestTurn(width: number, height: number) {
+    const size = `${width}x${height}`;
+    if (height === 0 || size === contentSize.current) return;
+    contentSize.current = size;
     scroll.current?.scrollToEnd({ animated: false });
   }
   const studentTurns = turns.filter((turn) => turn.role === 'student').length;
