@@ -117,7 +117,7 @@ and two decimals (D-1, D-6), radar from real levels (D-7), `CategoryRow` weight 
 | W53 | saved = true | Your scores are saved in your score history. The written feedback isn't saved. (crisis: "Your scores and safety result are saved…") | PROPOSED | REP-2/REP-4 |
 | W54 | saved = false | No score was saved from this practice, so it won't appear in your score history. | PROPOSED | REC-4 style |
 | W55 | provenance | Rubric version {spec_version} ({draft / approved}) · Scoring rules version {scoring_policy_version} | PROPOSED | No raw `proposed` status |
-| W56 | provenance | Based on {turn_count} turns of your conversation | PROPOSED | |
+| W56 | provenance | Based on {turn_count} messages in your conversation | Owner, 2026-12-19 (#247) | Both speakers' messages count. One message: "1 message" |
 | W57 | provenance | Feedback written by AI ({model}) | PROPOSED, owner decision 5 | |
 | W58 | ETH-1 | For education and practice only. CaseStudy Tech doesn't serve real clients, diagnose, recommend treatment, or provide emergency services. It doesn't conduct a validated suicide-risk assessment, certify competence, or replace a licensed instructor or supervisor. | APP (`EDUCATIONAL_BOUNDARY`); P ETH-1 | Reuse, never fork |
 | W59 | h2 | Keep your reflection on your device | F-20 | |
