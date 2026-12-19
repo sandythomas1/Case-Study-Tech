@@ -2,6 +2,7 @@ import { act } from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { ApiError } from '../../src/auth/transport';
 import { ConnectivityContext } from '../../src/preparation/connectivity';
+import { reportCopy } from '../../src/report/copy';
 import { sessionCopy } from '../../src/session/copy';
 import { SessionScreen } from '../../src/session/SessionScreen';
 import type { StartRequest } from '../../src/session/startRequest';
@@ -48,18 +49,22 @@ const { session, api } = jest.requireMock('../../src/auth/runtime') as {
 const name = 'Jordan';
 const request: StartRequest = { scenarioId: 'routine_intake', format: 'text', optedIn: false, clientName: name, avatarTone: 'sage' };
 let endAnswer: () => unknown;
+let turnAnswer: () => unknown;
+let startRemaining: number;
 
 function answer(path: string): unknown {
   if (path === '/v1/auth/google' || path === '/v1/auth/refresh')
     return { id_token: 'id-token', refresh_token: 'refresh-token', expires_in: 3600 };
   if (path === '/v1/access') return { state: 'approved' };
-  if (path === '/v1/sessions') return { session_id: 'test-session-id', state: 'state-0', time_limit_ms: 600000, remaining_ms: 600000 };
-  if (path === '/v1/sessions/turns') return { reply: 'School has been a lot.', state: 'state-1', remaining_ms: 590000, conduct: 'none' };
+  if (path === '/v1/sessions') return { session_id: 'test-session-id', state: 'state-0', time_limit_ms: 600000, remaining_ms: startRemaining };
+  if (path === '/v1/sessions/turns') return turnAnswer();
   if (path === '/v1/sessions/end') return endAnswer();
   throw new ApiError(404);
 }
 
 beforeEach(async () => {
+  startRemaining = 600000;
+  turnAnswer = () => ({ reply: 'School has been a lot.', state: 'state-1', remaining_ms: 590000, conduct: 'none' });
   endAnswer = () => ({ outcome: 'unscored', reason: 'grading_unavailable', ended_by: 'student' });
   api.mockReset();
   api.mockImplementation(async (path: string) => answer(path));
@@ -243,5 +248,97 @@ describe('the text session on the web', () => {
     expect(focusedName()).toBe(sessionCopy.endFailed.action);
     expect(document.querySelector('[role="alert"]')?.textContent).toContain(sessionCopy.endFailed.title);
     await expectNoAxeViolations();
+  });
+});
+
+describe('while a session is graded, on the web', () => {
+  // Whether the browser would ask before unloading the page now.
+  const unloadIsHeld = () => {
+    const event = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(event);
+    return event.defaultPrevented;
+  };
+  const announcer = () => document.querySelector('[data-testid="waiting-announcer"]');
+  const body = () => document.querySelector('[data-testid="session-body"]') as HTMLElement;
+
+  it('asks before a reload, says it is preparing the feedback, focuses the heading and passes axe', async () => {
+    let settleEnd!: (value: unknown) => void;
+    endAnswer = () => new Promise((resolve) => (settleEnd = resolve));
+    await openSession();
+    const region = announcer();
+    expect(region?.getAttribute('aria-live')).toBe('polite');
+    expect(region?.textContent).toBe('');
+    expect(unloadIsHeld()).toBe(false);
+
+    await endFromKeyboard();
+    expect(announcer()).toBe(region);
+    expect(region?.textContent).toBe(reportCopy.W10);
+    expect(focusedName()).toBe(reportCopy.W6);
+    expect(document.title).toBe(`${reportCopy.W6} · CaseStudy Tech`);
+    expect(getComputedStyle(body()).display).toBe('none');
+    expect(unloadIsHeld()).toBe(true);
+    await expectNoAxeViolations();
+
+    await act(async () => settleEnd({ outcome: 'unscored', reason: 'grading_unavailable', ended_by: 'student' }));
+    await settle();
+    expect(getComputedStyle(body()).display).not.toBe('none');
+    expect(region?.textContent).toBe('');
+    expect(unloadIsHeld()).toBe(false);
+    expect(focusedName()).toBe(sessionCopy.ended.student.title);
+  });
+
+  it('lets the page go again after a failed end', async () => {
+    endAnswer = () => {
+      throw new TypeError('Network request failed');
+    };
+    await openSession();
+    await endFromKeyboard();
+    expect(focusedName()).toBe(sessionCopy.endFailed.action);
+    expect(unloadIsHeld()).toBe(false);
+  });
+
+  const timeUp = 'Time is up. The session has ended.';
+  const until = async (done: () => boolean) => {
+    const deadline = Date.now() + 4000;
+    while (!done() && Date.now() < deadline)
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      });
+    expect(done()).toBe(true);
+  };
+  const waiting = () => announcer()?.textContent !== '';
+
+  it('says the time is up with the wait at the time limit, and not again when the end is tried again', async () => {
+    startRemaining = 300;
+    endAnswer = () => {
+      throw new TypeError('Network request failed');
+    };
+    const said: string[] = [];
+    await openSession();
+    const watch = new MutationObserver(() => said.push(announcer()?.textContent ?? ''));
+    watch.observe(announcer() as Element, { childList: true, characterData: true, subtree: true });
+    await until(() => focusedName() === sessionCopy.endFailed.action);
+    expect(said.filter(Boolean)).toEqual([`${timeUp} ${reportCopy.W10}`]);
+    endAnswer = () => new Promise(() => undefined);
+    await press('Enter');
+    await until(waiting);
+    expect(announcer()?.textContent).toBe(reportCopy.W10);
+    watch.disconnect();
+  });
+
+  it('leaves the time-up words to the timer when a last turn was in flight at the limit', async () => {
+    startRemaining = 600;
+    let land!: (value: unknown) => void;
+    turnAnswer = () => new Promise((resolve) => (land = resolve));
+    endAnswer = () => new Promise(() => undefined);
+    await openSession();
+    await typeInBox('Synthetic question');
+    await act(async () => buttonNamed(sessionCopy.composer.sendName).focus());
+    await press('Enter');
+    await until(() => document.body.textContent?.includes(timeUp) ?? false);
+    expect(announcer()?.textContent).toBe('');
+    await act(async () => land({ reply: 'Late.', state: 'state-1', remaining_ms: 0, conduct: 'none' }));
+    await until(waiting);
+    expect(announcer()?.textContent).toBe(reportCopy.W10);
   });
 });

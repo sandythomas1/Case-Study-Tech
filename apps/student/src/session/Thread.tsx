@@ -44,6 +44,15 @@ function labelled(turns: readonly Turn[], clientName: string): Labelled[] {
 export function Thread({ clientName, turns, pending, replying, afterLostAttempt, continuedFromVoice = false }: ThreadProps) {
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const shown = labelled(turns, clientName);
+  const contentSize = useRef('');
+  // Always to the newest turn, and never animated, so reduced motion is respected. The thread is out
+  // of sight, with no height, while an end is on its way; coming back the same keeps its place.
+  function toNewestTurn(width: number, height: number) {
+    const size = `${width}x${height}`;
+    if (height === 0 || size === contentSize.current) return;
+    contentSize.current = size;
+    scroll.current?.scrollToEnd({ animated: false });
+  }
   const studentTurns = turns.filter((turn) => turn.role === 'student').length;
   return (
     <View style={styles.frame}>
@@ -55,8 +64,7 @@ export function Thread({ clientName, turns, pending, replying, afterLostAttempt,
         {...scrollableByKeyboard}
         style={styles.scroll}
         contentContainerStyle={styles.content}
-        // Always to the newest turn, and never animated, so reduced motion is respected.
-        onContentSizeChange={() => scroll.current?.scrollToEnd({ animated: false })}
+        onContentSizeChange={toNewestTurn}
       >
         {afterLostAttempt ? <Notice kind="neutral" title={copy.newAttempt.title}>{copy.newAttempt.body}</Notice> : null}
         {continuedFromVoice ? (

@@ -294,9 +294,7 @@ export function VoiceSession(props: VoiceSessionProps) {
                 {showsEnd ? (
                   <Button
                     ref={endButton}
-                    label={phase === 'ending' ? sessionCopy.end.busy : sessionCopy.end.label}
-                    busy={phase === 'ending'}
-                    announceLabel
+                    label={sessionCopy.end.label}
                     fill={mode !== 'wide'}
                     disabled={phase === 'sending'}
                     onPress={() => props.onEnd(endButton)}

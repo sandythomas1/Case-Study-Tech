@@ -325,4 +325,67 @@ describe('live voice adapter', () => {
     await expect(oneTurn(target)).resolves.toMatchObject({ kind: 'reply' });
     expect(target.contexts).toHaveLength(2);
   });
+
+  // The microphone can take a while to open: the browser may be asking for it.
+  function slowMicrophone() {
+    const tracks: FakeTrack[] = [];
+    const opened: (() => void)[] = [];
+    const target = rig({
+      getUserMedia: () =>
+        new Promise<StreamLike>((resolve) => {
+          const track = new FakeTrack();
+          tracks.push(track);
+          opened.push(() => resolve({ getTracks: () => [track] }));
+        }),
+    });
+    return { target, tracks, opened };
+  }
+
+  it('hears and sends nothing when the turn was stopped while the microphone was still opening', async () => {
+    const { target, opened } = slowMicrophone();
+    const stop = new AbortController();
+    const turn = target.voice.takeTurn('s', { signal: stop.signal, onSent: jest.fn() });
+    stop.abort();
+    opened[0]!();
+    await flush();
+    speak(target.context());
+    await expect(turn).resolves.toEqual({ kind: 'cancelled' });
+    expect(target.sent).toEqual([]);
+  });
+
+  it('turns off a microphone that opens after release(), and a later turn opens its own', async () => {
+    const { target, tracks, opened } = slowMicrophone();
+    const stop = new AbortController();
+    const first = target.voice.takeTurn('s', { signal: stop.signal, onSent: jest.fn() });
+    stop.abort();
+    target.voice.release();
+    const second = target.voice.takeTurn('s', { signal: new AbortController().signal, onSent: jest.fn() });
+    expect(opened).toHaveLength(2);
+    opened[0]!();
+    await expect(first).resolves.toEqual({ kind: 'cancelled' });
+    expect(tracks[0]!.stopped).toBe(true);
+    expect(target.contexts).toHaveLength(0);
+    opened[1]!();
+    await flush();
+    speak(target.context());
+    await expect(second).resolves.toMatchObject({ kind: 'reply' });
+    expect(tracks[1]!.stopped).toBe(false);
+  });
+
+  it('plays nothing when playback was stopped while the audio was still opening', async () => {
+    const { target, opened } = slowMicrophone();
+    const turn = target.voice.takeTurn('s', { signal: new AbortController().signal, onSent: jest.fn() });
+    opened[0]!();
+    await flush();
+    speak(target.context());
+    const result = await turn;
+    const audio = result.kind === 'reply' ? result.audio! : undefined!;
+    target.voice.release();
+    const stop = new AbortController();
+    const played = target.voice.speak(audio, { signal: stop.signal });
+    stop.abort();
+    opened[1]!();
+    await expect(played).resolves.toBe('unavailable');
+    expect(target.context().sources).toHaveLength(0);
+  });
 });

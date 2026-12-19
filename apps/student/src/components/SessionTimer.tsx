@@ -20,6 +20,8 @@ type SessionTimerProps = {
 // the anchor spec scores closing with a summary and next step.
 const defaultThresholds = [300, 120] as const;
 
+export const timeIsUp = 'Time is up. The session has ended.';
+
 function wholeSeconds(seconds: number) {
   return Number.isFinite(seconds) ? Math.max(0, Math.floor(seconds)) : 0;
 }
@@ -51,7 +53,7 @@ export function thresholdCrossed(
   const from = wholeSeconds(before);
   const to = wholeSeconds(after);
   if (to >= from) return null;
-  if (to === 0) return { message: 'Time is up. The session has ended.', assertive: true };
+  if (to === 0) return { message: timeIsUp, assertive: true };
   const crossed = announceAt.filter((threshold) => threshold > 0 && from > threshold && to <= threshold);
   if (crossed.length === 0) return null;
   const lowest = Math.min(...crossed);
