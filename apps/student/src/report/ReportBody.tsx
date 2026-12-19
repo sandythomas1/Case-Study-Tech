@@ -1,5 +1,5 @@
 import type { ReactNode, Ref } from "react";
-import { Linking, StyleSheet, Text, View } from "react-native";
+import { Linking, Platform, StyleSheet, Text, View } from "react-native";
 import { focusableFromCode, type FocusTarget } from "../components/foundation";
 import { Icon, type IconName } from "../components/icons/Icon";
 import { CategoryRow } from "../components/report/CategoryRow";
@@ -455,6 +455,15 @@ function EvidenceList({
   );
 }
 
+// How an outside link opens. On the web it is a real link, because a browser follows Enter only on a
+// link with an address. It opens a new tab, so the report and the sign-in, which live in this
+// one, are kept; the press handler is left out, or a click would open it twice. React Native's props
+// omit href, but the web build passes it through.
+const outsideLink = (href: string): object =>
+  Platform.OS === "web"
+    ? { href, hrefAttrs: { target: "_blank", rel: "noopener noreferrer" } }
+    : { onPress: () => void Linking.openURL(href) };
+
 export function SupportResources() {
   const wide = useLayoutMode() === "wide";
   const { before, link, after, href, hint } = copy.W45;
@@ -472,7 +481,7 @@ export function SupportResources() {
           <Text
             role="link"
             accessibilityHint={hint}
-            onPress={() => void Linking.openURL(href)}
+            {...outsideLink(href)}
             style={styles.link}
           >
             {link}
