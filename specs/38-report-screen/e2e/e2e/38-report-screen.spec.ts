@@ -161,7 +161,7 @@ for (const size of Object.keys(sizes) as Size[]) {
           await expect(page.getByTestId('report-disclaimer')).toHaveText(/It is not a grade/);
           const about = page.getByTestId('report-about');
           await expect(about).toContainText('Rubric version');
-          await expect(about).toContainText(/Based on \d+ turns? of your conversation/);
+          await expect(about).toContainText(/Based on \d+ messages? in your conversation/);
           await expect(about).toContainText('Feedback written by AI');
           await expect(about).toContainText('For education and practice only');
           await expect(about).toContainText(spec.saved ? /saved in your score history/ : /No score was saved from this practice/);

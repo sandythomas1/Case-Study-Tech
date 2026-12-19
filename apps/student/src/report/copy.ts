@@ -142,8 +142,9 @@ export const reportCopy = {
   // approved — owner decision 7
   W55: (specVersion: string, approved: boolean, scoringVersion: string) =>
     `Rubric version ${specVersion} (${approved ? 'approved' : 'draft'}) · Scoring rules version ${scoringVersion}`,
-  // approved — owner decision 7
-  W56: (turns: number) => `Based on ${turns === 1 ? '1 turn' : `${turns} turns`} of your conversation`,
+  // approved — owner, 2026-12-19 (Issue 247): both speakers' messages count here, while a quote's turn
+  // label counts one speaker's
+  W56: (messages: number) => `Based on ${messages === 1 ? '1 message' : `${messages} messages`} in your conversation`,
   // approved — owner decision 5
   W57: (model: string) => `Feedback written by AI (${model})`,
   // settled: APP (EDUCATIONAL_BOUNDARY); P ETH-1. Reused, never forked.

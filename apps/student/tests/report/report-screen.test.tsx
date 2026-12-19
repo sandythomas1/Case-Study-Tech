@@ -168,7 +168,7 @@ describe("a scored routine report", () => {
       ),
     ).toBeVisible();
     expect(
-      screen.getByText("Based on 12 turns of your conversation"),
+      screen.getByText("Based on 12 messages in your conversation"),
     ).toBeVisible();
     expect(
       screen.getByText("Feedback written by AI (synthetic-fixture)"),
