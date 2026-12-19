@@ -74,15 +74,16 @@ export async function tab({ shift = false } = {}) {
   await act(async () => tabbable[next].focus());
 }
 
-// Presses a key on the focused element. Like a browser, Enter activates a native button on
-// keydown and Space on keyup, unless the page prevented the default.
+// Presses a key on the focused element. Like a browser, Enter activates a native button, or a link
+// with an address, on keydown and Space a button on keyup, unless the page prevented the default.
 export async function press(key: string) {
   const target = (document.activeElement ?? document.body) as HTMLElement;
   const isButton = target instanceof HTMLButtonElement && !target.disabled;
+  const isLink = target instanceof HTMLAnchorElement && target.hasAttribute('href');
   await act(async () => {
     const down = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
     target.dispatchEvent(down);
-    if (isButton && key === 'Enter' && !down.defaultPrevented) target.click();
+    if ((isButton || isLink) && key === 'Enter' && !down.defaultPrevented) target.click();
     const up = new KeyboardEvent('keyup', { key, bubbles: true, cancelable: true });
     target.dispatchEvent(up);
     if (isButton && key === ' ' && !down.defaultPrevented && !up.defaultPrevented) target.click();
@@ -98,6 +99,28 @@ export async function finishModalAnimations() {
       element.dispatchEvent(new Event('animationend', { bubbles: true }));
     }
   });
+}
+
+// Chromium takes focus away from a button that becomes disabled and fires no blur event; jsdom leaves
+// it focused. This makes jsdom do the same, until the returned function is called.
+export function dropFocusWhenDisabled() {
+  const silence = (event: Event) => event.stopImmediatePropagation();
+  const observer = new MutationObserver(() => {
+    const focused = document.activeElement;
+    if (!(focused instanceof HTMLButtonElement) || !focused.disabled) return;
+    for (const type of ['blur', 'focusout']) window.addEventListener(type, silence, true);
+    focused.blur();
+    for (const type of ['blur', 'focusout']) window.removeEventListener(type, silence, true);
+  });
+  observer.observe(document.body, { attributes: true, attributeFilter: ['disabled'], subtree: true });
+  return () => observer.disconnect();
+}
+
+// The controls drawn with the app's focus ring, by name.
+export function ringedNames() {
+  return Array.from(document.querySelectorAll<HTMLElement>('button, a, [role="button"], [role="link"]'))
+    .filter((element) => getComputedStyle(element).outlineStyle === 'solid')
+    .map((element) => element.getAttribute('aria-label') ?? element.textContent);
 }
 
 export function focusedName() {

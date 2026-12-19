@@ -82,6 +82,11 @@ export default function RootLayout() {
               <Stack.Protected guard={showTabs} redirectTo={home}>
                 <Stack.Screen name="(student)" />
               </Stack.Protected>
+              {/* The admin queue (#76) needs a sign-in but no approval: the server decides who the admin is,
+                  so the title says nothing about the page until it answers. */}
+              <Stack.Protected guard={signedIn} redirectTo={home}>
+                <Stack.Screen name="admin/access-requests" options={{ title: documentTitle(accessCopy.checking.title) }} />
+              </Stack.Protected>
             </Stack>
           )}
         </ArrivalFocus>

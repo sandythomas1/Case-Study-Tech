@@ -1,6 +1,9 @@
+import { isAdminRoute } from "./adminRoutes";
 import {
   ApiError,
+  carriesAdminCode,
   carriesSessionCode,
+  toAdminCode,
   toRefusalCode,
   toSessionCode,
   type ApiErrorCode,
@@ -33,19 +36,26 @@ async function detail(response: Response): Promise<unknown> {
 
 // The one allowlisted code in a failed response, if any. A 403 body is read for the accounts
 // refusal codes on every route, as before. A session route's 400, 403, 404, 409 or 503 body is
-// read only for that status's session codes. No other failure body is read at all.
+// read only for that status's session codes, and an admin route's 403, 404 or 409 body only for
+// that status's admin codes. No other failure body is read at all.
 async function errorCode(
   response: Response,
   path: string,
 ): Promise<ApiErrorCode | undefined> {
   const { status } = response;
   const sessionRoute = isSessionRoute(path);
-  if (status !== 403 && !(sessionRoute && carriesSessionCode(status)))
+  const adminRoute = isAdminRoute(path);
+  if (
+    status !== 403 &&
+    !(sessionRoute && carriesSessionCode(status)) &&
+    !(adminRoute && carriesAdminCode(status))
+  )
     return undefined;
   const value = await detail(response);
   const refusal = status === 403 ? toRefusalCode(value) : undefined;
   if (refusal) return refusal;
-  return sessionRoute ? toSessionCode(status, value) : undefined;
+  if (sessionRoute) return toSessionCode(status, value);
+  return adminRoute ? toAdminCode(status, value) : undefined;
 }
 
 export function createTransport(base: string, allowLocal = false): Transport {
