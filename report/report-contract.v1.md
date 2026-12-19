@@ -205,7 +205,7 @@ only, in this order:
 |---|---|
 | Grading service (#35, with the crisis override #37) | Produces every report state except `pending`, plus `failed` for `grading` and `evidence_check`. Validates its own output against this contract before returning it. |
 | Session service and app | Produce `failed` for `lost_content`, `speech`, `conduct`, `persona`, `timeout` and `connectivity`. The app shows `pending` while it waits. |
-| Report screen (#38) | Shows each state. Leads with the safety result when there is one. Shows no number that the report doesn't carry. |
+| Report screen (#38) | Shows each state. Leads with the safety result when there is one. Shows no number that the report doesn't carry. A quote's turn label is derived from `turn`: it counts that speaker's turns only, as the session screen does (#216). |
 | Score records (#40) | Writes the section 7 projection only. D-3 and D-5 were decided at #40 (owner, 2026-12-13). |
 | History (#41) | Reads `cst.history`. Shows the safety result before the numbers (REP-4). Never shows the date. Labels a `sample` entry "Sample · not a real session" (#224). |
 | Export (#42) | Renders the displayed report as it is, including its limitations |

@@ -17,7 +17,7 @@ import { reportCopy as copy } from './copy';
 import { reportDecisions } from './decisions';
 import type { ReportEvidence } from '../components/report/types';
 import { radarGeometry } from './radarGeometry';
-import { categoryLetters, drawsRadar, metSentence, safetyTitle, savedSentence, showsLevels, showsSafety } from './sections';
+import { categoryLetters, drawsRadar, evidenceLine, metSentence, safetyTitle, savedSentence, showsLevels, showsSafety } from './sections';
 
 const htmlEscapes: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 
@@ -35,13 +35,7 @@ const list = (items: readonly string[], className?: string) =>
 
 function evidenceList(evidence: readonly ReportEvidence[], clientName: string): string {
   return list(
-    evidence.map((line) =>
-      escapeHtml(
-        line.speaker === 'student'
-          ? copy.W40.student(line.turn, line.quote)
-          : copy.W40.client(clientName, line.turn, line.quote),
-      ),
-    ),
+    evidence.map((line) => escapeHtml(evidenceLine(line, clientName))),
     'evidence',
   );
 }

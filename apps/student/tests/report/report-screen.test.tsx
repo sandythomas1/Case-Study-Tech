@@ -151,7 +151,7 @@ describe("a scored routine report", () => {
     ).toBeVisible();
     expect(
       screen.getByText(
-        'You · turn 3: "It sounds like the new job has been weighing on you."',
+        'You · turn 2: "It sounds like the new job has been weighing on you."',
       ),
     ).toBeVisible();
     expect(screen.getByText(disclaimer)).toBeVisible();
@@ -286,7 +286,7 @@ describe("a crisis report", () => {
     expect(screen.getByText("Ignoring explicit risk")).toBeVisible();
     expect(
       within(safety).getByText(
-        'Riley · turn 4: "Sometimes I think everyone would be better off without me."',
+        'Riley · turn 2: "Sometimes I think everyone would be better off without me."',
       ),
     ).toBeVisible();
     expect(screen.getByText(copy.W4)).toBeVisible();

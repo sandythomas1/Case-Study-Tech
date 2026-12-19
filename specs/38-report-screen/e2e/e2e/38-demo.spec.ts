@@ -48,7 +48,7 @@ test('AC4 · evidence, export notice and the leave dialog', async ({ page }) => 
   await caption(page, 'AC4 · Turn-cited evidence, limitations and provenance; nothing is stored', 0);
   await show(page, 'scored-standard', REPORT);
   await page.getByTestId('report-about').scrollIntoViewIfNeeded();
-  await expect(page.getByTestId('report-strengths')).toContainText('You · turn 3:');
+  await expect(page.getByTestId('report-strengths')).toContainText('You · turn 2:');
   await beat(page, 1000);
   await caption(page, 'AC4 · Export says it isn\'t available yet; Leave asks first, with the right body', 0);
   const exportButton = page.getByTestId('report-actions').getByRole('button', { name: 'Export report to device' });
