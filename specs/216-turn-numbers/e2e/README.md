@@ -1,6 +1,6 @@
 # #216 web e2e and demo
 
-One spec, run on top of #68's harness (its mocked session and grading services, synthetic account,
+Two specs (the demo, and QA's edge cases with the printed export), run on top of #68's harness (its mocked session and grading services, synthetic account,
 static server and demo config), so nothing is copied here. Playwright stays out of the app by owner
 decision (#24).
 
@@ -13,6 +13,6 @@ export EXPO_NO_DOTENV=1 CI=1 EXPO_PUBLIC_API_URL=https://api.example.test \
 npx expo export --platform web --output-dir $H/dist-default
 cd $H && npm ci && npx playwright install chromium
 export REPO=<repo> SHOTS=<repo>/specs/216-turn-numbers/screenshots
-npx playwright test e2e/216-turn-labels.spec.ts
+npx playwright test
 PR_DEMO=1 npx playwright test e2e/216-turn-labels.spec.ts --config playwright.demo.config.ts --grep-invert @not-in-demo
 ```

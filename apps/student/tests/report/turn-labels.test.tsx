@@ -1,6 +1,11 @@
 import { render, screen } from '@testing-library/react-native';
 import { evidenceLine } from '../../src/report/sections';
-import type { Turn } from '../../src/session/conversation';
+import {
+  conversationReducer,
+  initialConversation,
+  type ConversationAction,
+  type Turn,
+} from '../../src/session/conversation';
 import { Thread } from '../../src/session/Thread';
 
 // Issue 216: a message keeps the turn label it had in the session when the report quotes it. The
@@ -23,6 +28,42 @@ describe('turn labels in the report', () => {
       evidenceLine({ turn: index + 1, speaker: role, quote: text }, 'Alex'),
     );
     expect(inReport).toEqual(conversation.map(({ text }, index) => `${onScreen[index]}: "${text}"`));
+  });
+
+  it('still match after a spoken turn, a reply that failed and was retried, and one that came too late', async () => {
+    const reply = (text: string): ConversationAction => ({
+      type: 'turn-result',
+      at: 0,
+      result: { kind: 'reply', reply: text, state: 'synthetic-state', remainingMs: 1000, warning: false },
+    });
+    const actions: ConversationAction[] = [
+      { type: 'start-result', at: 0, result: { kind: 'started', state: 'synthetic-state', timeLimitMs: 1000, remainingMs: 1000 } },
+      { type: 'voice-sent' },
+      { ...reply('Synthetic answer 1'), heard: 'Synthetic question 1' } as ConversationAction,
+      { type: 'draft', text: 'Synthetic question 2' },
+      { type: 'send' },
+      { type: 'turn-result', at: 0, result: { kind: 'retryable' } },
+      { type: 'send' },
+      reply('Synthetic answer 2'),
+      { type: 'draft', text: 'Synthetic question 3' },
+      { type: 'send' },
+      { type: 'time-up' },
+      reply('Synthetic answer 3'),
+    ];
+    const { turns } = actions.reduce(conversationReducer, initialConversation);
+    // The server graded three pairs. The last reply came after the time, so the screen never showed it.
+    const graded = conversation.slice(0, 6);
+    expect(turns).toEqual(graded.slice(0, 5));
+
+    await render(<Thread clientName="Alex" turns={turns} pending={undefined} replying={false} afterLostAttempt={false} />);
+    const onScreen = screen.getAllByText(/ · turn \d+$/).map((node) => node.props.children as string);
+    const inReport = graded.map(({ role, text }, index) =>
+      evidenceLine({ turn: index + 1, speaker: role, quote: text }, 'Alex'),
+    );
+    expect(inReport).toEqual([
+      ...turns.map(({ text }, index) => `${onScreen[index]}: "${text}"`),
+      'Alex · turn 3: "Synthetic answer 3"',
+    ]);
   });
 
   it.each([
