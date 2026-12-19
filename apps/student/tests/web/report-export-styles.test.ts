@@ -32,4 +32,21 @@ describe('the exported page', () => {
       report.state === 'scored' ? [`${report.overall.display}/${report.scale.max}`] : [],
     );
   });
+
+  // The check above reads only sizes in pt over 22. This one refuses any size or weight, in any unit.
+  it.each(reports.filter(({ report }) => !('overall' in report && report.overall)))(
+    'gives the sentence in place of a score no type of its own: $name',
+    ({ report }) => {
+      document.documentElement.innerHTML = reportDocumentHtml(report, undefined);
+      const body = getComputedStyle(document.body);
+      for (const selector of ['section.score', 'section.score > p']) {
+        const element = document.querySelector(selector);
+        if (!element) throw new Error(`The page has no ${selector}`);
+        const { fontSize, fontWeight } = getComputedStyle(element);
+        // jsdom leaves an inherited size or weight empty.
+        expect(['', body.fontSize]).toContain(fontSize);
+        expect(['', body.fontWeight]).toContain(fontWeight);
+      }
+    },
+  );
 });
