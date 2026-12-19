@@ -88,6 +88,20 @@ def test_t5_a_turn_appends_the_student_and_client_turns_and_re_signs() -> None:
     )
 
 
+def test_t5_turns_are_always_student_then_client_even_after_a_failed_reply() -> None:
+    """The app derives the turn labels in a report from this order (#216)."""
+    h = harness()
+    token = take_turns(h, started(h), 2)
+    h.persona.failure = PersonaFailure.TIMEOUT
+    with pytest.raises(PersonaUnavailable):
+        turn(h, token)
+    h.persona.failure = None
+
+    state = h.codec.verify(take_turns(h, token, 1))
+
+    assert [t.speaker for t in state.turns] == ["student", "client"] * 3
+
+
 def test_t5_the_persona_gets_the_verified_scenario_prompt_and_ordered_history() -> None:
     h = harness()
     token = take_turns(h, started(h, "resistant_client"), 2)

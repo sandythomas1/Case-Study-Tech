@@ -24,6 +24,7 @@ import { ProfileRadar } from "./ProfileRadar";
 import {
   categoryLetters as letters,
   drawsRadar,
+  evidenceLine,
   metSentence,
   safetyTitle,
   savedSentence,
@@ -446,9 +447,7 @@ function EvidenceList({
           role="listitem"
           style={[styles.quote, { color: quoteColor }]}
         >
-          {line.speaker === "student"
-            ? copy.W40.student(line.turn, line.quote)
-            : copy.W40.client(clientName, line.turn, line.quote)}
+          {evidenceLine(line, clientName)}
         </Text>
       ))}
     </View>
