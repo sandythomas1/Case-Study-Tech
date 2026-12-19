@@ -101,8 +101,9 @@ file differ, this file records the decisions and the code as built (plan PA-11).
 6. **Score history.** The app reads `/v1/scores` through the accounts service. The client has no
    Firebase SDK. The Firestore rules are a second line of defence, not a read path.
 7. **Account deletion.** After confirmation, the accounts service writes `account_deletions/{uid}`
-   first, so access fails closed, then revokes tokens and deletes the account, its scores and its
-   access record.
+   first, so access fails closed. The private hourly deletion job, the only identity that can
+   disable a user (#104), then disables the account, revokes its tokens, and deletes it, its scores
+   and its access record. Until that job succeeds, the marker alone refuses the student's tokens.
    Cleanup retries until done, within 30 days (RC-04).
 8. **Failure.** Any speech, persona, grading, timeout or connectivity failure ends without a score
    and offers a retry or a new text session (RC-08, RC-09). An invalid, expired or foreign signed

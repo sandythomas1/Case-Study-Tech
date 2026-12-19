@@ -2,7 +2,6 @@
 
 import base64
 import binascii
-import contextlib
 import hmac
 import re
 from collections.abc import Awaitable, Callable
@@ -40,6 +39,7 @@ from .domain import (
     VersionConflict,
     history_document,
 )
+from .google_credential import NONCE_PATTERN
 
 # FastAPI's native OpenTelemetry is on by default, and its logs record
 # validation failures and exception messages, which can carry credentials. Off
@@ -57,6 +57,8 @@ NO_TELEMETRY: Final[TelemetryConfig] = {
 class GoogleCredential(BaseModel):
     model_config = ConfigDict(extra="forbid")
     credential: str = Field(min_length=1, max_length=8192)
+    # The web app's one-time value for this attempt (#104). iOS and Android can't send one yet (#248).
+    nonce: str | None = Field(default=None, pattern=NONCE_PATTERN)
 
 
 class RefreshCredential(BaseModel):
@@ -351,7 +353,7 @@ def create_app(
 
     @app.post("/v1/auth/google", response_model=Tokens)
     def google_login(body: GoogleCredential) -> Tokens:
-        return validated_tokens(auth.exchange(body.credential))
+        return validated_tokens(auth.exchange(body.credential, body.nonce))
 
     @app.post("/v1/auth/refresh", response_model=Tokens)
     def refresh(body: RefreshCredential) -> Tokens:
@@ -409,10 +411,9 @@ def create_app(
     ) -> dict[str, object]:
         # Not gated by a pending deletion: a retry after a lost 202 gets the
         # owner's existing request back. The store only touches the token's uid.
+        # The stored marker denies access from here on. This service can't disable a user
+        # (#104): the deletion job does that, and revokes the tokens, when it next succeeds.
         deletion = store.request_deletion(student.uid, datetime.now(UTC))
-        # Persist denial before revocation. The worker retries provider outages.
-        with contextlib.suppress(Unavailable):
-            auth.disable(student.uid)
         return {
             "accepted": True,
             "requested_at": deletion.requested_at,

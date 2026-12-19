@@ -71,6 +71,17 @@ def test_completed_denial_marker_survives_token_lifetime_then_is_purged(store):
     assert not store.pending("delete-test-completed")
 
 
+def test_a_marker_that_is_not_completed_is_never_purged(store):
+    # A marker with a purge time but no finished erasure must keep refusing the account (#104).
+    now = datetime.now(UTC)
+    uid = f"delete-test-{uuid4().hex}"
+    store.request_deletion(uid, now)
+    marker = store.client.collection("account_deletions").document(uid)
+    marker.update({"purge_after": now - timedelta(hours=1)})
+    store.due_deletions(now)
+    assert store.pending(uid)
+
+
 def test_retry_moves_failed_request_out_of_current_page_without_changing_deadline(
     store,
 ):

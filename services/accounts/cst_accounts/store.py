@@ -287,7 +287,9 @@ class FirestoreAccounts:
                 .stream()
             )
             for doc in expired:
-                doc.reference.delete()
+                # Never lift the denial of an account that has not been erased (#104).
+                if (doc.to_dict() or {}).get("state") == "completed":
+                    doc.reference.delete()
             pending = (
                 self.client.collection("account_deletions")
                 .where(filter=FieldFilter("next_attempt_at", "<=", now))

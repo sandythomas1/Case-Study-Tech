@@ -1,3 +1,5 @@
+import { createHash, webcrypto } from 'node:crypto';
+import { TextEncoder } from 'node:util';
 import { act } from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { accessCopy } from '../../src/access/copy';
@@ -30,13 +32,20 @@ let googleId: GoogleIdMock;
 
 const metrics = { frame: { x: 0, y: 0, width: 1280, height: 820 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } };
 
+// Google's button is drawn once the attempt's nonce is ready, so this waits for it.
 async function openPanel(showPreviewNotice = false) {
-  return renderWeb(
+  const view = await renderWeb(
     <SafeAreaProvider initialMetrics={metrics}>
       <SignInPanel showPreviewNotice={showPreviewNotice} />
     </SafeAreaProvider>,
   );
+  await settle();
+  return view;
 }
+
+const googleOptions = (call: number) =>
+  googleId.initialize.mock.calls[call][0] as { nonce: string; callback(response: { credential: string }): void };
+const signInBodies = () => api.mock.calls.filter(([path]) => path === '/v1/auth/google').map(([, , body]) => body as { credential: string; nonce: string });
 
 // Signs in with the credential Google would hand back, as the rendered Google button does.
 function credentialFromGoogle() {
@@ -54,6 +63,9 @@ async function settle() {
 
 beforeEach(async () => {
   process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID = 'test-web-client-id';
+  // Browsers have both; jsdom has neither crypto.subtle nor TextEncoder.
+  Object.defineProperty(globalThis, 'crypto', { configurable: true, value: webcrypto });
+  Object.defineProperty(globalThis, 'TextEncoder', { configurable: true, value: TextEncoder });
   googleId = { initialize: jest.fn(), renderButton: jest.fn(), disableAutoSelect: jest.fn() };
   window.google = { accounts: { id: googleId } };
   api.mockReset();
@@ -79,7 +91,67 @@ async function fire(target: EventTarget | undefined, type: 'load' | 'error') {
   await act(async () => {
     target?.dispatchEvent(new Event(type));
   });
+  await settle();
 }
+
+describe('the one-time value that ties a Google credential to this page (Issue 104)', () => {
+  const signInWith = (call: number, credential: string) => act(async () => googleOptions(call).callback({ credential }));
+
+  it('gives Google the SHA-256 of a random value and sends the service the value itself', async () => {
+    api.mockRejectedValue(new ApiError(503));
+    await openPanel();
+    await signInWith(0, 'first');
+    const [{ credential, nonce }] = signInBodies();
+    expect(credential).toBe('first');
+    expect(nonce).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(googleOptions(0).nonce).toBe(createHash('sha256').update(nonce).digest('hex'));
+  });
+
+  it('uses a new value for each attempt, and each value once', async () => {
+    api.mockRejectedValue(new ApiError(503));
+    await openPanel();
+    await signInWith(0, 'first');
+    await settle();
+    expect(googleId.initialize).toHaveBeenCalledTimes(2);
+    expect(googleOptions(1).nonce).not.toBe(googleOptions(0).nonce);
+    await signInWith(0, 'repeated');
+    expect(signInBodies()).toHaveLength(1);
+    await signInWith(1, 'second');
+    const bodies = signInBodies();
+    expect(bodies.map(({ credential }) => credential)).toEqual(['first', 'second']);
+    expect(bodies[1].nonce).not.toBe(bodies[0].nonce);
+  });
+
+  it('never stores the value', async () => {
+    api.mockRejectedValue(new ApiError(503));
+    const write = jest.spyOn(Storage.prototype, 'setItem');
+    await openPanel();
+    await signInWith(0, 'first');
+    const { nonce } = signInBodies()[0];
+    expect(JSON.stringify(write.mock.calls)).not.toContain(nonce);
+    expect(document.documentElement.outerHTML).not.toContain(nonce);
+    expect(document.cookie + window.location.href).not.toContain(nonce);
+    write.mockRestore();
+  });
+
+  it('says sign-in is unavailable, and draws no button, when the browser cannot make one', async () => {
+    Object.defineProperty(globalThis, 'crypto', { configurable: true, value: { getRandomValues: webcrypto.getRandomValues.bind(webcrypto) } });
+    await openPanel();
+    expect(googleId.initialize).not.toHaveBeenCalled();
+    expect(googleId.renderButton).not.toHaveBeenCalled();
+    expect(alerts()).toHaveLength(1);
+  });
+
+  it('starts nothing when the student leaves while the value is being made', async () => {
+    let finish!: (digest: ArrayBuffer) => void;
+    const digest = jest.spyOn(webcrypto.subtle, 'digest').mockImplementation(() => new Promise((resolve) => (finish = resolve)));
+    await openPanel();
+    await cleanupWeb();
+    await act(async () => finish(new ArrayBuffer(32)));
+    expect(googleId.initialize).not.toHaveBeenCalled();
+    digest.mockRestore();
+  });
+});
 
 describe('the focused sign-in card on the web', () => {
   it('has one level-1 heading that names the product, and no axe problems (AC2, AC5)', async () => {

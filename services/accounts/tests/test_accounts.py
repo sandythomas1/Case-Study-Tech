@@ -26,6 +26,7 @@ class FakeAuth:
     def __init__(self):
         self.disabled = set()
         self.deleted = set()
+        self.nonces = []
         self.unavailable = False
 
     def verify(self, token):
@@ -45,9 +46,10 @@ class FakeAuth:
             uid=uid, display_name=f"Synthetic {uid}", email=f"{uid}@test.invalid"
         )
 
-    def exchange(self, credential):
+    def exchange(self, credential, nonce=None):
         from cst_accounts.domain import DeletionPending, Tokens
 
+        self.nonces.append(nonce)
         if credential in self.disabled:
             # The provider reports USER_DISABLED for an account being deleted.
             raise DeletionPending()
@@ -426,7 +428,8 @@ def test_deletion_requires_confirmation_and_denies_access_immediately(setup):
     )
     assert result.status_code == 202
     assert result.json()["accepted"] is True
-    assert "student-a" in auth.disabled
+    # The stored marker refuses the owner. Only the deletion job can disable the user (#104).
+    assert auth.disabled == set()
     assert "student-a" in store.requests
     assert client.get("/v1/scores", headers=headers).status_code in {401, 403}
     assert "student-b" not in store.requests
@@ -457,37 +460,48 @@ def test_provider_disabled_account_is_reported_as_pending_deletion(setup):
     assert refresh.json() == PENDING
 
 
-def test_deletion_denial_survives_provider_revocation_outage(setup):
-    from cst_accounts.domain import Unavailable
-
+def test_the_api_never_disables_or_deletes_a_user(setup):
     client, auth, store = setup
 
-    def failed_disable(uid):
-        raise Unavailable()
+    def forbidden(uid):
+        raise AssertionError("only the deletion job may do this (#104)")
 
-    auth.disable = failed_disable
+    auth.disable = auth.delete = forbidden
     headers = {"Authorization": "Bearer student-a"}
     result = client.post(
         "/v1/account/deletion", json={"confirmation": "DELETE"}, headers=headers
     )
     assert result.status_code == 202
     assert "student-a" in store.requests
+    # The token still verifies, so the marker alone is what refuses it.
+    assert auth.verify("student-a").uid == "student-a"
     assert client.get("/v1/scores", headers=headers).status_code == 403
 
 
-def _keep_tokens_valid(auth):
-    """Model a lost 202: revocation failed, so the student's token still verifies."""
-    from cst_accounts.domain import Unavailable
+RAW_NONCE = "n" * 43
 
-    def failed_disable(uid):
-        raise Unavailable()
 
-    auth.disable = failed_disable
+def test_the_web_nonce_reaches_the_provider_and_is_optional(setup):
+    client, auth, _ = setup
+    for body in ({"credential": "student-a", "nonce": RAW_NONCE}, {"credential": "student-a"}):
+        assert client.post("/v1/auth/google", json=body).status_code == 200
+    assert auth.nonces == [RAW_NONCE, None]
+
+
+@pytest.mark.parametrize(
+    "nonce", ["", "n" * 42, "n" * 44, "n" * 42 + "=", "n" * 42 + "\n", "n" * 42 + "é", 7, ["n" * 43]]
+)
+def test_a_malformed_nonce_is_refused_before_the_provider(setup, nonce):
+    client, auth, _ = setup
+    response = client.post(
+        "/v1/auth/google", json={"credential": "student-a", "nonce": nonce}
+    )
+    assert response.status_code == 400
+    assert auth.nonces == []
 
 
 def test_repeated_deletion_request_from_owner_returns_the_existing_request(setup):
-    client, auth, store = setup
-    _keep_tokens_valid(auth)
+    client, _, store = setup
     headers = {"Authorization": "Bearer student-a"}
     body = {"confirmation": "DELETE"}
     first = client.post("/v1/account/deletion", json=body, headers=headers)
@@ -510,8 +524,7 @@ def test_repeated_deletion_request_from_owner_returns_the_existing_request(setup
 
 
 def test_another_owner_cannot_touch_a_pending_deletion(setup):
-    client, auth, store = setup
-    _keep_tokens_valid(auth)
+    client, _, store = setup
     a = {"Authorization": "Bearer student-a"}
     b = {"Authorization": "Bearer student-b"}
     body = {"confirmation": "DELETE"}
@@ -670,7 +683,7 @@ def test_unhandled_error_never_reaches_the_uvicorn_traceback_logger(capsys, capl
 class InputEchoingAuth(FakeAuth):
     """A provider failure whose message echoes the request body (synthetic)."""
 
-    def exchange(self, credential):
+    def exchange(self, credential, nonce=None):
         raise ValueError(f"provider rejected credential {credential!r}")
 
 

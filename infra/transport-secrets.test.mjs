@@ -4,8 +4,9 @@
 // What the files can prove:
 // - The gateway is declared HTTPS-only, and no gateway or Terraform URL is plain HTTP.
 // - Every Cloud Run setting with a key-like name is read from Secret Manager and never set inline, so
-//   a rotated key needs a new server revision and no client release. Any version is accepted: #104
-//   will pin them.
+//   a rotated key needs a new server revision and no client release. Each names a numbered version,
+//   so a rotation is a reviewed change (#104).
+// - The deletion job is never given the identity API key (#104).
 // - The Terraform configuration declares no secret version and never reads a key's value.
 //
 // What they can't prove: that the live endpoints refuse plain HTTP (`infra/accounts/check_gateway.py`
@@ -87,6 +88,37 @@ test('every key-like server setting comes from Secret Manager', () => {
   assert.deepEqual(settings.filter(({ safe }) => !safe).map(({ name }) => name), []);
 });
 
+// The version each secret reference names. `latest` would pick up a new key with no review.
+const secretVersions = (text) =>
+  [...text.matchAll(/secret_key_ref\s*\{([^}]*)\}/g)].map((match) => match[1].match(/\bversion\s*=\s*(.+?)\s*$/m)?.[1]);
+const PINNED = /^"[1-9][0-9]*"$/;
+
+test('every secret reference names a numbered version', () => {
+  const versions = terraform().flatMap(([path, text]) => secretVersions(text).map((version) => `${path}: ${version}`));
+  assert.equal(versions.length, 3);
+  assert.deepEqual(versions.filter((entry) => !PINNED.test(entry.split(': ')[1])), []);
+});
+
+// A resource's own block, by type and name.
+function resource(text, type, name) {
+  const start = text.indexOf(`resource "${type}" "${name}"`);
+  assert.notEqual(start, -1, `${type}.${name}`);
+  return enclosingBlock(text, text.indexOf('{', start) + 1);
+}
+
+test('the deletion job gets no secret, and the accounts service cannot disable a user', () => {
+  const accounts = Object.fromEntries(terraform())['accounts/main.tf'];
+  const job = resource(accounts, 'google_cloud_run_v2_job', 'deletion');
+  assert.doesNotMatch(job, /secret/i);
+  const readers = resource(accounts, 'google_secret_manager_secret_iam_member', 'runtime');
+  assert.match(readers, /for_each\s*=\s*toset\(\["accounts"\]\)/);
+  const permissions = (name) =>
+    [...resource(accounts, 'google_project_iam_custom_role', name).matchAll(/"([a-z]+\.[a-zA-Z.]+)"/g)].map((match) => match[1]);
+  assert.deepEqual(permissions('accounts').filter((name) => name.startsWith('firebaseauth.')), ['firebaseauth.users.get']);
+  assert.ok(permissions('accounts').includes('datastore.entities.update'));
+  assert.ok(permissions('deletion').includes('firebaseauth.users.update'));
+});
+
 // A declared secret version carries its value, and `.key_string` is a generated API key's value.
 const SECRET_VALUE = /google_secret_manager_secret_version|\.key_string\b/;
 
@@ -98,6 +130,8 @@ test('the checks catch what they look for (positive controls)', () => {
   const inline = 'env {\n name = "CST_X_API_KEY"\n value = var.key\n}';
   const pinned = 'env {\n name = "CST_X_API_KEY"\n value_source { secret_key_ref { secret = "x" version = "3" } }\n}';
   const good = 'env {\n name = "CST_X_API_KEY"\n value_source {\n secret_key_ref {\n secret = "x"\n version = "latest"\n }\n }\n}';
+  assert.deepEqual([pinned, good].map(secretVersions), [['"3"'], ['"latest"']]);
+  assert.deepEqual(['"3"', '"latest"', '"0"', 'var.version', undefined].map((version) => PINNED.test(String(version))), [true, false, false, false, false]);
   const both = 'env {\n name = "CST_X_API_KEY"\n value = "x"\n value_source { secret_key_ref { secret = "x" version = "3" } }\n}';
   const safety = (text) => secretSettings(text).map(({ safe }) => safe);
   assert.deepEqual([pinned, good].map(safety), [[true], [true]]);

@@ -12,16 +12,21 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 from .api import create_app
 from .content_free_log import log_error, log_event
 from .deletion import process_deletions
-from .domain import UID_PATTERN, AccountStore, IdentityProvider
-from .firebase import FirebaseIdentity
+from .domain import UID_PATTERN, AccountStore, UserRemover
+from .firebase import FirebaseIdentity, FirebaseUsers
 from .store import FirestoreAccounts
 
 
-class Settings(BaseSettings):
+class JobSettings(BaseSettings):
+    """All the deletion job needs. It is never given the identity API key (#104)."""
+
     model_config = SettingsConfigDict(
         env_prefix="CST_", env_file=".env", extra="ignore", hide_input_in_errors=True
     )
     project_id: str
+
+
+class Settings(JobSettings):
     identity_api_key: SecretStr = Field(min_length=1)
     request_uri: str
     allowed_origins: tuple[str, ...] = ()
@@ -40,7 +45,7 @@ class Settings(BaseSettings):
         return value
 
 
-def dependencies(settings: Settings) -> tuple[FirebaseIdentity, FirestoreAccounts]:
+def _firebase_app(settings: JobSettings) -> firebase_admin.App:
     try:
         app = firebase_admin.get_app("cst-accounts")
     except ValueError:
@@ -51,9 +56,21 @@ def dependencies(settings: Settings) -> tuple[FirebaseIdentity, FirestoreAccount
         raise ValueError(
             "The configured Firebase application belongs to another project."
         )
+    return app
+
+
+def dependencies(settings: Settings) -> tuple[FirebaseIdentity, FirestoreAccounts]:
     return FirebaseIdentity(
-        app, settings.identity_api_key.get_secret_value(), settings.request_uri
+        _firebase_app(settings),
+        settings.identity_api_key.get_secret_value(),
+        settings.request_uri,
     ), FirestoreAccounts(firestore.Client(project=settings.project_id))
+
+
+def job_dependencies(settings: JobSettings) -> tuple[FirebaseUsers, FirestoreAccounts]:
+    return FirebaseUsers(_firebase_app(settings)), FirestoreAccounts(
+        firestore.Client(project=settings.project_id)
+    )
 
 
 def app_factory() -> FastAPI:
@@ -67,10 +84,10 @@ def app_factory() -> FastAPI:
     )
 
 
-def run_sweep(auth: IdentityProvider, store: AccountStore, now: datetime) -> int:
+def run_sweep(users: UserRemover, store: AccountStore, now: datetime) -> int:
     """Run one deletion sweep, log its counts and return the job's exit code."""
     try:
-        result = process_deletions(auth, store, now)
+        result = process_deletions(users, store, now)
     except Exception as exc:  # noqa: BLE001 - a traceback could carry a UID or email
         log_error("account_deletion_sweep_crashed", exc, code="sweep_crashed")
         return 1
@@ -87,5 +104,5 @@ def run_sweep(auth: IdentityProvider, store: AccountStore, now: datetime) -> int
 
 
 if __name__ == "__main__":
-    auth, store = dependencies(Settings())
-    raise SystemExit(run_sweep(auth, store, datetime.now(UTC)))
+    users, store = job_dependencies(JobSettings())
+    raise SystemExit(run_sweep(users, store, datetime.now(UTC)))

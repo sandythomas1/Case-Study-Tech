@@ -59,9 +59,12 @@ resource "google_service_account" "identity" {
 resource "google_project_iam_custom_role" "accounts" {
   role_id     = "cstAccounts"
   title       = "CaseStudy account API"
-  description = "Verify and disable owners; read scores and record durable deletion requests."
+  description = "Verify owners; read scores, record access and durable deletion requests."
+  # No firebaseauth.users.update (#104): only the deletion job can disable a user.
+  # datastore.entities.update stays (owner, 2026-12-19): the admin approve, deny and revoke
+  # decisions update access/{uid} (#73). Nothing else in this service updates a record.
   permissions = [
-    "firebaseauth.users.get", "firebaseauth.users.update",
+    "firebaseauth.users.get",
     "datastore.databases.get", "datastore.entities.get", "datastore.entities.list",
     "datastore.entities.create", "datastore.entities.update"
   ]
@@ -137,8 +140,9 @@ resource "google_secret_manager_secret" "identity" {
 }
 # Secret value is transferred in memory by bootstrap_identity_secret.py, never
 # placed in Terraform configuration, a local env file, an output or a build.
+# Only the API reads it: the deletion job doesn't sign anyone in (#104).
 resource "google_secret_manager_secret_iam_member" "runtime" {
-  for_each  = toset(["accounts", "deletion"])
+  for_each  = toset(["accounts"])
   secret_id = google_secret_manager_secret.identity.id
   role      = "roles/secretmanager.secretAccessor"
   member    = "serviceAccount:${google_service_account.identity[each.key].email}"
@@ -179,8 +183,9 @@ resource "google_cloud_run_v2_service" "accounts" {
         name = "CST_IDENTITY_API_KEY"
         value_source {
           secret_key_ref {
-            secret  = google_secret_manager_secret.identity.secret_id
-            version = "latest"
+            secret = google_secret_manager_secret.identity.secret_id
+            # Pinned, so a rotation is a reviewed change (docs/runbooks/key-rotation.md).
+            version = "1"
           }
         }
       }
@@ -220,25 +225,12 @@ resource "google_cloud_run_v2_job" "deletion" {
           name  = "CST_PROJECT_ID"
           value = var.project_id
         }
-        env {
-          name  = "CST_REQUEST_URI"
-          value = "https://${var.project_id}.firebaseapp.com"
-        }
-        env {
-          name = "CST_IDENTITY_API_KEY"
-          value_source {
-            secret_key_ref {
-              secret  = google_secret_manager_secret.identity.secret_id
-              version = "latest"
-            }
-          }
-        }
       }
     }
   }
   # Set by the deploy workflow after bootstrap, like the service above (#105).
   lifecycle { ignore_changes = [template[0].template[0].containers[0].image, client, client_version] }
-  depends_on = [google_project_iam_member.runtime, google_secret_manager_secret_iam_member.runtime]
+  depends_on = [google_project_iam_member.runtime]
 }
 resource "google_cloud_run_v2_job_iam_binding" "scheduler" {
   location = var.region
