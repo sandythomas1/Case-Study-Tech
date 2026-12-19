@@ -80,18 +80,27 @@ export function createLiveVoice(deps: LiveVoiceDeps): VoicePort {
         throw new Error('released');
       }
       for (const track of stream.getTracks()) track.enabled = !muted;
-      const context = deps.createContext();
-      const source = context.createMediaStreamSource(stream);
-      const processor = context.createScriptProcessor(FRAME_SIZE, 1, 1);
-      processor.onaudioprocess = (event) => {
-        if (muted || !onFrame) return;
-        onFrame(downsample(event.inputBuffer.getChannelData(0), context.sampleRate));
-      };
-      source.connect(processor);
-      // A processor only runs while connected. It writes nothing, so nothing is played back.
-      processor.connect(context.destination);
-      capture = { stream, context, nodes: [source, processor] };
-      return capture;
+      let context: AudioContextLike | undefined;
+      try {
+        context = deps.createContext();
+        const { sampleRate } = context;
+        const source = context.createMediaStreamSource(stream);
+        const processor = context.createScriptProcessor(FRAME_SIZE, 1, 1);
+        processor.onaudioprocess = (event) => {
+          if (muted || !onFrame) return;
+          onFrame(downsample(event.inputBuffer.getChannelData(0), sampleRate));
+        };
+        source.connect(processor);
+        // A processor only runs while connected. It writes nothing, so nothing is played back.
+        processor.connect(context.destination);
+        capture = { stream, context, nodes: [source, processor] };
+        return capture;
+      } catch (error) {
+        // Nothing holds this microphone yet, so release() could never turn it off.
+        for (const track of stream.getTracks()) track.stop();
+        void context?.close().catch(() => undefined);
+        throw error;
+      }
     })());
     try {
       return await mine;

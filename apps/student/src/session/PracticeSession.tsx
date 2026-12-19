@@ -26,7 +26,7 @@ import type { EndReason } from './sessionApi';
 import { SessionCard } from './SessionCard';
 import type { StartRequest } from './startRequest';
 import { TextSession } from './TextSession';
-import { holdsConversation, outOfTime, useConversation, type ConversationController, type Stage } from './useConversation';
+import { canTalk, holdsConversation, outOfTime, useConversation, type ConversationController, type Stage } from './useConversation';
 import { VoiceCheck } from './VoiceCheck';
 import { VoiceSession } from './VoiceSession';
 
@@ -58,13 +58,20 @@ export function PracticeSession({ request, voice }: PracticeSessionProps) {
     return () => voice.release();
   }, [voice, controller.onAbandon]);
 
+  // The conversation screen turns the microphone off in text, or lets go of one the browser is still
+  // asking about: nothing there would show it was on (issue 252).
+  const moveToText = (fromVoice: boolean) => {
+    setContinuedFromVoice(fromVoice);
+    setStage('text');
+  };
+
   if (stage === 'check' && voice) {
     return (
       <VoiceCheck
         name={name}
         voice={voice}
         onBegin={() => setStage('voice')}
-        onUseText={() => setStage('text')}
+        onUseText={() => moveToText(false)}
         onBackToPreparation={backToPreparation}
       />
     );
@@ -78,19 +85,11 @@ export function PracticeSession({ request, voice }: PracticeSessionProps) {
       voice={voice}
       controller={controller}
       continuedFromVoice={continuedFromVoice}
-      onUseText={() => {
-        // Out of voice at once, with no confirmation: whatever was being said is dropped, and a
-        // turn already sent still lands in the conversation (R4).
-        voice?.release();
-        setContinuedFromVoice(true);
-        setStage('text');
-      }}
-      onNewTextSession={() => {
-        // A lost voice attempt starts again in text (REC-2).
-        voice?.release();
-        setContinuedFromVoice(false);
-        setStage('text');
-      }}
+      // Out of voice at once, with no confirmation: whatever was being said is dropped, and a turn
+      // already sent still lands in the conversation (R4).
+      onUseText={() => moveToText(true)}
+      // A lost voice attempt starts again in text (REC-2).
+      onNewTextSession={() => moveToText(false)}
       onBackToPreparation={backToPreparation}
     />
   );
@@ -153,9 +152,11 @@ function ConversationScreen(props: ConversationScreenProps) {
       focusWhenFree(() => moveFocus(cardHeading.current));
   }, [shownPhase, focusWhenFree]);
 
-  // Capture and playback stop at once when the safeguards end the session (#33), and whenever the
-  // wait begins: by End session, by Try again or at the time limit. Nothing is heard behind it.
-  const silent = ending || shownPhase === 'conduct-ended';
+  // The microphone and the speaker are used only while a voice conversation can go on. They stop in
+  // text, at the message or time limit, behind the waiting screen and behind every card (it couldn't
+  // start, was lost, or the safeguards ended it, #33). Running after the voice body has gone, this also
+  // ends a listen that began as the student left it.
+  const silent = !inVoice || !canTalk(conversation);
   useEffect(() => {
     if (silent) voice?.release();
   }, [silent, voice]);
