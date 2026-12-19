@@ -289,3 +289,30 @@ describe('a denied microphone (S2 = Issue AC2, SES-6)', () => {
     expect(sessionStarts()).toHaveLength(0);
   });
 });
+
+describe('the microphone after a switch to text', () => {
+  it.each([
+    ['a passed check', 'granted', copy.useText],
+    ['a refused microphone', 'denied', copy.continueInText],
+  ] as const)('is released after %s', async (_, microphone, action) => {
+    const port = voice({ requests: [microphone] });
+    await openCheck();
+    await waitFor(() => expect(button(action)).toBeEnabled());
+    expect(port.releases).toBe(0);
+    await fireEvent.press(screen.getByRole('button', { name: action }));
+    expect(await screen.findByLabelText(sessionCopy.composer.label)).toBeVisible();
+    expect(port.releases).toBeGreaterThanOrEqual(1);
+  });
+
+  it('is released while the device is still asking', async () => {
+    const port = voice();
+    let grant: (access: MicrophoneAccess) => void = () => undefined;
+    jest.spyOn(port, 'requestMicrophone').mockImplementation(() => new Promise((resolve) => (grant = resolve)));
+    await openCheck();
+    await waitFor(() => expect(microphoneRow(copy.check.microphone.prompting)).toBeVisible());
+    await fireEvent.press(screen.getByRole('button', { name: copy.useText }));
+    expect(port.releases).toBeGreaterThanOrEqual(1);
+    await act(async () => grant('granted'));
+    expect(await screen.findByLabelText(sessionCopy.composer.label)).toBeVisible();
+  });
+});

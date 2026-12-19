@@ -58,13 +58,21 @@ export function PracticeSession({ request, voice }: PracticeSessionProps) {
     return () => voice.release();
   }, [voice, controller.onAbandon]);
 
+  // Every way from voice to text turns the microphone off, or lets go of one the browser is still
+  // asking about: nothing on the text screen would show it was on (issue 252).
+  const moveToText = (fromVoice: boolean) => {
+    voice?.release();
+    setContinuedFromVoice(fromVoice);
+    setStage('text');
+  };
+
   if (stage === 'check' && voice) {
     return (
       <VoiceCheck
         name={name}
         voice={voice}
         onBegin={() => setStage('voice')}
-        onUseText={() => setStage('text')}
+        onUseText={() => moveToText(false)}
         onBackToPreparation={backToPreparation}
       />
     );
@@ -78,19 +86,11 @@ export function PracticeSession({ request, voice }: PracticeSessionProps) {
       voice={voice}
       controller={controller}
       continuedFromVoice={continuedFromVoice}
-      onUseText={() => {
-        // Out of voice at once, with no confirmation: whatever was being said is dropped, and a
-        // turn already sent still lands in the conversation (R4).
-        voice?.release();
-        setContinuedFromVoice(true);
-        setStage('text');
-      }}
-      onNewTextSession={() => {
-        // A lost voice attempt starts again in text (REC-2).
-        voice?.release();
-        setContinuedFromVoice(false);
-        setStage('text');
-      }}
+      // Out of voice at once, with no confirmation: whatever was being said is dropped, and a turn
+      // already sent still lands in the conversation (R4).
+      onUseText={() => moveToText(true)}
+      // A lost voice attempt starts again in text (REC-2).
+      onNewTextSession={() => moveToText(false)}
       onBackToPreparation={backToPreparation}
     />
   );
