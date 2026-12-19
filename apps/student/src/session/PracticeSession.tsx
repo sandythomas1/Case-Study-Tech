@@ -58,10 +58,9 @@ export function PracticeSession({ request, voice }: PracticeSessionProps) {
     return () => voice.release();
   }, [voice, controller.onAbandon]);
 
-  // Every way from voice to text turns the microphone off, or lets go of one the browser is still
-  // asking about: nothing on the text screen would show it was on (issue 252).
+  // The conversation screen turns the microphone off in text, or lets go of one the browser is still
+  // asking about: nothing there would show it was on (issue 252).
   const moveToText = (fromVoice: boolean) => {
-    voice?.release();
     setContinuedFromVoice(fromVoice);
     setStage('text');
   };
@@ -153,9 +152,11 @@ function ConversationScreen(props: ConversationScreenProps) {
       focusWhenFree(() => moveFocus(cardHeading.current));
   }, [shownPhase, focusWhenFree]);
 
-  // Capture and playback stop at once when the safeguards end the session (#33), and whenever the
-  // wait begins: by End session, by Try again or at the time limit. Nothing is heard behind it.
-  const silent = ending || shownPhase === 'conduct-ended';
+  // The microphone and the speaker are used only while a voice conversation is held. They stop in text,
+  // behind every card (it couldn't start, was lost, or the safeguards ended it, #33) and behind the
+  // waiting screen. Running after the voice body has gone, this also ends a listen that began as the
+  // student left it.
+  const silent = !inVoice || ending || !(phase.name === 'starting' || holdsConversation(conversation));
   useEffect(() => {
     if (silent) voice?.release();
   }, [silent, voice]);

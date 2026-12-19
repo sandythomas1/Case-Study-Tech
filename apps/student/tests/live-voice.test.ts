@@ -389,6 +389,26 @@ describe('live voice adapter', () => {
     expect(target.contexts).toHaveLength(1);
   });
 
+  it.each([
+    ['no audio context can be made', 0, () => {
+      throw new Error('synthetic');
+    }],
+    ['the audio context cannot use it', 1, (contexts: FakeContext[]) => {
+      const context = new FakeContext();
+      context.createMediaStreamSource = () => {
+        throw new Error('synthetic');
+      };
+      contexts.push(context);
+      return context;
+    }],
+  ] as const)('turns off a microphone that opened when %s', async (_, made, createContext) => {
+    const contexts: FakeContext[] = [];
+    const target = rig({ createContext: () => createContext(contexts) });
+    await expect(target.voice.requestMicrophone()).resolves.toBe('unusable');
+    expect(target.track.stopped).toBe(true);
+    expect(contexts.map((context) => context.closed)).toEqual(Array(made).fill(true));
+  });
+
   it('plays nothing when playback was stopped while the audio was still opening', async () => {
     const { target, opened } = slowMicrophone();
     const turn = target.voice.takeTurn('s', { signal: new AbortController().signal, onSent: jest.fn() });

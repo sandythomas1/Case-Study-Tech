@@ -80,6 +80,9 @@ export function VoiceSession(props: VoiceSessionProps) {
     };
   }, []);
 
+  // Each session starts unmuted, as its button says. The adapter outlives a session that ended muted.
+  useEffect(() => voice.setMuted(false), [voice]);
+
   // The device's connection, as text mode reads it (#32). Offline holds listening as Mute does.
   const offline = useConnectivity().online === false;
 

@@ -7,3 +7,13 @@
 1. qa-tester. Routing: the Lead wrote the fix and its tests; I expect independent proof that voice still works after the check.
 2. policy-reviewer. Routing: audio capture is session data; I expect a check against the data rules only.
 3. pr-reviewer. Routing: required before an agent merges.
+## Outcomes
+- policy-reviewer on `90386de`: nothing blocking. Suspected a live microphone behind the lost and couldn't-start cards; confirmed by QA. A stale README sentence and two gaps in the spec, fixed.
+- pr-reviewer on `90386de`: PASS. Void once the second commit landed.
+- qa-tester on `90386de`: 3 of 3 criteria proven, 7 of 7 mutations caught, no regression. Four older faults in the same microphone handling.
+- Decision (L1): fix all four here, not in new Issues. They are one fault to a student: the microphone doesn't match what the screen shows.
+
+## Dispatches on the second commit
+4. qa-tester, resumed. Routing: the rule now decides when a running voice session may listen; I expect proof that it never cuts one off.
+5. policy-reviewer, resumed. Routing: its suspected finding is fixed; I expect a check of the new lines only.
+6. pr-reviewer. Routing: a verdict counts for one commit.
