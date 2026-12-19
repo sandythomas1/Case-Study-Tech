@@ -1,5 +1,5 @@
 # Tasks: #76 admin access-request queue screen
-Status: in progress. Design: `ui.md`. Requirements: `spec.md`. Test-first throughout; synthetic names and emails only.
+Status: done. Design: `ui.md`. Requirements: `spec.md`. Test-first throughout; synthetic names and emails only.
 
 - [x] I1 @implementer (R1, R4, R9) Admin API client in `apps/student/src/admin/`: list and decide calls on their own authenticated path that sends the token without the approval check (`auth/session.ts` only gates on approval today). Its own closed set of error codes for 403/404/409 bodies (`not_authorized`, `account_deletion_pending`, `access_request_not_found`, `version_conflict`, `invalid_transition`); anything else, network errors, timeouts and 5xx are "uncertain". Never add `not_authorized` to `isAccessRefused`. No automatic resend of a decision. No name or email in logs, storage or URLs.
 - [x] I2 @implementer (R1, R7) Admin check held in memory per signed-in account (list with `state=pending&limit=1`, result discarded); cleared on sign-out, account change and any 403 `not_authorized`.
@@ -7,4 +7,4 @@ Status: in progress. Design: `ui.md`. Requirements: `spec.md`. Test-first throug
 - [x] I4 @implementer (R1) Entry point per ui.md O1. Owner chose option (a) on 2026-12-18.
 - [x] I5 @implementer (AC1–AC4) Rendered tests in `apps/student/tests/`: non-admin never sees the entry and a direct visit shows the not-available state; each action incl. both confirmations and Cancel focus return; conflict, uncertain outcome (no success or failure claim, one request only), empty queue, empty filter; admin lost mid-session clears rows; only the acting row is disabled; accessibility assertions (roles, labels, focus, keyboard).
 - [x] I6 @implementer (docs) Record the screen in the #57 screen inventory; update `apps/student/README.md` if it lists routes.
-- [ ] Q1 @qa (AC1–AC5) Independent proof per criterion, suite + lint + typecheck, screenshots (mocked responses, synthetic data) at wide and narrow widths, Playwright demo GIF, `verification.md`.
+- [x] Q1 @qa (AC1–AC5) Independent proof per criterion, suite + lint + typecheck, screenshots (mocked responses, synthetic data) at wide and narrow widths, Playwright demo GIF, `verification.md`.
