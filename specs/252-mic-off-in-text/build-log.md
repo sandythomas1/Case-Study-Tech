@@ -20,3 +20,6 @@
 ## Outcomes on `74d3385`
 - qa-tester PASS, policy-reviewer nothing blocking, pr-reviewer PASS, CI green. All three reviewers raised the message limit. Fixed here, because the same one-line rule decides it.
 - Third commit: QA, policy and PR review again on the new lines only.
+## Outcomes on `09ac163`
+- qa-tester PASS with a test gap, policy-reviewer nothing blocking, pr-reviewer PASS, CI green.
+- Fourth commit closes the gap: the rule's most important job is to leave a running conversation alone, and no test said so. No app code changed, so QA is not repeated; CI and pr-reviewer are.

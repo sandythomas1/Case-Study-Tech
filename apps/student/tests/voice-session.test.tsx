@@ -583,7 +583,42 @@ function fakeAppState() {
   return { move: (state: AppStateStatus) => act(async () => listeners.forEach((listener) => listener(state))) };
 }
 
+describe('while the conversation goes on', () => {
+  it('keeps one microphone from "Begin session" through a whole spoken turn', async () => {
+    const pending = held();
+    replies = [pending.answer];
+    const port = await openVoiceSession();
+    expect(port.releases).toBe(0);
+    await hear(port);
+    await waitFor(() => expect(turnBodies()).toHaveLength(1));
+    expect(port.releases).toBe(0);
+    await act(async () => pending.settle(reply('Mostly school.', 1)));
+    await waitFor(() => expect(port.speaking).toBe(true));
+    await finishSpeaking(port);
+    await waitFor(() => expect(port.listening).toBe(true));
+    expect(port.releases).toBe(0);
+  });
+});
+
 describe('when the student can no longer talk', () => {
+  it('turns the microphone off when time runs out with a spoken turn still in flight', async () => {
+    jest.useFakeTimers();
+    const pending = held();
+    replies = [pending.answer];
+    const port = await openVoiceSession(undefined, { remaining: 3000 });
+    await hear(port);
+    await waitFor(() => expect(turnBodies()).toHaveLength(1));
+    expect(port.releases).toBe(0);
+    await act(async () => {
+      jest.advanceTimersByTime(3500);
+    });
+    expect(port.releases).toBeGreaterThanOrEqual(1);
+    expect(callsTo('/v1/sessions/end')).toHaveLength(0);
+    await act(async () => pending.settle(reply('Too late.', 1, 100)));
+    await waitFor(() => expect(callsTo('/v1/sessions/end')).toHaveLength(1));
+    expect(screen.queryByText('Too late.')).toBeNull();
+  });
+
   it('turns the microphone off at the message limit', async () => {
     const port = await openVoiceSession();
     const before = port.releases;

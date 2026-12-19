@@ -44,3 +44,13 @@ It had one Low finding, which the policy and PR reviews also raised: the microph
 ## Third commit (the Lead's own checks)
 The microphone is now also off at the message and time limits. The new Jest test and the new browser test both fail with the second commit's
 rule and pass now. Browser specs 8 of 8; the voice, session, conversation, palette and audit suites 854; type check and lint clean.
+## Third QA round, on `09ac163`
+Independent QA: 6 of 6 criteria proven, 44 of 44 of its own browser checks, 8 of 8 committed browser specs and 742 tests in the voice, session
+and conversation suites. It tried both limits with a turn in flight, a reply playing, a failed end and a switch to text, and found no regression.
+
+It found that no committed test failed when the rule was broken in three ways: the microphone closing on every spoken turn (dropping
+`sending`), closing at the start (dropping `starting`, in Jest only), or staying on when time runs out with a turn in flight (adding `time-up`).
+
+## Fourth commit (the Lead's own checks)
+Tests and these notes only; `apps/student/src` is the same as in `09ac163`. Two new Jest tests. Each of the three broken rules now fails at
+least one test, and the real rule passes all 50 in `voice-session.test.tsx`. `retry` is reached only in text, so dropping it changes nothing.

@@ -15,7 +15,7 @@ Source: Issue #252, found by QA of PR #250.
 Requirements 3, 5 and 6 were added after the policy review and QA found them in the same microphone handling.
 
 ## Choice
-One rule in `PracticeSession.tsx`: once a session begins, the microphone may be on only while it starts and while the student can still take a turn or is waiting on one. The first commit released it in each
+One rule in `PracticeSession.tsx`: once a session begins, the microphone may be on only while it starts and while the student can still take a turn or is waiting on one before the time runs out. The first commit released it in each
 handler instead. That missed the cards, and it lost a race QA forced: a listen that starts just after the handler reopened the
 microphone. The rule runs after the voice screen has gone, so it ends that listen too.
 
