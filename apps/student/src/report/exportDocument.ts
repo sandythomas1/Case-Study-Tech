@@ -191,7 +191,7 @@ section { margin: 0 0 12pt; padding: 12pt 14pt; border-radius: 8pt; break-inside
 .subtitle, .muted, .meta, .evidence li, .disclaimer { color: ${palette.muted}; }
 .chip { display: inline-block; background: ${palette.sage}; color: ${palette.tealDark}; border-radius: 999px; padding: 2pt 10pt; font-size: 9pt; }
 .card { border: 1px solid ${palette.border}; }
-.score { font-size: 30pt; font-weight: 700; margin: 0; }
+p.score { font-size: 30pt; font-weight: 700; margin: 0; }
 .score .max { font-size: 14pt; color: ${palette.muted}; }
 .safety-met { background: ${palette.sage}; }
 .safety-not_demonstrated { background: ${palette.rose}; }
