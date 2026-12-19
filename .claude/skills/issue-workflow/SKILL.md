@@ -10,7 +10,7 @@ and `gh` commands live in `docs/PROJECT_BOARD.md`. This Skill sets the order and
 
 ## Start
 
-Run checks 0–4 before you branch, edit a file or change the board, and run all of them even after
+Run checks 0–5 before you branch, edit a file or change the board, and run all of them even after
 one fails. If any fail, stop. Change nothing, and tell the owner every check that failed, with its
 evidence: the field value or the blocker's number and state. Never fix a failed gate yourself.
 
@@ -34,8 +34,26 @@ evidence: the field value or the blocker's number and state. Never fix a failed 
 4. **No open decision applies.** The Issue's open decisions (OD-n) are settled, and nothing in it
    conflicts with `docs/POLICY.md` or `docs/ARCHITECTURE.md`. On a conflict, stop and ask
    (POLICY AGT-1).
-5. Run `git fetch origin` and branch from `origin/dev` as `feature/<n>-<short-slug>`.
-6. Set Status to In Progress, then post a progress comment that says what you will do first.
+5. **Cost and approval gates are stated.** This applies when the Issue adds, chooses or benchmarks a
+   paid service, model, vendor or always-on resource. Otherwise write "Cost and approval: not
+   applicable" in the progress comment and go on. Write this section before any code. Post it on the
+   Issue once checks 0–4 pass; if one failed, put it in your report to the owner instead:
+
+   ```markdown
+   **Cost and approval — YYYY-MM-DD**
+   - **Monthly cost, MVP usage:** <amount, the usage it assumes, the price source and the date read>
+   - **Monthly cost, growth case:** <amount and the stated growth, including any idle or minimum-instance cost>
+   - **Approval gate:** <the vendor approval, terms or acceptable-use rule the planned content triggers, or "none found" with the terms checked>
+   - **Lead time:** <how long the approval takes, against the date the work is needed>
+   - **Scope impact:** <none, or what would have to change>
+   ```
+
+   Write "unknown" for a figure you can't source, and never guess one. If the cost, the gate or an
+   unknown could change scope, stop and ask the owner before step 6. The reason is #20: the approval
+   needed for crisis-persona speech and the always-on GPU for an open model (roughly $690 a month)
+   both surfaced after the build had started, too late to scope crisis out of the MVP early (CD-6).
+6. Run `git fetch origin` and branch from `origin/dev` as `feature/<n>-<short-slug>`.
+7. Set Status to In Progress, then post a progress comment that says what you will do first.
 
 ## Ship
 
