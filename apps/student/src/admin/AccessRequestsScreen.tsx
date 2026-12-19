@@ -18,6 +18,7 @@ import { spacing } from '../theme/spacing';
 import { typography } from '../theme/typography';
 import type { AccessRequestItem, DecisionAction, DecisionOutcome, QueueFilter } from './api';
 import { adminCopy as copy } from './copy';
+import { pressedFrom, readerStayed, type PressedFrom } from './focusAfterWork';
 import { AdminBackLink, FilterGroup } from './QueueControls';
 import { RequestList, type Confirming, type RowRefKey } from './RequestList';
 import { adminStatus } from './runtime';
@@ -36,9 +37,11 @@ type Message = { id: number; tone: 'done' | 'alert'; uid: string; text: string; 
 
 const keptUncertain = (messages: Message[]) => messages.filter((message) => message.uncertain);
 
-type FocusRequest =
-  | { target: 'heading' | 'message' | 'retry' }
-  | { target: RowRefKey; uid: string };
+// `from` is set when the focus move follows an answer: it is dropped if the reader has moved on.
+type FocusRequest = { from?: PressedFrom } & (
+  | { target: 'heading' | 'message' | 'retry' | 'refresh' | 'more' }
+  | { target: RowRefKey; uid: string }
+);
 
 type LoadReason = 'open' | 'filter' | 'refresh' | 'retry' | 'reload';
 
@@ -59,6 +62,8 @@ function Queue() {
   const heading = useRef<FocusTarget>(null);
   const newestMessage = useRef<FocusTarget>(null);
   const retryButton = useRef<FocusTarget>(null);
+  const refreshButton = useRef<FocusTarget>(null);
+  const moreButton = useRef<FocusTarget>(null);
   const rowNodes = useRef(new Map<string, Partial<Record<RowRefKey, FocusTarget | null>>>());
   const mounted = useRef(false);
   // Only the newest page-1 load may change the list; a newer one drops older answers.
@@ -104,11 +109,14 @@ function Queue() {
 
   // Focus moves once the screen shows its new state, so the target exists.
   useEffect(() => {
-    if (!focusRequest) return;
-    if ('uid' in focusRequest) moveFocus(rowNodes.current.get(focusRequest.uid)?.[focusRequest.target] ?? null);
-    else if (focusRequest.target === 'heading') moveFocus(heading.current);
-    else if (focusRequest.target === 'message') moveFocus(newestMessage.current);
-    else moveFocus(retryButton.current);
+    if (!focusRequest || (focusRequest.from && !readerStayed(focusRequest.from))) return;
+    if ('uid' in focusRequest) {
+      // A decided row may have left the list meanwhile, so its message stands in for it.
+      moveFocus(rowNodes.current.get(focusRequest.uid)?.[focusRequest.target] ?? newestMessage.current);
+      return;
+    }
+    const targets = { heading, message: newestMessage, retry: retryButton, refresh: refreshButton, more: moreButton };
+    moveFocus(targets[focusRequest.target].current);
   }, [focusRequest]);
 
   const refFor = useCallback(
@@ -147,6 +155,7 @@ function Queue() {
   const load = useCallback(
     async (which: QueueFilter, reason: LoadReason) => {
       const seq = ++loadSeq.current;
+      const from = pressedFrom();
       setLoading(reason);
       // Emptied first, so the same count after a reload is a change the live region reads out.
       setSpoken('');
@@ -162,14 +171,16 @@ function Queue() {
         // The control that was pressed is gone, so focus goes to the new heading. On opening, focus
         // is there already or the reader has moved on, so the new heading is only announced.
         if (reason === 'open') announce(copy.notAvailable.title);
-        else setFocusRequest({ target: 'heading' });
+        else setFocusRequest({ target: 'heading', from });
         return;
       }
+      // Refresh stays on screen whatever the answer. Only a web browser takes focus from it.
+      if (reason === 'refresh' && Platform.OS === 'web') setFocusRequest({ target: 'refresh', from });
       if (outcome.kind === 'failed') {
         setView({ kind: 'failed' });
         if (reason === 'retry') {
           setRetries((count) => count + 1);
-          setFocusRequest({ target: 'retry' });
+          setFocusRequest({ target: 'retry', from });
         }
         return;
       }
@@ -178,7 +189,7 @@ function Queue() {
       setView({ kind: 'loaded', rows: outcome.requests, nextCursor: outcome.nextCursor });
       const count = outcome.requests.length;
       announce(count > 0 ? copy.shown(count, outcome.nextCursor !== undefined) : emptyText(which));
-      if (reason === 'retry') setFocusRequest({ target: 'heading' });
+      if (reason === 'retry') setFocusRequest({ target: 'heading', from });
     },
     [announce, close],
   );
@@ -206,6 +217,7 @@ function Queue() {
   async function loadMore() {
     if (view.kind !== 'loaded' || view.nextCursor === undefined || more.busy) return;
     const seq = loadSeq.current;
+    const from = pressedFrom();
     const known = new Set(view.rows.map((row) => row.uid));
     setMore({ busy: true, failed: false });
     setSpoken('');
@@ -214,11 +226,12 @@ function Queue() {
     if (outcome.kind === 'left') return;
     if (outcome.kind === 'notAdmin') {
       close();
-      setFocusRequest({ target: 'heading' });
+      setFocusRequest({ target: 'heading', from });
       return;
     }
     if (outcome.kind === 'failed') {
       setMore({ busy: false, failed: true });
+      if (Platform.OS === 'web') setFocusRequest({ target: 'more', from });
       return;
     }
     const added = outcome.requests.filter((row) => !known.has(row.uid));
@@ -227,7 +240,9 @@ function Queue() {
       current.kind === 'loaded' ? { kind: 'loaded', rows: [...current.rows, ...added], nextCursor: outcome.nextCursor } : current,
     );
     announce(copy.moreShown(added.length));
-    if (added[0]) setFocusRequest({ target: 'email', uid: added[0].uid });
+    // With nothing new to show, the last request is where the reader had got to.
+    const next = added[0] ?? view.rows.at(-1);
+    if (next) setFocusRequest({ target: 'email', uid: next.uid, from });
   }
 
   function setRowBusy(uid: string, action?: DecisionAction) {
@@ -241,19 +256,20 @@ function Queue() {
   // Sends one decision for one row, once. Only that row waits (R5); nothing resends it (R4).
   async function decide(row: AccessRequestItem, action: DecisionAction) {
     if (busyRef.current[row.uid]) return;
+    const from = pressedFrom();
     setRowBusy(row.uid, action);
     const outcome = await adminStatus.decide({ uid: row.uid, action, version: row.version });
     setRowBusy(row.uid);
     // Two rows can wait at once, so one answer may arrive after another closed the queue (R7).
     if (!mounted.current || closed.current) return;
     setConfirming((open) => (open?.uid === row.uid ? undefined : open));
-    settle(row, action, outcome);
+    settle(row, action, outcome, from);
   }
 
-  function settle(row: AccessRequestItem, action: DecisionAction, outcome: DecisionOutcome) {
+  function settle(row: AccessRequestItem, action: DecisionAction, outcome: DecisionOutcome, from: PressedFrom) {
     const alertAndReload = (text: string, uncertain?: Pick<Message, 'body' | 'uncertain'>) => {
       say({ tone: 'alert', uid: row.uid, text, ...uncertain });
-      setFocusRequest({ target: 'message' });
+      setFocusRequest({ target: 'message', from });
       void load(filterRef.current, 'reload');
     };
     switch (outcome.kind) {
@@ -266,7 +282,7 @@ function Queue() {
         );
         const done = action === 'approve' ? (row.state === 'denied' ? copy.done.approveAgain : copy.done.approve) : copy.done[action];
         say({ tone: 'done', uid: row.uid, text: done(row.email) });
-        setFocusRequest({ target: 'status', uid: row.uid });
+        setFocusRequest({ target: 'status', uid: row.uid, from });
         return;
       }
       case 'conflict':
@@ -279,11 +295,11 @@ function Queue() {
         return alertAndReload(copy.beingDeleted(row.email));
       case 'rejected':
         say({ tone: 'alert', uid: row.uid, text: copy.rejected(row.email) });
-        setFocusRequest({ target: 'message' });
+        setFocusRequest({ target: 'message', from });
         return;
       case 'notAdmin':
         close();
-        setFocusRequest({ target: 'heading' });
+        setFocusRequest({ target: 'heading', from });
         return;
       case 'left':
         return;
@@ -320,6 +336,7 @@ function Queue() {
             <View style={[styles.controls, mode === 'wide' && styles.controlsWide]}>
               <FilterGroup current={filter} onChange={changeFilter} />
               <Button
+                ref={refreshButton}
                 label={loading === 'refresh' ? copy.refreshBusy : copy.refresh}
                 tone="secondary"
                 busy={loading === 'refresh'}
@@ -384,6 +401,7 @@ function Queue() {
               {view.nextCursor !== undefined ? (
                 <View style={pageStyles.actions}>
                   <Button
+                    ref={moreButton}
                     label={more.busy ? copy.loadMoreBusy : copy.loadMore}
                     tone="secondary"
                     busy={more.busy}

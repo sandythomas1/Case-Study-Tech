@@ -5,7 +5,7 @@ import { AdminEntry } from '../../src/admin/AdminEntry';
 import { accessCopy, documentTitle } from '../../src/access/copy';
 import { adminCopy as copy } from '../../src/admin/copy';
 import { ApiError } from '../../src/auth/transport';
-import { buttonNamed, cleanupWeb, expectNoAxeViolations, press, renderWeb, tab } from './support/dom';
+import { buttonNamed, cleanupWeb, dropFocusWhenDisabled, expectNoAxeViolations, press, renderWeb, ringedNames, tab } from './support/dom';
 
 // #76 · the admin queue on the web, rendered by react-native-web into jsdom: roles, labels, focus
 // and keyboard-only use (AC4). Every name and email here is synthetic.
@@ -249,14 +249,162 @@ describe('AC4 · the narrow cards', () => {
 
 describe('the table needs room', () => {
   it.each([
-    [959, false],
-    [960, true],
+    [1039, false],
+    [1040, true],
   ])('at %i px, the table is %s, and the filters and Refresh stay', async (width, table) => {
     setWindowWidth(width);
     await openQueue();
     expect(document.querySelector('[role="table"]') !== null).toBe(table);
     expect(document.querySelectorAll('li')).toHaveLength(table ? 0 : 2);
     expect(named(copy.refresh)).toBeTruthy();
+  });
+});
+
+describe('AC4 · focus after a control that waits for an answer', () => {
+  let stop: () => void;
+  beforeEach(() => {
+    stop = dropFocusWhenDisabled();
+  });
+  afterEach(() => stop());
+
+  // Holds the next admin answer until the test gives it, as a value or a failure.
+  function holdNext() {
+    let answerWith: (make: () => unknown) => void = () => undefined;
+    const held = new Promise<unknown>((resolve, reject) => {
+      answerWith = (make) => {
+        try {
+          resolve(make());
+        } catch (error) {
+          reject(error as Error);
+        }
+      };
+    });
+    api.mockImplementationOnce(() => held);
+    return async (make: () => unknown) => {
+      await act(async () => answerWith(make));
+      await settle();
+    };
+  }
+  const fails = (status: number, code?: ConstructorParameters<typeof ApiError>[1]) => () => {
+    throw new ApiError(status, code);
+  };
+  const rowsPage = (rows: unknown[], next_cursor: string | null = null) => () => ({ requests: rows, next_cursor });
+
+  async function pressEnterOn(control: HTMLElement) {
+    control.focus();
+    await press('Enter');
+    // While it waits, the browser has dropped focus and no ring is left behind.
+    expect(document.activeElement).toBe(document.body);
+    expect(ringedNames()).toEqual([]);
+  }
+
+  it.each([
+    ['loads', rowsPage([maria])],
+    ['fails', fails(503)],
+  ])('Refresh takes focus back, with its ring, when the list %s', async (_, answer) => {
+    await openQueue();
+    const give = holdNext();
+    await pressEnterOn(named(copy.refresh));
+    await give(answer);
+    expect(document.activeElement).toBe(named(copy.refresh));
+    expect(ringedNames()).toEqual([copy.refresh]);
+  });
+
+  it('Load more moves to the first new email, or back to itself when it fails', async () => {
+    listAnswer = rowsPage([maria], 'bmV4dA');
+    await openQueue();
+    const giveFailure = holdNext();
+    await pressEnterOn(named(copy.loadMore));
+    await giveFailure(fails(503));
+    expect(document.activeElement).toBe(named(copy.loadMore));
+    expect(ringedNames()).toEqual([copy.loadMore]);
+    const giveRows = holdNext();
+    await pressEnterOn(named(copy.loadMore));
+    await giveRows(rowsPage([sam]));
+    expect(document.activeElement?.textContent).toBe(sam.email);
+    expect(ringedNames()).toEqual([]);
+  });
+
+  it('Load more with nothing new moves to the last email instead of dropping focus', async () => {
+    listAnswer = rowsPage([maria, sam], 'bmV4dA');
+    await openQueue();
+    const give = holdNext();
+    await pressEnterOn(named(copy.loadMore));
+    await give(rowsPage([]));
+    expect(document.activeElement?.textContent).toBe(sam.email);
+  });
+
+  it('Try again takes focus back when it fails, and gives it to the heading when it works', async () => {
+    await openQueue();
+    listAnswer = fails(503);
+    named(copy.refresh).focus();
+    await press('Enter');
+    await settle();
+    const giveFailure = holdNext();
+    await pressEnterOn(named(copy.loadError.action));
+    await giveFailure(fails(503));
+    expect(document.activeElement).toBe(named(copy.loadError.action));
+    expect(ringedNames()).toEqual([copy.loadError.action]);
+    const giveRows = holdNext();
+    await pressEnterOn(named(copy.loadError.action));
+    await giveRows(rowsPage([maria]));
+    expect(document.activeElement).toBe(document.querySelector('h1'));
+  });
+
+  it.each([
+    ['is saved', () => ({ uid: 'uid-maria', state: 'approved', version: 2 }), copy.state.approved],
+    ['is refused (400)', fails(400), copy.rejected(maria.email)],
+    ['conflicts', fails(409, 'version_conflict'), copy.conflict],
+    ['finds no request', fails(404, 'access_request_not_found'), copy.notFound(maria.email)],
+    ['finds an account being deleted', fails(409, 'account_deletion_pending'), copy.beingDeleted(maria.email)],
+    ['is uncertain (503)', fails(503), `${copy.uncertain.title(maria.email)} ${copy.uncertain.body}`],
+    ['is uncertain (unreadable answer)', () => ({ ok: true }), `${copy.uncertain.title(maria.email)} ${copy.uncertain.body}`],
+    ['loses the admin (403)', fails(403, 'not_authorized'), copy.notAvailable.title],
+  ])('a decision that %s moves focus to its outcome, and leaves no ring behind', async (_, answer, focused) => {
+    await openQueue();
+    const give = holdNext();
+    await pressEnterOn(action(copy.actions.approve, maria.email));
+    await give(answer);
+    expect(document.activeElement?.textContent).toBe(focused);
+    expect(ringedNames()).toEqual([]);
+  });
+
+  it('a confirmed decision that is refused moves focus to its message too', async () => {
+    await openQueue();
+    action(copy.actions.deny, maria.email).focus();
+    await press('Enter');
+    const give = holdNext();
+    await pressEnterOn(named(copy.confirmDeny.confirm));
+    await give(fails(400));
+    expect(document.activeElement?.textContent).toBe(copy.rejected(maria.email));
+    expect(ringedNames()).toEqual([]);
+  });
+
+  it('a saved decision whose row has left the list moves focus to its message', async () => {
+    await openQueue();
+    const giveDecision = holdNext();
+    await pressEnterOn(action(copy.actions.approve, maria.email));
+    const giveList = holdNext();
+    await pressEnterOn(named(copy.refresh));
+    await giveDecision(() => ({ uid: 'uid-maria', state: 'approved', version: 2 }));
+    expect(document.activeElement?.textContent).toBe(copy.done.approve(maria.email));
+    // The refresh finishes later, and leaves the reader on that message.
+    await giveList(rowsPage([sam]));
+    expect(document.activeElement?.textContent).toBe(copy.done.approve(maria.email));
+  });
+
+  it.each([
+    ['Refresh', () => named(copy.refresh), rowsPage([maria])],
+    ['Refresh that fails', () => named(copy.refresh), fails(503)],
+    ['Approve', () => action(copy.actions.approve, maria.email), () => ({ uid: 'uid-maria', state: 'approved', version: 2 })],
+    ['Approve with an uncertain outcome', () => action(copy.actions.approve, maria.email), fails(503)],
+  ])('%s leaves focus alone when the reader has moved on', async (_, control, answer) => {
+    await openQueue();
+    const give = holdNext();
+    await pressEnterOn(control());
+    named(copy.filters.all).focus();
+    await give(answer);
+    expect(document.activeElement).toBe(named(copy.filters.all));
   });
 });
 

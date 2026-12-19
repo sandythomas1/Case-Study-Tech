@@ -171,7 +171,7 @@ the admin is.
 |---|---|---|---|
 | Admin section | Admin (an h2 on Account and `/access`) | Only after the server says this account is the admin. Never on Checking | "Review access requests" → Access requests |
 | First load | Checking your access, or We couldn't check your access | Until the server first says this account is the admin. Nothing names the admin page. Skipped when arriving through the Admin section | Back. Try again after a failed check |
-| List | Access requests | The server said this account is the admin. Web from 960 px shows a table; narrower screens show labelled cards | Back. Filters Pending (default), Approved, Denied, All. Refresh. Load more requests. Per request: Approve and Deny, Revoke, or Approve again |
+| List | Access requests | The server said this account is the admin. Web from 1040 px shows a table; narrower screens show labelled cards | Back. Filters Pending (default), Approved, Denied, All. Refresh. Load more requests. Per request: Approve and Deny, Revoke, or Approve again |
 | Confirmation | Access requests | Deny or Revoke was pressed. It opens in place of that request's buttons | "Deny access" or "Revoke access" sends the decision. Cancel (or Esc on web) → closes, focus returns to the button |
 | Request changed, or outcome not confirmed | Access requests | The request changed first, or the answer never arrived. The list reloads and nothing is sent again. An unconfirmed outcome stays on screen until that account's decision is answered | As List |
 | Empty | Access requests | No requests for the filter | As List, without requests |

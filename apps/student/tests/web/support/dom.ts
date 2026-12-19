@@ -101,6 +101,28 @@ export async function finishModalAnimations() {
   });
 }
 
+// Chromium takes focus away from a button that becomes disabled and fires no blur event; jsdom leaves
+// it focused. This makes jsdom do the same, until the returned function is called.
+export function dropFocusWhenDisabled() {
+  const silence = (event: Event) => event.stopImmediatePropagation();
+  const observer = new MutationObserver(() => {
+    const focused = document.activeElement;
+    if (!(focused instanceof HTMLButtonElement) || !focused.disabled) return;
+    for (const type of ['blur', 'focusout']) window.addEventListener(type, silence, true);
+    focused.blur();
+    for (const type of ['blur', 'focusout']) window.removeEventListener(type, silence, true);
+  });
+  observer.observe(document.body, { attributes: true, attributeFilter: ['disabled'], subtree: true });
+  return () => observer.disconnect();
+}
+
+// The controls drawn with the app's focus ring, by name.
+export function ringedNames() {
+  return Array.from(document.querySelectorAll<HTMLElement>('button, a, [role="button"], [role="link"]'))
+    .filter((element) => getComputedStyle(element).outlineStyle === 'solid')
+    .map((element) => element.getAttribute('aria-label') ?? element.textContent);
+}
+
 export function focusedName() {
   const element = document.activeElement as HTMLElement | null;
   return element?.getAttribute('aria-label') ?? element?.textContent ?? null;

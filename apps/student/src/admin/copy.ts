@@ -1,5 +1,7 @@
-// Every word on the admin access-request queue (#76), verbatim from specs/76-admin-queue-screen/ui.md §6.
-// The only other visible text is each request's email and name, shown as plain text (R9).
+// The words of the admin access-request queue (#76), verbatim from specs/76-admin-queue-screen/ui.md §6.
+// Until the server first says who this is, the page uses the checking and error words in
+// src/access/copy.ts instead. The only other visible text is each request's email and name, shown as
+// plain text (R9).
 export const adminCopy = {
   entry: {
     heading: 'Admin',

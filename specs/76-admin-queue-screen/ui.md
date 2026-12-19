@@ -35,12 +35,13 @@ Order: Back, h1 + intro, filter group, Refresh, message slot, list, Load more.
   filter, and announces the count.
 - **Refresh**: a secondary Button beside the filters (under them when narrow). It reloads page 1 of the
   current filter. [D: the Issue's conflict string tells the admin to "Refresh", so the control must exist]
-- **Wide (web ≥ 960 px)**: a table (web roles table / row / columnheader / cell) with a visible header row:
+- **Wide (web ≥ 1040 px)**: a table (web roles table / row / columnheader / cell) with a visible header row:
   **Google email**, **Name**, **Requested**, **Status**, **Actions**. Email first because it is verified
   and names can look alike. Long emails wrap at any character. [D: README "For #76"; ACC-5 "Google email"]
-- The 960 px limit is this list's own: five columns are too cramped below it. The filters and Refresh keep
+- The 1040 px limit is this list's own: below it five columns are too cramped, and an ordinary email breaks
+  mid-word in the confirmation. A very long email may still take two lines. The filters and Refresh keep
   the app's 700 px layout.
-- **Narrow (web < 960, every phone)**: one card per request in a list named "Access requests", with no
+- **Narrow (web < 1040, every phone)**: one card per request in a list named "Access requests", with no
   heading above it. The email is the card's h2 (so
   screen readers can jump request to request), and every other value keeps its column header as a
   visible label: "Name  Maria L." / "Requested  Dec 18, 2026, 2:05 PM" / "Status  Pending", then the
@@ -114,9 +115,19 @@ Order: Back, h1 + intro, filter group, Refresh, message slot, list, Load more.
   control has a visible `focusStyles.ring` and a size of at least 44 px (filters) or 48 px (buttons).
 - Focus moves: on entry, to the h1, once (it keeps focus while its words change, and no background
   load takes focus); on filter change, stays on the filter; when a
-  confirmation opens, to its group; on Cancel, back to the opener; on success, to the row's status; on
-  conflict or an uncertain outcome, to the message; on Load more, to the first new row; on losing admin,
-  to the h1.
+  confirmation opens, to its group; on Cancel, back to the opener.
+- A button that waits for an answer is unavailable meanwhile, and a web browser then drops its focus, so
+  every one has a target when the answer arrives:
+  - Refresh: back to Refresh, whether the list loaded or not (web only; iOS and Android keep their place).
+  - Try again: back to Try again if it failed, otherwise to the h1.
+  - Load more: to the first new row's email; back to the button if it failed (web only).
+  - A decision: to the row's status on success (or to the message if the row has left the list), and to
+    the message on a conflict, an uncertain outcome, not found, being deleted or rejected (400).
+  - Losing admin, from any of them: to the h1. A sign-in that ended goes to Sign in, like every screen.
+  - On web, focus moves only if the reader is still on the pressed control or on nothing. If they have
+    moved on, it stays where they are.
+- The focus ring shows only on the control that has focus, never on an unavailable one.
+- The list is a table from 1040 px on web, and cards below that and on every phone.
 - Live regions: counts and success are polite (StatusText / Notice). Conflict, uncertain, not found,
   being deleted and load failures are alerts (AlertText / Banner). One message slot means one
   announcement per event.
@@ -162,7 +173,7 @@ Order: Back, h1 + intro, filter group, Refresh, message slot, list, Load more.
 | uncertain.body | Look for this account under All and check its status before you decide again. |
 | notFound(email) | The request from ${email} no longer exists. The account may have been deleted. |
 | beingDeleted(email) | ${email} is being deleted, so its access can't be changed. |
-| rejected(email) | We couldn't save that decision for {email}. Nothing was changed. Refresh, then try again. (a 400) |
+| rejected(email) | We couldn't save that decision for ${email}. Nothing was changed. Refresh, then try again. (a 400) |
 | loading | Loading access requests… |
 | loadError.title / body | We couldn't load access requests. / Please try again. If it keeps happening, check your internet connection. |
 | loadError.action / busy | Try again / Loading access requests… |

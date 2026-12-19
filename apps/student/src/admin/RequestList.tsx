@@ -33,9 +33,9 @@ type RequestListProps = Omit<RowProps, 'row' | 'busy' | 'confirming'> & {
   confirming?: Confirming;
 };
 
-// Narrower than this, five columns are too cramped to read, so this list uses cards. Only this list:
-// the rest of the page keeps the app's own breakpoint.
-const TABLE_MIN_WIDTH = 960;
+// Narrower than this, five columns are too cramped to read and an ordinary email breaks mid-word in
+// the confirmation, so this list uses cards. Only this list: the page keeps the app's own breakpoint.
+const TABLE_MIN_WIDTH = 1040;
 
 // The requests: a table with a header row on the web when there is room for it, and one card per
 // request with every value labelled by its column header everywhere else, so headers are never lost (R8).
