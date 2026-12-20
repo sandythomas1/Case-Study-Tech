@@ -12,4 +12,5 @@ Reviewed at acfc5b1 on 2026-12-19. No critical or high finding.
 | Security | Open weaknesses are described in a public repository | Accepted: same practice as earlier threat models. Live findings stay out |
 | Policy | The accounts service can write a deletion marker for any user (escalated; predates this) | Owner, 2026-12-19: fix before real students, #257 |
 | Policy | ARCHITECTURE flow 1 and §3, and one comment in `session.ts`, were out of date | Fixed |
+| PR review | The rollout missed two Terraform settings, and its rollback could pick a revision with the new image | Fixed in the runbook |
 | Policy | S17, S20 and S22 were deferred to #104 without a criterion | Moved to #258 |

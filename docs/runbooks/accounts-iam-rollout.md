@@ -16,7 +16,13 @@ The order matters because each half refuses the other's old version:
 
 ## 1. Build the web app first
 
-From the commit you will promote:
+First write down the image the accounts service runs now. A rollback needs it:
+
+```powershell
+gcloud.cmd run services describe accounts --region=us-central1 --project=casestudy-tech-dev-2e03d0 --format="value(spec.template.spec.containers[0].image)"
+```
+
+Then, from the commit you will promote:
 
 ```powershell
 cd apps/student; npm ci; npm run export:web; cd ../..
@@ -59,6 +65,7 @@ without `admin_uid` clears the admin.
 
 ```powershell
 $env:GOOGLE_OAUTH_ACCESS_TOKEN = (gcloud.cmd auth print-access-token --project=casestudy-tech-dev-2e03d0 --quiet) -join ''
+$env:USER_PROJECT_OVERRIDE = "true"; $env:GOOGLE_BILLING_PROJECT = "casestudy-tech-dev-2e03d0"
 $image = gcloud.cmd run services describe accounts @where --format="value(spec.template.spec.containers[0].image)"
 $sessionUrl = gcloud.cmd run services describe session @where --format="value(status.url)"
 terraform -chdir=infra/accounts plan "-var=image=$image" "-var=session_service_url=$sessionUrl" "-var=admin_uid=YOUR_ADMIN_UID" "-out=accounts-iam.tfplan"
@@ -115,8 +122,17 @@ Remove-Item infra/session-grading/pin.tfplan
 
 ## Rollback
 
-- **Accounts service:** deploy the old web build first, then send traffic to the old revision
-  ([ci-deploy.md](ci-deploy.md#rollback)). Sign-in is down in between.
+- **Accounts service:** roll the web app back first, then the service. Sign-in is down in between.
+  1. In the Firebase console, open **Hosting**, find the release before this one and choose **Rollback**.
+  2. Find the newest revision that runs the image you wrote down in step 1, and send it all traffic. Don't just take the
+     previous revision: the apply in step 4 makes a second one with the new image.
+
+     ```powershell
+     gcloud.cmd run revisions list --service=accounts @where --sort-by="~metadata.creationTimestamp" --limit=10 --format="table(metadata.name,spec.containers[0].image)"
+     gcloud.cmd run services update-traffic accounts "--to-revisions=OLD_REVISION=100" @where
+     ```
+
+  To stay rolled back, follow "Make it stick" in [ci-deploy.md](ci-deploy.md#make-it-stick).
 - **Deletion job, after step 4:** revert the Terraform change and apply it first, then set the old image.
   Without the key the old image can't start, and deletions stop. Access stays refused by the marker meanwhile.
 
