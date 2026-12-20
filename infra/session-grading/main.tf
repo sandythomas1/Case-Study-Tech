@@ -546,8 +546,9 @@ resource "google_cloud_run_v2_service" "session" {
           name = "CST_DEEPGRAM_API_KEY"
           value_source {
             secret_key_ref {
-              secret  = google_secret_manager_secret.deepgram_api_key.secret_id
-              version = "latest"
+              secret = google_secret_manager_secret.deepgram_api_key.secret_id
+              # Pinned, so a rotation is a reviewed change (#104, docs/runbooks/key-rotation.md).
+              version = "2"
             }
           }
         }
@@ -558,8 +559,9 @@ resource "google_cloud_run_v2_service" "session" {
           name = "CST_STATE_SIGNING_KEY"
           value_source {
             secret_key_ref {
-              secret  = google_secret_manager_secret.state_signing.secret_id
-              version = "latest"
+              secret = google_secret_manager_secret.state_signing.secret_id
+              # Pinned, like the key above. A change ends the sessions in progress.
+              version = "2"
             }
           }
         }

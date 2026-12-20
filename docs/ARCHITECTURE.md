@@ -60,7 +60,7 @@ file differ, this file records the decisions and the code as built (plan PA-11).
 | Gemini Enterprise Agent Platform (formerly Vertex AI) | Persona inference, conduct classification (#33, on the persona model with its own prompt) and grader inference, as separate calls with separate prompts | — | `gemini-3.8-flash` for personas, `gemini-4-argon` for the grader (OD-2, settled 2026-11-22 in `docs/decisions/agent-platform-governance.md`) |
 | Speech provider | Speech-to-text and text-to-speech behind a replaceable interface | `services/session/cst_session/speech` | Interface and fake built (#64); Google selected for the MVP (`docs/decisions/speech-provider.md`, 2026-12-06); the Deepgram adapter stays in the code, unused (#101) |
 | Firestore | `students/{uid}/scores/{scoreId}`, `account_deletions/{uid}` and one server-only access record per account (`access/{uid}`) | `infra/firestore.rules` | Built in PR #62; access record and gate built in #72 |
-| Grading records (Firestore database `grading-records`) | One server-only record per session id, holding creation and expiry times only. The session service creates it before grading and on a conduct ending; an existing record means the session is never graded. Deleted by TTL. The session service may create but not update or delete documents there (it can read them through its project-wide read). The grading service has no permission in this database: its only Firestore grant (#40) is conditioned on `(default)`, so only the session service can create records | `infra/session-grading` | #68 |
+| Grading records (Firestore database `grading-records`) | One server-only record per session id, holding creation and expiry times only. The session service creates it before grading and on a conduct ending; an existing record means the session is never graded. Deleted by TTL. The session service may create but not update or delete documents there (it can read them through its project-wide read). The grading service has no permission in this database: its only Firestore grant (#40) is conditioned on `(default)`. Only the session service creates records, but the accounts service's project-wide role reaches this database too, until #257 | `infra/session-grading` | #68 |
 | Email provider | Sends the owner one email per access request (name and Google email only) | not yet | Vendor open (OD-3, #74) |
 | Secret Manager | Every provider credential, the Identity Platform API key and the state-signing key | `infra/` | Built in PR #62 |
 | Cloud Logging | Operational metadata and errors, never session content | content-free helper | Phase 1 (#63) |
@@ -68,8 +68,10 @@ file differ, this file records the decisions and the code as built (plan PA-11).
 ## 4. Key flows
 
 1. **Sign-in.** The app gets a Google ID token (native Google Sign-In, web Google Identity
-   Services). It posts the token to `/v1/auth/google`. The accounts service exchanges it with
-   Identity Platform using the server-held API key and returns Firebase tokens. The ID token lives
+   Services). It posts the token to `/v1/auth/google`. On the web it also sends a one-time value whose
+   SHA-256 Google put in the token, and the accounts service refuses a web token without the match
+   (#104; iOS and Android are #248). The service exchanges the token with Identity Platform using the
+   server-held API key and returns Firebase tokens. The ID token lives
    only in memory. The refresh token goes to SecureStore on native and stays in memory on web.
    Source: `docs/decisions/0001-account-boundaries.md`.
 2. **Protected request.** The gateway validates the JWT and calls the private Cloud Run service as
@@ -101,8 +103,9 @@ file differ, this file records the decisions and the code as built (plan PA-11).
 6. **Score history.** The app reads `/v1/scores` through the accounts service. The client has no
    Firebase SDK. The Firestore rules are a second line of defence, not a read path.
 7. **Account deletion.** After confirmation, the accounts service writes `account_deletions/{uid}`
-   first, so access fails closed, then revokes tokens and deletes the account, its scores and its
-   access record.
+   first, so access fails closed. The private hourly deletion job, the only identity that can
+   disable a user (#104), then disables the account, revokes its tokens, and deletes it, its scores
+   and its access record. Until that job succeeds, the marker alone refuses the student's tokens.
    Cleanup retries until done, within 30 days (RC-04).
 8. **Failure.** Any speech, persona, grading, timeout or connectivity failure ends without a score
    and offers a retry or a new text session (RC-08, RC-09). An invalid, expired or foreign signed

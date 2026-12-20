@@ -483,13 +483,13 @@ export class Session {
     if (!current()) throw new SignInChanged();
     return result;
   }
-  async signIn(credential: string) {
+  async signIn(credential: string, nonce?: string) {
     const generation = this.nextGeneration();
     this.bundle = undefined;
     this.update({ status: "loading" });
     try {
       await this.accept(
-        await this.api("/v1/auth/google", "POST", { credential }),
+        await this.api("/v1/auth/google", "POST", nonce === undefined ? { credential } : { credential, nonce }),
         generation,
         "start",
       );
@@ -575,8 +575,8 @@ export class Session {
         token,
       );
     } catch (error) {
-      // An accepted request disables and revokes the account, so a 401 here
-      // can follow a request whose 202 was lost. Say only what is known.
+      // The hourly job disables the account after an accepted request, so a 401
+      // here can follow a request whose 202 was lost. Say only what is known.
       if (isUnauthorized(error) && generation === this.generation)
         await this.end({ status: "anonymous", notice: messages.unconfirmed });
       throw error;

@@ -1,13 +1,19 @@
 """Test the real provider adapter with SDK/network boundaries replaced."""
 
+import json
 import logging
 from unittest.mock import Mock, patch
+from urllib.parse import parse_qs
 
 import httpx
 import pytest
+from test_google_credential import DIGEST, NATIVE, NONCE, WEB, credential
 
 from cst_accounts.domain import DeletionPending, ProfileUnusable, Rejected, Unavailable
-from cst_accounts.firebase import FirebaseIdentity
+from cst_accounts.firebase import FirebaseIdentity, FirebaseUsers
+
+# iOS and Android send no nonce until #248.
+NATIVE_CREDENTIAL = credential(NATIVE)
 
 
 @pytest.mark.parametrize(
@@ -64,7 +70,62 @@ def test_exchange_fixes_provider_and_does_not_accept_client_request_uri():
         provider = FirebaseIdentity(
             Mock(), "test-project-key", "https://example.invalid", client
         )
-        assert provider.exchange("google-credential").expires_in == 3600
+        assert provider.exchange(NATIVE_CREDENTIAL).expires_in == 3600
+
+
+def test_a_web_exchange_forwards_the_checked_credential_and_the_raw_nonce():
+    bodies = []
+
+    def handler(request):
+        bodies.append(parse_qs(json.loads(request.content)["postBody"]))
+        return httpx.Response(
+            200,
+            json={"idToken": "signed", "refreshToken": "refresh", "expiresIn": "3600"},
+        )
+
+    web = credential({**WEB, "nonce": DIGEST})
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        provider = FirebaseIdentity(
+            Mock(), "test-project-key", "https://example.invalid", client
+        )
+        provider.exchange(web, NONCE)
+        provider.exchange(NATIVE_CREDENTIAL)
+    assert bodies == [
+        {"id_token": [web], "providerId": ["google.com"], "nonce": [NONCE]},
+        {"id_token": [NATIVE_CREDENTIAL], "providerId": ["google.com"]},
+    ]
+
+
+@pytest.mark.parametrize(
+    ("stolen", "nonce"),
+    [
+        (credential({**WEB, "nonce": DIGEST}), None),
+        (credential({**WEB, "nonce": DIGEST}), "m" * 43),
+        (credential(WEB), NONCE),
+        ("not-a-credential", NONCE),
+        ("not-a-credential", None),
+    ],
+)
+def test_a_credential_without_its_nonce_never_reaches_the_provider(stolen, nonce):
+    calls = []
+
+    def handler(request):
+        calls.append(request)
+        return httpx.Response(500)
+
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        provider = FirebaseIdentity(
+            Mock(), "test-project-key", "https://example.invalid", client
+        )
+        with pytest.raises(Rejected):
+            provider.exchange(stolen, nonce)
+    assert calls == []
+
+
+def test_only_the_job_adapter_can_disable_or_delete_a_user():
+    for name in ("disable", "delete"):
+        assert not hasattr(FirebaseIdentity, name)
+        assert hasattr(FirebaseUsers, name)
 
 
 def test_api_key_travels_in_a_header_never_in_the_url():
@@ -85,7 +146,7 @@ def test_api_key_travels_in_a_header_never_in_the_url():
         provider = FirebaseIdentity(
             Mock(), "test-project-key", "https://example.invalid", client
         )
-        provider.exchange("google-credential")
+        provider.exchange(NATIVE_CREDENTIAL)
         provider.refresh("refresh")
     assert [r.url.host for r in seen] == [
         "identitytoolkit.googleapis.com",
@@ -107,7 +168,7 @@ def _unreachable(request):
 
 @pytest.mark.parametrize("handler", [_refused, _unreachable])
 def test_the_api_key_and_the_tokens_never_reach_a_log(handler, caplog, capfd):
-    secrets = ("test-project-key", "google-credential", "student-refresh-token")
+    secrets = ("test-project-key", NATIVE_CREDENTIAL, "student-refresh-token")
     # Covers the adapter's own logs and errors. The mock transport skips httpcore, whose DEBUG
     # lines would carry headers, so its level is asserted below.
     caplog.set_level(logging.DEBUG)
@@ -153,7 +214,7 @@ def test_disabled_account_maps_to_pending_deletion_without_provider_details(mess
             Mock(), "test-project-key", "https://example.invalid", client
         )
         for attempt in (
-            lambda: provider.exchange("google-credential"),
+            lambda: provider.exchange(NATIVE_CREDENTIAL),
             lambda: provider.refresh("refresh"),
         ):
             with pytest.raises(DeletionPending) as error:

@@ -5,7 +5,8 @@ export type GoogleProblem = 'unreachable' | 'unavailable';
 
 // The props both platform versions of GoogleButton take, so the panel uses one shape.
 export type GoogleButtonProps = {
-  onCredential(credential: string): void;
+  // nonce: this attempt's one-time value, sent with the credential (web only until Issue 248).
+  onCredential(credential: string, nonce?: string): void;
   onError(problem: GoogleProblem): void;
   // The student asked to try loading Google sign-in again (web only; iOS and Android retry by
   // pressing the Google button itself).

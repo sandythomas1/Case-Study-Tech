@@ -1181,3 +1181,18 @@ def test_real_store_stale_version_and_revoke_through_the_api(real_store):
     assert [doc.id for doc in scores.stream()] == ["kept"]
     [entry] = ref.get().to_dict()["decisions"]
     assert (entry["action"], entry["by"]) == ("revoke", ADMIN_UID)
+
+def test_the_deletion_job_starts_without_the_api_key_and_the_api_does_not(monkeypatch):
+    from pydantic import ValidationError
+
+    from cst_accounts.main import JobSettings, Settings
+
+    for name in ("CST_IDENTITY_API_KEY", "CST_REQUEST_URI"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("CST_PROJECT_ID", "demo-casestudy-tech")
+    job = JobSettings(_env_file=None)
+    assert job.project_id == "demo-casestudy-tech"
+    assert not hasattr(job, "identity_api_key")
+    with pytest.raises(ValidationError) as raised:
+        Settings(_env_file=None)
+    assert "identity_api_key" in str(raised.value)
