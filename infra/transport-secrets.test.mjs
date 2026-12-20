@@ -112,6 +112,8 @@ test('the deletion job gets no secret, and the accounts service cannot disable a
   assert.doesNotMatch(job, /secret/i);
   const readers = resource(accounts, 'google_secret_manager_secret_iam_member', 'runtime');
   assert.match(readers, /for_each\s*=\s*toset\(\["accounts"\]\)/);
+  const grants = [...accounts.matchAll(/resource "google_secret_manager_secret_iam_\w+" "(\w+)"/g)].map((match) => match[1]);
+  assert.deepEqual(grants, ['runtime'], 'a second grant could give the job the key');
   const permissions = (name) =>
     [...resource(accounts, 'google_project_iam_custom_role', name).matchAll(/"([a-z]+\.[a-zA-Z.]+)"/g)].map((match) => match[1]);
   assert.deepEqual(permissions('accounts').filter((name) => name.startsWith('firebaseauth.')), ['firebaseauth.users.get']);

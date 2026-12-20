@@ -161,7 +161,8 @@ built image without the key. The session service refuses to start without
    calls run behind the gateway. On 2026-12-03 #20 O1 confirmed "CST Budget Monthly" at $25, with
    alerts at 50%, 90% and 100%.
 3. Make sure the key's newest version is base64url text. Step 2 says why: a raw-bytes version from
-   an earlier run stops startup. It prints only a version number.
+   an earlier run stops startup. It prints only a version number. If that number differs from the one in the
+   `CST_STATE_SIGNING_KEY` block of `infra/session-grading/main.tf`, change it there in a reviewed PR before step 6.
 
    ```powershell
    python infra/session-grading/bootstrap_signing_key.py
@@ -178,11 +179,10 @@ built image without the key. The session service refuses to start without
    ```
 
 5. Roll the image and the key together. This creates one revision, so the key never meets `hello`.
-   Use the version number in the `CST_STATE_SIGNING_KEY` block of `infra/session-grading/main.tf`
-   (2 on 2026-12-19), not `latest`:
+   Use the version number that step 3 printed, not `latest`:
 
    ```powershell
-   gcloud.cmd run services update session --image=$built --update-secrets=CST_STATE_SIGNING_KEY=session-state-signing-key:2 --region=us-central1 --project=casestudy-tech-dev-2e03d0
+   gcloud.cmd run services update session --image=$built --update-secrets=CST_STATE_SIGNING_KEY=session-state-signing-key:VERSION_FROM_STEP_3 --region=us-central1 --project=casestudy-tech-dev-2e03d0
    ```
 
    If the revision fails to start, Cloud Run keeps serving the previous one. Read its logs for

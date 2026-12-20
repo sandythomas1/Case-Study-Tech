@@ -57,11 +57,12 @@ Both keys exist side by side until the new one is proven. Terraform makes the ne
    ```
 5. **Check it before you retire anything.** All four must hold:
    - The new key is the one in use: the newest revision names the new version number. The other checks
-     also pass on the old key, so don't skip this one. This prints the number, never the key.
+     also pass on the old key, so don't skip this one. This prints only that entry: the secret's name and number.
 
      ```powershell
      $revision = gcloud.cmd run services describe accounts --region=us-central1 --project=casestudy-tech-dev-2e03d0 --format="value(status.latestReadyRevisionName)"
-     gcloud.cmd run revisions describe $revision --region=us-central1 --project=casestudy-tech-dev-2e03d0 --format="yaml(spec.containers[0].env)"
+     $live = gcloud.cmd run revisions describe $revision --region=us-central1 --project=casestudy-tech-dev-2e03d0 --format=json | Out-String | ConvertFrom-Json
+     $live.spec.containers[0].env | Where-Object name -eq "CST_IDENTITY_API_KEY" | ConvertTo-Json -Depth 5
      ```
 
    - The newest revision serves 100% of traffic. After a manual rollback, traffic stays on the older
@@ -102,6 +103,7 @@ Sessions in progress end on the lost-content path, so pick a quiet time.
 ## Deepgram key
 
 Create the new key in the Deepgram console and add it as a new version of `deepgram-api-key` through
-the Secret Manager page in the Cloud console. If Deepgram is switched on, change its number in
-`infra/session-grading/main.tf` as the signing-key steps do, and confirm the serving revision names it.
-Then delete the old key in the Deepgram console.
+the Secret Manager page in the Cloud console. Always change its number in `infra/session-grading/main.tf`
+as the signing-key steps do, even while Deepgram is switched off, or switching it on later loads the old
+key. If it is on, apply and confirm the serving revision names the new number. Then delete the old key in
+the Deepgram console and disable the old secret version.

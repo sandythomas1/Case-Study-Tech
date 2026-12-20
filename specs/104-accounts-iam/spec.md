@@ -27,7 +27,7 @@ rotation is a reviewed change, and a stolen web Google credential can't be excha
 
 ## Known limits
 - A compromised accounts service can still write a deletion marker for any user, and the job would then erase that user (threat T3). The
-  owner has to accept or fix this; POLICY §10 covers only grading.
+  owner decided on 2026-12-19 to fix this before real students, in #257.
 - The service is stateless, so someone holding both the credential and its raw nonce can replay them until the token expires.
 - Not confirmed for Google tokens: that Identity Platform compares SHA-256(raw) with the claim. A live web sign-in must confirm it.
 - Order matters: new service and job images, then the web app, then `terraform apply`. Web sign-in is down between the first two

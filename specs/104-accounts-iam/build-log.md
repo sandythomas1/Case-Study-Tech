@@ -17,3 +17,8 @@
 - The API and the job take different identity classes, so the API has no method that could disable a user.
 - Secret versions are literals in the `.tf` files, because a `-var` value is not a reviewed change.
 - The job also drops `CST_REQUEST_URI`, which only sign-in used.
+
+**Outcomes**
+- Security audit, policy review and QA ran on acfc5b1; dispositions are in `review.md`. CI was green on that commit.
+- Policy escalated the deletion-marker risk. Owner: "Fix before real students". Filed as #257, which blocks #70.
+- S17, S20 and S22 had no criterion here; filed as #258.

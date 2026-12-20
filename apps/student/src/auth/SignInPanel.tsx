@@ -52,6 +52,8 @@ export function SignInPanel({ showPreviewNotice = false }: { showPreviewNotice?:
     if (takeArrivalFocus()) moveFocus(heading.current);
   }, [takeArrivalFocus]);
   const onCredential = useCallback((credential: string, nonce?: string) => {
+    // A double click can bring a second credential, which must not replace the sign-in in progress.
+    if (session.state.status === 'loading') return;
     setGoogleProblem(undefined);
     void session.signIn(credential, nonce);
   }, []);

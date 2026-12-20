@@ -4,6 +4,7 @@ import { act } from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { accessCopy } from '../../src/access/copy';
 import { signInCopy } from '../../src/auth/copy';
+import { GoogleButton } from '../../src/auth/GoogleButton.web';
 import { EDUCATIONAL_BOUNDARY, SignInPanel } from '../../src/auth/SignInPanel';
 import { ApiError } from '../../src/auth/transport';
 import { buttonNamed, cleanupWeb, expectNoAxeViolations, renderWeb } from './support/dom';
@@ -122,15 +123,48 @@ describe('the one-time value that ties a Google credential to this page (Issue 1
     expect(bodies[1].nonce).not.toBe(bodies[0].nonce);
   });
 
-  it('never stores the value', async () => {
+  it('takes one credential per value, even when Google repeats it straight away', async () => {
+    const onCredential = jest.fn();
+    await renderWeb(<GoogleButton busy={false} onCredential={onCredential} onError={jest.fn()} onRetry={jest.fn()} />);
+    await settle();
+    const { callback } = googleOptions(0);
+    await act(async () => {
+      callback({ credential: 'first' });
+      callback({ credential: 'repeated' });
+    });
+    expect(onCredential.mock.calls.map(([credential]) => credential)).toEqual(['first']);
+  });
+
+  it('keeps the sign-in in progress when a double click brings a second credential', async () => {
+    let finish!: (value: unknown) => void;
+    api.mockImplementationOnce(() => new Promise((resolve) => (finish = resolve)));
+    api.mockResolvedValue({ state: 'approved' });
+    await openPanel();
+    await signInWith(0, 'first');
+    await settle();
+    // Google may hand the second credential to the newest callback, which has a newer value.
+    await signInWith(1, 'second');
+    expect(signInBodies().map(({ credential }) => credential)).toEqual(['first']);
+    await act(async () => finish({ id_token: 'id-token', refresh_token: 'refresh-token', expires_in: 3600 }));
+    await settle();
+    expect(session.state.status).not.toBe('error');
+    expect(alerts()).toHaveLength(0);
+  });
+
+  it('never stores or logs the value', async () => {
     api.mockRejectedValue(new ApiError(503));
     const write = jest.spyOn(Storage.prototype, 'setItem');
+    const logs = (['log', 'info', 'debug', 'warn', 'error'] as const).map((level) => jest.spyOn(console, level));
     await openPanel();
     await signInWith(0, 'first');
     const { nonce } = signInBodies()[0];
     expect(JSON.stringify(write.mock.calls)).not.toContain(nonce);
     expect(document.documentElement.outerHTML).not.toContain(nonce);
     expect(document.cookie + window.location.href).not.toContain(nonce);
+    for (const log of logs) {
+      expect(log.mock.calls.flat().map(String).join(' ')).not.toContain(nonce);
+      log.mockRestore();
+    }
     write.mockRestore();
   });
 

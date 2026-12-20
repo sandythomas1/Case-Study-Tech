@@ -185,6 +185,10 @@ A rollback is an owner action. All commands print revision and config names only
 $where = @("--region=us-central1", "--project=casestudy-tech-dev-2e03d0")
 ```
 
+**Going back to an accounts image from before #104** needs its own order, also when a revert pull request does
+it. Otherwise web sign-in breaks and the deletion job can't start. Follow
+[the #104 rollback](accounts-iam-rollout.md#rollback) first.
+
 ### A service
 
 List the newest two revisions, then send all traffic to the previous one:
