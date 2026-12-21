@@ -20,6 +20,9 @@ ios/
 # Native signing material
 *.orig.*
 *.jks
+*.keystore
+key.properties
+keystore.properties
 *.p8
 *.p12
 *.key
