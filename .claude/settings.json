@@ -15,13 +15,25 @@
       "Bash(terraform apply *)",
       "Bash(terraform destroy *)",
       "Bash(firebase deploy *)",
+      "Bash(gcloud run services update *)",
+      "Bash(gcloud run services update-traffic *)",
+      "Bash(gcloud run jobs update *)",
+      "Bash(gcloud api-gateway * create *)",
+      "Bash(gcloud api-gateway * update *)",
+      "Bash(gh run rerun *)",
       "PowerShell(gcloud run deploy *)",
       "PowerShell(gcloud builds submit *)",
       "PowerShell(gcloud secrets versions access *)",
       "PowerShell(gcloud * add-iam-policy-binding *)",
       "PowerShell(terraform apply *)",
       "PowerShell(terraform destroy *)",
-      "PowerShell(firebase deploy *)"
+      "PowerShell(firebase deploy *)",
+      "PowerShell(gcloud run services update *)",
+      "PowerShell(gcloud run services update-traffic *)",
+      "PowerShell(gcloud run jobs update *)",
+      "PowerShell(gcloud api-gateway * create *)",
+      "PowerShell(gcloud api-gateway * update *)",
+      "PowerShell(gh run rerun *)"
     ]
   }
 }
