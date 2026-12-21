@@ -1,6 +1,7 @@
 # CI tool: actions/upload-artifact
 
-**Status:** Proposed in #69, waiting for the owner's decision (ARCHITECTURE §8).
+**Status:** Approved by the owner on 2026-12-20 for the deploy image handoff in #120 ("Approve both
+actions (Recommended)"). The release-builds use from #69 is covered by the same pin.
 
 ## Purpose
 
@@ -13,6 +14,15 @@ the unsigned Android App Bundle as workflow artifacts, kept for 14 days.
 - `gh api repos/actions/upload-artifact/commits/v7.0.2 --jq .sha` returned that commit on 2026-12-14, so
   the pin is the upstream tag, not a fork commit.
 - Dependabot's weekly grouped PR keeps it current, like every other action.
+
+## Deploy image handoff (#120)
+
+The deploy's `scan` job, which has no `id-token` permission, uploads the three scanned images
+(`docker save` archives) as the `deploy-images` artifact, kept for **1 day**. The `development` job,
+which holds `cst-deploy`'s token, downloads them with `actions/download-artifact`
+([ci-tool-download-artifact.md](ci-tool-download-artifact.md)). It checks each loaded image ID
+against the scan job's output before it signs in, and pushes only those images. The archives hold
+the public repository's code, locked dependencies and base image, with no secret.
 
 ## Data it sees
 

@@ -95,14 +95,17 @@ does not move on its own, though, so each one has a way to stay current:
 | uv version and sha256 | the `version` and `checksum` inputs of both `setup-uv` steps in `ci.yml` (Python and Workflow lint jobs) | The monthly check below, then the steps in [ci-tool-setup-uv.md](decisions/ci-tool-setup-uv.md). Change both steps together. |
 | pip-audit and its dependencies | `scripts/ci/pip-audit.requirements.in` and `.txt` | The monthly check below, then the steps in [ci-tool-pip-audit.md](decisions/ci-tool-pip-audit.md#upgrade) |
 | zizmor | `scripts/ci/zizmor.requirements.in` and `.txt` | The monthly check below, then the steps in [ci-tool-zizmor.md](decisions/ci-tool-zizmor.md#upgrade) |
+| Trivy version and sha256 | `scripts/ci/install-trivy.sh` | The monthly check below, then the steps in [ci-tool-trivy.md](decisions/ci-tool-trivy.md#upgrade) |
+| `python:3.12-slim` base digest | `services/accounts`, `services/session` and `services/grading` Dockerfiles (#120) | Dependabot's `docker` ecosystem: one grouped PR into `dev` each Monday, for images at least 7 days old. The deploy's Trivy scan checks the new base. |
 
-Dependabot cannot update a version in a shell script (gitleaks) or in an action's `with:` input
-(uv). Its `pip` ecosystem could update pip-audit and zizmor, but the owner kept Dependabot to
-GitHub Actions only ([ci-tool-dependabot.md](decisions/ci-tool-dependabot.md)). Those four pins get
+Dependabot cannot update a version in a shell script (gitleaks, Trivy) or in an action's `with:`
+input (uv). Its `pip` ecosystem could update pip-audit and zizmor, but the owner kept Dependabot to
+GitHub Actions and the service base images ([ci-tool-dependabot.md](decisions/ci-tool-dependabot.md)). Those five pins get
 a check on the first Monday of each month. The owner runs it; nothing schedules or reminds:
 
 1. Compare each pin with the tool's latest release:
    [gitleaks](https://github.com/gitleaks/gitleaks/releases),
+   [Trivy](https://github.com/aquasecurity/trivy/releases),
    [uv](https://github.com/astral-sh/uv/releases),
    [pip-audit](https://pypi.org/project/pip-audit/) and
    [zizmor](https://pypi.org/project/zizmor/).

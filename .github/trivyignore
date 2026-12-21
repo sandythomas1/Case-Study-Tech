@@ -1,0 +1,11 @@
+# Trivy exceptions for the deploy image scan (#120, scripts/ci/scan-image.sh). Owner-reviewed
+# (CODEOWNERS covers .github/). Keep it empty unless a finding truly can't be fixed in time.
+#
+# One finding per line, each with an expiry no more than 30 days out and a reason comment above it:
+#
+#   # <why it can't be fixed yet, who accepted it, Issue link>
+#   CVE-2026-12345 exp:2027-01-31
+#
+# After the expiry date Trivy no longer honours the entry, so the finding fails the deploy again.
+# scripts/ci/tests/test_deploy_scan_invariants.py fails on an entry without an `exp:` date, or with
+# one more than 30 days after the day the test runs.

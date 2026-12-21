@@ -13,3 +13,14 @@ Accepted residuals: R4 (a service can move between the named runtime accounts); 
 request paths unproven until runbook step 6; whether a no-Organization project accepts the
 constraints, proven at the owner's apply; the AC5 probe tag stays permanently on an image the
 repository already holds.
+
+## PR 2 (`.github/`: Dependabot `docker`, Trivy scan)
+
+| # | Reviewer | Severity | Finding | Disposition |
+|---|---|---|---|---|
+| 7 | policy | ESCALATE ×2 | How strict the gate is; approval of the artifact handoff. | **Owner decided**: "Block the whole deploy (Recommended)", "Approve both actions (Recommended)"; recorded on #120. |
+| 8 | policy | BLOCKING (suspected) | Trivy telemetry and version check vs DAT-5. | **Fixed**: `--disable-telemetry --skip-version-check` on every call (confirmed in 0.77.0 `--help`), locked by test; egress record corrected. |
+| 9 | policy | Non-blocking ×3 | upload-artifact record; cost on the Issue; 30-day cap not enforced. | **Fixed**: records updated; cost posted on #120; cap tested. |
+| 10 | security | LOW ×5 | Reuse scan after auth sees credentials; cosign; download-artifact residual; line endings; runbook. | **Fixed**: offline mode with credential variables removed; cosign Verified OK; residual recorded; LF; runbook rows. Re-check CLEAR. |
+
+Residual: the post-auth reuse scan can still read the credential file by its path (pinned binary, sha256 plus cosign). It is accepted.
