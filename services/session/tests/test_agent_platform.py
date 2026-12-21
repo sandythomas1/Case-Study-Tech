@@ -184,9 +184,65 @@ def test_t4_body_has_three_keys_and_no_banned_key() -> None:
     assert BANNED_KEYS.isdisjoint(set(keys(body)))
     assert body["generationConfig"] == {
         "candidateCount": 1,
-        "maxOutputTokens": 400,
+        "maxOutputTokens": 1024,
         "temperature": 0.8,
+        "thinkingConfig": {"thinkingLevel": "LOW"},
     }
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("maxOutputTokens", 400),
+        ("maxOutputTokens", 8192),
+        ("thinkingConfig", {"thinkingLevel": "HIGH"}),
+        ("thinkingConfig", {"thinkingBudget": 0}),
+        ("candidateCount", 2),
+        ("responseMimeType", "text/plain"),
+    ],
+)
+def test_t4_generation_config_is_closed(field: str, value: object) -> None:
+    # #265: the cap and thinking level are fixed values; nothing else may be set.
+    with pytest.raises(ValueError):
+        adapter.GenerationConfig.model_validate({field: value})
+
+
+# --- #265: a reply cut off at the output cap ends at its last full sentence ----
+
+
+@pytest.mark.parametrize(
+    ("parts", "expected"),
+    [
+        ([{"text": "I guess it's been hard. My mum keeps saying I should"}], "I guess it's been hard."),
+        ([{"text": "Why ask? I don't know! Maybe it's the"}], "Why ask? I don't know!"),
+        ([{"text": 'She said "fine." Then she left and'}], 'She said "fine."'),
+        ([{"text": "I'm not sure\u2026 it's just a lot and"}], "I'm not sure\u2026"),
+        ([{"text": "plan", "thought": True}, {"text": "It's fine. I"}, {"text": " just"}], "It's fine."),
+        ([{"text": "It's been hard."}], "It's been hard."),
+    ],
+)
+def test_265_max_tokens_reply_ends_at_last_full_sentence(
+    parts: list[dict[str, Any]], expected: str
+) -> None:
+    body = candidate(parts, finish="MAX_TOKENS")
+    target = persona(Recorder(lambda _: httpx.Response(200, json=body)))
+    assert call(target) == expected
+
+
+@pytest.mark.parametrize(
+    "text", ["I guess it's been", "Version 2.0 is what I", "e.g.the"]
+)
+def test_265_max_tokens_reply_without_a_full_sentence_is_bad_reply(text: str) -> None:
+    body = candidate([{"text": text}], finish="MAX_TOKENS")
+    error = failure(persona(Recorder(lambda _: httpx.Response(200, json=body))))
+    assert error.code is PersonaFailure.BAD_REPLY
+
+
+def test_265_stop_reply_is_never_trimmed() -> None:
+    # A finished reply may end without punctuation ("Yeah"); only a cut-off one is trimmed.
+    body = candidate([{"text": "Fine. Yeah"}], finish="STOP")
+    target = persona(Recorder(lambda _: httpx.Response(200, json=body)))
+    assert call(target) == "Fine. Yeah"
 
 
 def test_t4_request_model_refuses_extra_keys() -> None:
