@@ -22,9 +22,9 @@ Cloud KMS, where the grader encrypts and the accounts service decrypts.
 ## Prerequisites
 
 - Terraform 1.9+, gcloud authenticated as a project Owner, Python 3.12 and `curl.exe`.
-- `infra/accounts` is applied, so `cst-gateway`, `cst-build` and the gateway
-  `https://accounts-7tnmor5w.uc.gateway.dev` exist. This module reads the two identities as data
-  sources and fails at plan time without them.
+- `infra/accounts` is applied, so `cst-gateway` and the gateway
+  `https://accounts-7tnmor5w.uc.gateway.dev` exist. This module reads `cst-gateway` as a data
+  source and fails at plan time without it.
 - The private state bucket `gs://casestudy-tech-dev-2e03d0-tfstate` exists (`infra/accounts/README.md` step 1).
 - No `.tfvars` file is needed. Every input has a safe default or goes on the command line, and no
   input is a secret.
@@ -61,7 +61,6 @@ terraform -chdir=infra/session-grading plan "-out=bootstrap.tfplan" "-var=sessio
   "-target=google_project_iam_custom_role.agent_platform_invoke" "-target=google_project_iam_custom_role.session" `
   "-target=google_project_iam_custom_role.grading" "-target=google_project_iam_member.agent_platform" `
   "-target=google_project_iam_member.runtime" "-target=google_artifact_registry_repository.practice" `
-  "-target=google_artifact_registry_repository_iam_member.build" `
   "-target=google_secret_manager_secret.state_signing" "-target=google_secret_manager_secret_iam_binding.session"
 terraform -chdir=infra/session-grading apply bootstrap.tfplan
 python infra/session-grading/bootstrap_signing_key.py

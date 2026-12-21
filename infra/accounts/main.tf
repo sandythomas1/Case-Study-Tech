@@ -42,7 +42,8 @@ locals {
     "run.googleapis.com", "cloudbuild.googleapis.com", "artifactregistry.googleapis.com",
     "secretmanager.googleapis.com", "apikeys.googleapis.com", "iam.googleapis.com",
     "iamcredentials.googleapis.com", "apigateway.googleapis.com", "servicemanagement.googleapis.com",
-    "servicecontrol.googleapis.com", "cloudscheduler.googleapis.com", "monitoring.googleapis.com"
+    "servicecontrol.googleapis.com", "cloudscheduler.googleapis.com", "monitoring.googleapis.com",
+    "binaryauthorization.googleapis.com"
   ])
 }
 resource "google_project_service" "required" {
@@ -92,7 +93,39 @@ resource "google_artifact_registry_repository" "accounts" {
   location      = var.region
   repository_id = "accounts"
   format        = "DOCKER"
-  depends_on    = [google_project_service.required]
+  # A pushed tag can never be moved, so the deploy's "reuse src-<git tree>" step always gets the
+  # image first pushed under that tag (#120 R6). New tags are still allowed. An in-place update.
+  docker_config {
+    immutable_tags = true
+  }
+  depends_on = [google_project_service.required]
+}
+
+# Project Binary Authorization policy (#120 R2). Cloud Run admits only images from this development
+# project's own accounts and practice repositories, plus Google's hello placeholder by digest, and
+# refuses everything else. The project ID is the literal development ID, never var.project_id: a
+# production project must never admit development images (threat model T8). The trailing "/**"
+# admits every image and digest under that one repository, never a sibling repo such as
+# accounts-x or a later remote repo. Services and the job opt in with binary_authorization
+# { use_default = true }; the project constraint in infra/org-policy keeps them opted in.
+# The global system policy is off: it only exempts Google's GKE system images, and Cloud Run uses none.
+# Remove the hello entry once no service, job or kept revision runs it (docs/runbooks/ci-deploy.md).
+resource "google_binary_authorization_policy" "project" {
+  admission_whitelist_patterns {
+    name_pattern = "us-central1-docker.pkg.dev/casestudy-tech-dev-2e03d0/accounts/**"
+  }
+  admission_whitelist_patterns {
+    name_pattern = "us-central1-docker.pkg.dev/casestudy-tech-dev-2e03d0/practice/**"
+  }
+  admission_whitelist_patterns {
+    name_pattern = "us-docker.pkg.dev/cloudrun/container/hello@sha256:44bfcbb0d45a7e7354093bf16c66c8c3bc955151b5c7c6f52e1c19f008c4c8f6"
+  }
+  global_policy_evaluation_mode = "DISABLE"
+  default_admission_rule {
+    evaluation_mode  = "ALWAYS_DENY"
+    enforcement_mode = "ENFORCED_BLOCK_AND_AUDIT_LOG"
+  }
+  depends_on = [google_project_service.required]
 }
 resource "google_storage_bucket" "build" {
   name                        = "${var.project_id}-account-builds"
@@ -152,6 +185,11 @@ resource "google_cloud_run_v2_service" "accounts" {
   location            = var.region
   deletion_protection = true
   ingress             = "INGRESS_TRAFFIC_ALL"
+  # Enforce the project policy above (#120 R2). Never in ignore_changes, so a cleared setting shows
+  # as drift in the next plan.
+  binary_authorization {
+    use_default = true
+  }
   template {
     service_account                  = google_service_account.identity["accounts"].email
     max_instance_request_concurrency = 20
@@ -199,7 +237,11 @@ resource "google_cloud_run_v2_service" "accounts" {
   # The deploy workflow sets the image after bootstrap (#105, docs/runbooks/ci-deploy.md);
   # var.image only seeds the first revision. gcloud also stamps client fields on each update.
   lifecycle { ignore_changes = [template[0].containers[0].image, client, client_version] }
-  depends_on = [google_project_iam_member.runtime, google_secret_manager_secret_iam_member.runtime]
+  depends_on = [
+    google_project_iam_member.runtime,
+    google_secret_manager_secret_iam_member.runtime,
+    google_binary_authorization_policy.project,
+  ]
 }
 # Authoritative invoker policy: only the gateway identity; no allUsers binding.
 resource "google_cloud_run_v2_service_iam_binding" "gateway" {
@@ -212,6 +254,10 @@ resource "google_cloud_run_v2_job" "deletion" {
   name                = "account-deletion"
   location            = var.region
   deletion_protection = true
+  # The same project policy as the accounts service (#120 R2).
+  binary_authorization {
+    use_default = true
+  }
   template {
     template {
       service_account = google_service_account.identity["deletion"].email
@@ -230,7 +276,7 @@ resource "google_cloud_run_v2_job" "deletion" {
   }
   # Set by the deploy workflow after bootstrap, like the service above (#105).
   lifecycle { ignore_changes = [template[0].template[0].containers[0].image, client, client_version] }
-  depends_on = [google_project_iam_member.runtime]
+  depends_on = [google_project_iam_member.runtime, google_binary_authorization_policy.project]
 }
 resource "google_cloud_run_v2_job_iam_binding" "scheduler" {
   location = var.region

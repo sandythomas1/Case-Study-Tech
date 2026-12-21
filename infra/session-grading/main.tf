@@ -143,9 +143,6 @@ resource "google_project_service" "required" {
 data "google_service_account" "gateway" {
   account_id = "cst-gateway"
 }
-data "google_service_account" "build" {
-  account_id = "cst-build"
-}
 # For the project number in grading's deterministic URL.
 data "google_project" "current" {
   project_id = var.project_id
@@ -330,14 +327,16 @@ resource "google_artifact_registry_repository" "practice" {
   repository_id = "practice"
   description   = "Session and grading images"
   format        = "DOCKER"
-  depends_on    = [google_project_service.required]
+  # A pushed tag can never be moved, so the deploy's "reuse src-<hash>" step always gets the image
+  # first pushed under that tag (#120, the #204 suggestion). New tags are still allowed. In place.
+  docker_config {
+    immutable_tags = true
+  }
+  depends_on = [google_project_service.required]
 }
-resource "google_artifact_registry_repository_iam_member" "build" {
-  location   = google_artifact_registry_repository.practice.location
-  repository = google_artifact_registry_repository.practice.name
-  role       = "roles/artifactregistry.writer"
-  member     = data.google_service_account.build.member
-}
+# No cst-build writer here any more (#120, #171 S3 follow-up): the deploy workflow is the only
+# builder of the session and grading images, and no Cloud Build config builds them. cst-deploy's
+# writer binding lives in infra/ci-deploy.
 
 resource "google_secret_manager_secret" "state_signing" {
   secret_id = "session-state-signing-key"
@@ -387,6 +386,11 @@ resource "google_cloud_run_v2_service" "grading" {
   location            = var.region
   deletion_protection = true
   ingress             = "INGRESS_TRAFFIC_ALL"
+  # Enforce the project Binary Authorization policy, which infra/accounts owns (#120 R2). Never in
+  # ignore_changes, so a cleared setting shows as drift in the next plan.
+  binary_authorization {
+    use_default = true
+  }
   # Cloud Run IAM accepts an ID token for this audience explicitly (C6), the same value the session
   # requests and the AG-7 check verifies.
   custom_audiences = [local.grading_url]
@@ -470,6 +474,10 @@ resource "google_cloud_run_v2_service" "session" {
   location            = var.region
   deletion_protection = true
   ingress             = "INGRESS_TRAFFIC_ALL"
+  # The same project policy as grading (#120 R2).
+  binary_authorization {
+    use_default = true
+  }
   template {
     service_account                  = google_service_account.identity["session"].email
     max_instance_request_concurrency = 20

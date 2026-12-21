@@ -217,9 +217,11 @@ Cloud Run (plan IR-5).
   approval on the `production` environment. The workflow signs in with Workload Identity
   Federation as `cst-deploy`. It cannot create Cloud Run services, change Cloud Run or project
   IAM, or read Terraform state or secrets. It can update any setting of an existing service or the
-  job, and holds `roles/apigateway.admin` (owner decision 2026-11-22), so workflow review, not IAM,
-  keeps it to images and gateway configs. No Google Cloud key exists. After bootstrap, CI owns the
-  running images and the served gateway config; Terraform owns everything else
+  job, and holds the custom `cstDeployGateway` role (create a gateway config and point the gateway
+  at it, #120), so workflow review, not IAM, keeps it to images and gateway configs. Binary
+  Authorization admits only images from the project's `accounts` and `practice` repositories, plus
+  the Cloud Run `hello` placeholder pinned by digest while the deploy config still accepts it
+  (#120). No Google Cloud key exists. After bootstrap, CI owns the running images and the served gateway config; Terraform owns everything else
   (`docs/runbooks/ci-deploy.md`).
 - The web app is a static export on Firebase Hosting. Native iOS builds run on EAS for internal
   distribution only.
