@@ -24,6 +24,11 @@ from cst_grading.ports import (
 from cst_grading.privacy import configure_logging
 from cst_grading.reporting import assemble, failure_report, score_candidate, validated
 
+GRADE_DEADLINE_S = 110
+"""The whole grade's share of the AD-3 timeout chain (#264): above the model call's 100 s, so
+validation and the score receipt still get time, and below the grading service's 120 s Cloud Run
+timeout, so a slow grade fails as a retryable ``timeout`` instead of a cut connection."""
+
 ContextualVerdict = Literal['affirmed', 'citation_only']
 AFFIRMED: ContextualVerdict = 'affirmed'
 """The contextual validator confirmed each cited turn supports its claim; numbers may follow."""
@@ -37,9 +42,9 @@ class GradingApplication:
     def __init__(self, *, grader: Grader, anchors: Anchors | None = None,
                  calibration: Calibration | None = None, evidence: EvidenceValidator | None = None,
                  crisis: CrisisAssessor | None = None, receipt: ScoreReceipt | None = None,
-                 deadline_s: float = 60) -> None:
+                 deadline_s: float = GRADE_DEADLINE_S) -> None:
         configure_logging()
-        if not 0 < deadline_s <= 60:
+        if not 0 < deadline_s <= GRADE_DEADLINE_S:
             raise ValueError('grading_deadline_invalid')
         self._grader = grader
         self._anchors = anchors if anchors is not None else load_anchors()

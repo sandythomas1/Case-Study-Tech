@@ -39,10 +39,10 @@ wired to it before then.
 | `cst_grading/ports.py` | Protocols for provider (`Grader`), `#36` semantic attestation, `#37` crisis assessment, and `#40` score receipt (all unavailable by default) |
 | `cst_grading/policy.py` | Pure deterministic citation traceability, category eligibility, harm caps, adjacent/unresolved conflict handling, crisis precedence, and RC-17 exact arithmetic |
 | `cst_grading/calibration.py` | Exact-configuration `#47` key fingerprinting and default-empty approval registry |
-| `cst_grading/provider.py` | Pinned `gemini-4-argon` (`us` multi-region `.rep.` host) REST adapter with closed request allowlist, streaming byte limit, deadline, and no failed-body reads |
+| `cst_grading/provider.py` | Pinned `gemini-4-argon` (`us` multi-region `.rep.` host) REST adapter with closed request allowlist, streaming byte limit, a 100 s model-call deadline (#264), and no failed-body reads |
 | `cst_grading/prompts/grader.v1.txt` | Separately versioned grader prompt; never reuses persona prompts |
 | `cst_grading/reporting.py` | `#59` report assembly/validation, future scores-only `#40` candidate projection, and compatibility comparison helpers |
-| `cst_grading/application.py` | Byte-entry `GradingApplication.grade(body: bytes)` orchestration and closed failure translation |
+| `cst_grading/application.py` | Byte-entry `GradingApplication.grade(body: bytes)` orchestration and closed failure translation; the whole grade has 110 s, inside the 120 s grading request of the AD-3 chain (`tests/test_deadline_chain.py`) |
 | `cst_grading/privacy.py` | Rejects vendor debug logging env vars and silences HTTP/Google/gRPC client loggers |
 | `cst_grading/content_free_log.py` | Byte-identical copy of `services/accounts/cst_accounts/content_free_log.py` (#63) |
 | `cst_grading/main.py` | FastAPI `app_factory`: `GET /health`, `GET /ready` and `POST /v1/grade` (#68), request limits, fixed error codes, native OTel disabled |
