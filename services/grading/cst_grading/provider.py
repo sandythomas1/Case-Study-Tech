@@ -18,7 +18,10 @@ from cst_grading.ports import GradingFailure
 from cst_grading.privacy import configure_logging
 
 MAX_RESPONSE_BYTES = 512 * 1024
-DEADLINE_S = 45
+# The model call's share of the AD-3 timeout chain (#264): a full 10-minute transcript took longer
+# than the old 45 s. It must stay below application.GRADE_DEADLINE_S, which stays below the
+# grading service's Cloud Run timeout in infra/session-grading/main.tf (test_deadline_chain.py).
+DEADLINE_S = 100
 
 
 def endpoint_url(*, project: str, location: str, model: str) -> str:
