@@ -88,8 +88,8 @@ class WorkflowInvariantsTest(unittest.TestCase):
         cls.text = "\n".join(cls.lines)
         cls.jobs = _jobs(cls.lines)
 
-    def test_has_exactly_the_development_and_production_jobs(self) -> None:
-        self.assertEqual(set(self.jobs), {"development", "production"})
+    def test_has_exactly_the_scan_development_and_production_jobs(self) -> None:
+        self.assertEqual(set(self.jobs), {"scan", "development", "production"})
 
     def test_only_pushes_to_staging_and_main_start_a_deploy(self) -> None:
         trigger = "\n".join(_top_level_block(self.lines, "on"))
@@ -174,11 +174,11 @@ class WorkflowInvariantsTest(unittest.TestCase):
 
 
     def test_session_image_is_built_from_its_source_into_the_practice_repository(self) -> None:
-        # #171 AC1: built like accounts, tagged by the source tree.
-        development = _uncommented(self.jobs["development"])
-        self.assertIn('build_image session services/session "$SESSION_REPOSITORY"', development)
-        self.assertIn("SESSION_REPOSITORY: ${{ steps.config.outputs.session_repository }}", development)
-        self.assertIn('tree="$(git rev-parse "HEAD:$source")"', development)
+        # #171 AC1: built like accounts, tagged by the source tree. Built in the scan job (#120).
+        scan = _uncommented(self.jobs["scan"])
+        self.assertIn('build_image session services/session "$SESSION_REPOSITORY"', scan)
+        self.assertIn("SESSION_REPOSITORY: ${{ steps.config.outputs.session_repository }}", scan)
+        self.assertIn('tree="$(git rev-parse "HEAD:$source")"', scan)
 
     def test_session_rolls_only_what_the_rollout_decision_chose(self) -> None:
         # #171 AC4: the decision keeps the signing key off the placeholder, so nothing may
@@ -217,20 +217,22 @@ class WorkflowInvariantsTest(unittest.TestCase):
 
     def test_grading_is_built_from_the_repository_root_with_its_own_dockerfile(self) -> None:
         # #204 R1: the context is the repo root and Dockerfile.dockerignore (BuildKit) is the allowlist.
-        development = _uncommented(self.jobs["development"])
-        self.assertEqual(development.count("publish_image grading "), 1)
+        # Built in the scan job (#120); the deploy job builds nothing.
+        scan = _uncommented(self.jobs["scan"])
+        self.assertEqual(scan.count("publish_image grading "), 1)
         self.assertIn(
             'publish_image grading "$GRADING_REPOSITORY" "$grading_tag" --file services/grading/Dockerfile .',
-            development,
+            scan,
         )
-        self.assertIn("GRADING_REPOSITORY: ${{ steps.config.outputs.grading_repository }}", development)
-        self.assertIn("DOCKER_BUILDKIT: '1'", development)
-        self.assertIn('docker build --pull --tag "$tagged" "$@"', development)
+        self.assertIn("GRADING_REPOSITORY: ${{ steps.config.outputs.grading_repository }}", scan)
+        self.assertIn("DOCKER_BUILDKIT: '1'", scan)
+        self.assertIn('docker build --pull --tag "$tagged" "$@"', scan)
+        self.assertNotIn("docker build", _uncommented(self.jobs["development"]))
 
     def test_grading_tag_covers_the_dockerfile_and_every_path_it_copies(self) -> None:
         # #204 R1: a change in any copied path must build a new image, so a COPY added to the
         # Dockerfile without a matching entry here fails CI instead of reusing a stale image.
-        development = _uncommented(self.jobs["development"])
+        development = _uncommented(self.jobs["scan"])
         tagged = _bash_array(development, "grading_sources")
         copied = _dockerfile_context_sources(_GRADING_DOCKERFILE)
         self.assertTrue(copied)

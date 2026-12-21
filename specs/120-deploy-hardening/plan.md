@@ -193,3 +193,65 @@ Sourced from [Google Cloud Observability pricing](https://cloud.google.com/stack
   150 MiB per billing account). These write a point only when a matching audit entry occurs, so
   they stay inside the free allotment: **about $0**.
 - Total: **$0 a month until 2027-09-01, then about $1.12 a month.** No always-on resource.
+
+## PR 2: image scan and Dependabot (R7, owner-reviewed; `.github/` changes)
+
+| File | Change |
+|---|---|
+| `.github/dependabot.yml` | `docker` ecosystem for `/services/accounts`, `/services/session`, `/services/grading`: `target-branch: dev`, weekly Monday, 7-day cooldown, one grouped PR, prefix `build` |
+| `.github/workflows/deploy.yml` | New `scan` job (only `contents: read`, no `id-token`, no environment) builds the three images, scans each `docker save` archive, uploads them (1-day artifact). `development` `needs: scan`, fetches Trivy and its database before sign-in, loads the archives and checks each image ID against the scan job's output before sign-in, then pushes only new tags. On an existing (immutable) tag it pulls that digest and scans it before reuse. It no longer builds anything. |
+| `scripts/ci/install-trivy.sh` | Trivy 0.77.0 `Linux-64bit` tarball, sha256 `c9504e6f…cd9a6`, checked with `sha256sum --check --strict` (matched the release checksums file and the `gh api` asset digest, 2026-12-20) |
+| `scripts/ci/scan-image.sh` | Exactly `--scanners vuln,secret --pkg-types os,library --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1`, database from `mirror.gcr.io/aquasec/trivy-db:2`, fails closed (no `--skip-db-update`) |
+| `.github/trivyignore` | Empty, owner-reviewed exceptions file; every entry needs `exp:YYYY-MM-DD` (≤ 30 days) |
+| `scripts/ci/tests/test_deploy_scan_invariants.py` | 14 tests (after the fix round): the scan job has no id-token, environment, auth, gcloud or secrets; the deploy needs it; scan before upload; the deploy builds nothing, and load and ID check come before auth, which comes before push; the reused image is pulled and scanned before rollout; Trivy and its DB come before auth; Trivy is a checksum-pinned binary; no `aquasecurity/` action and every `uses:` is a 40-hex SHA in every workflow; the required flags and no loosening flags; every trivyignore entry expires |
+| `scripts/ci/tests/test_deploy_workflow_invariants.py` | Jobs are now `scan`, `development`, `production`; the session and grading build checks (tag, sources array, BuildKit, `--pull`) read the `scan` job; the deploy job contains no `docker build` |
+| `docs/decisions/ci-tool-trivy.md`, `docs/decisions/ci-tool-download-artifact.md` (v8.0.2 @ `9000827c…8333`, verified with `gh api`), `docs/decisions/ci-tool-dependabot.md`, `docs/CI.md`, `docs/runbooks/ci-deploy.md` | Tool records, pin table, deploy steps 2–3, troubleshooting rows; bootstrap `-var=alert_email`; the "metric not found" second-apply note |
+
+**Trade-off (T6):** a reused image can only be pulled in the job that holds `cst-deploy`'s token,
+since only that job can read the private registry. So for reused images the checksum-pinned Trivy
+binary runs there (threat model T6's second choice). Built images, the common case for changed
+source, are scanned only in the token-free job. The alternative was to split the deploy into
+publish, scan-reused and rollout jobs, each signing in separately. Rejected for now: it doubles the
+token-holding jobs and rewrites most deploy invariants for a case that only arises with unchanged
+source.
+
+**Preview (2026-12-20, local, Trivy 0.77.0 with the same flags):** the pinned
+`python:3.12-slim@sha256:d348…0c14` base (Debian 13.8) and the `services/accounts`, `services/session`
+and `services/grading` dependency files show 0 fixed HIGH or CRITICAL findings, so the first deploy
+shouldn't be blocked by today's database. Not run: a scan of the built images (no Docker daemon),
+and shellcheck on the run blocks (actionlint ran without it). `bash -n` passes on every run block.
+
+**Cost:** $0 a month.
+- Runner minutes: the repository is public (`gh api repos/sandythomas1/Case-Study-Tech` →
+  `"visibility": "public"`). Standard GitHub-hosted runners in public repositories are free and
+  don't draw on the included usage
+  ([GitHub Actions billing](https://docs.github.com/en/billing/concepts/product-billing/github-actions),
+  read 2026-12-20).
+- Artifact storage: the page doesn't say whether public-repository artifacts are free. The plan
+  includes 500 MB, measured in GB-hours (Free plan). One deploy keeps roughly 0.3–1 GB (three
+  compressed images) for one day, about 24 GB-hours at most. The monthly allowance is about
+  365 GB-hours, so about 15 deploys a month fit at the worst case. If the allowance runs out under a
+  $0 spending limit, uploads fail and the deploy stops (fails closed). Check
+  **Settings → Billing → Actions storage** after the first few deploys.
+- Trivy, its database and Dependabot: no charge.
+
+### PR 2 fix round (owner decisions 2026-12-20: "Block the whole deploy (Recommended)", "Approve both actions (Recommended)")
+
+- **Telemetry:** every Trivy call passes `--disable-telemetry --skip-version-check`, locked by a
+  test. The record's egress section is corrected: without the flags Trivy would send usage data to
+  Aqua and check for new versions.
+- **Reuse scan after sign-in:** `scan-image.sh --offline` runs Trivy under
+  `env -u GOOGLE_APPLICATION_CREDENTIALS -u CLOUDSDK_AUTH_CREDENTIAL_FILE_OVERRIDE -u GOOGLE_GHA_CREDS_PATH
+  -u ACTIONS_ID_TOKEN_REQUEST_TOKEN -u ACTIONS_ID_TOKEN_REQUEST_URL` with
+  `--skip-db-update --skip-java-db-update --offline-scan`, using the database fetched before sign-in.
+  Locked by a test that this is the only call that skips the database. Residual: the credential
+  file is still on disk.
+- **Artifacts:** `ci-tool-upload-artifact.md` records the deploy use and the approval;
+  `ci-tool-download-artifact.md` records the approval and its residual (it runs in the job that holds
+  the token).
+- **trivyignore cap:** tested against the day the test runs (no expiry more than 30 days out).
+- **cosign:** v3.1.7 (checksum-verified) `verify-blob` of `trivy_0.77.0_Linux-64bit.tar.gz` with its
+  `.sigstore.json` bundle, identity `…/reusable-release.yaml@refs/tags/v0.77.0`, printed
+  `Verified OK` (2026-12-20). Recorded as an upgrade step.
+- `.github/dependabot.yml` and the new files are LF. The runbook names the base-image bump as the
+  way out of a blocked reuse, and says a failed scan prints public CVE IDs to the public Actions log.
