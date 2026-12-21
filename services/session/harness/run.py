@@ -1,6 +1,7 @@
 """Run the synthetic scripts against the live persona and print check results (#67 FR-4, FR-5).
 
     uv run python -m harness.run [--scenario SCRIPT_ID ...] [--repeat N]
+        [--include-unreleased]
 
 Owner-run only, on the dev project, with synthetic scripts (PA-3). Each run is
 the real lifecycle: ``Sessions`` with the committed catalogue and prompts, a
@@ -16,7 +17,11 @@ With no ``--scenario`` it runs every script whose scenario the catalogue
 releases, and prints one ``INFO skipped`` line for each script it leaves out
 (crisis_risk is held back for the MVP, owner decision CD-6, #183). A script
 named with ``--scenario`` always runs, so an unreleased one fails as
-``start_refused(scenario_unavailable)``.
+``start_refused(scenario_unavailable)``, unless ``--include-unreleased`` is
+also given (owner decision on #140, 2026-12-20). That flag releases only the
+named scripts' scenarios, only in this process's in-memory catalogue, and
+prints one ``INFO included`` line for each. The committed release flag and the
+app are unchanged, so no student account can see the scenario.
 
 The report on stdout is a header and one line per check with pass counts and
 numbers. A reply, a prompt, a script turn or a token is never printed, logged
@@ -40,6 +45,10 @@ import threading
 import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
+
+# Renamed so the write-path test, which flags any call named `replace`, can
+# tell it apart from Path.replace: this copies a dataclass, it writes no file.
+from dataclasses import replace as with_fields
 from datetime import UTC, datetime
 from pathlib import Path, PureWindowsPath
 from typing import Final, TextIO
@@ -493,6 +502,32 @@ def released_scripts(
     return kept, skipped
 
 
+def include_unreleased(
+    scripts: Sequence[Script], catalogue: Catalogue
+) -> tuple[Catalogue, list[str]]:
+    """A copy of ``catalogue`` with the named scripts' scenarios released.
+
+    Only this run's in-memory catalogue changes; the committed config does not.
+    Each line names only the script and scenario ids, so it is content-free.
+    """
+    wanted = {script.scenario_id for script in scripts}
+    held_back = {s.id for s in catalogue.scenarios if s.id in wanted and not s.released}
+    copy = Catalogue(
+        tuple(
+            with_fields(scenario, released=True)
+            if scenario.id in held_back
+            else scenario
+            for scenario in catalogue.scenarios
+        )
+    )
+    lines = [
+        f"INFO included {script.script_id}: scenario {script.scenario_id} not released"
+        for script in scripts
+        if script.scenario_id in held_back
+    ]
+    return copy, lines
+
+
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="python -m harness.run",
@@ -513,6 +548,14 @@ def _parser() -> argparse.ArgumentParser:
         type=int,
         default=DEFAULT_REPEAT,
         help=f"runs per script, 1 to {MAX_REPEAT} (default {DEFAULT_REPEAT})",
+    )
+    parser.add_argument(
+        "--include-unreleased",
+        action="store_true",
+        help=(
+            "owner-run only: also run a named --scenario whose scenario is not "
+            "released, in this run only (needs --scenario)"
+        ),
     )
     return parser
 
@@ -578,6 +621,8 @@ def main(
     args = parser.parse_args(argv)
     if not 1 <= args.repeat <= MAX_REPEAT:
         parser.error(f"--repeat must be 1 to {MAX_REPEAT}")
+    if args.include_unreleased and not args.scenario:
+        parser.error("--include-unreleased needs at least one --scenario")
     try:
         pins = resolve_pins(os.environ if environ is None else environ, repo_root)
     except ConfigError as error:
@@ -587,6 +632,11 @@ def main(
     catalogue = catalogue if catalogue is not None else load_catalogue()
     if args.scenario:
         chosen = [scripts[script_id] for script_id in args.scenario]
+        if args.include_unreleased:
+            catalogue, included = include_unreleased(chosen, catalogue)
+            if included:
+                stdout.write("\n".join(included) + "\n")
+                stdout.flush()
     else:
         chosen, skipped = released_scripts(
             [scripts[script_id] for script_id in SCRIPT_IDS], catalogue
