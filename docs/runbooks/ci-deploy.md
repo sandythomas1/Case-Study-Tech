@@ -111,7 +111,7 @@ provider, the `cst-deploy` account, the `cstDeploy` custom role and these bindin
 |---|---|
 | `roles/iam.workloadIdentityUser` | `cst-deploy`, for subject `repo:sandythomas1@145699956/Case-Study-Tech@1382155772:environment:development` only (GitHub's immutable subject format, #124) |
 | `cstDeploy` (get and update services and jobs, read revisions and operations) | project |
-| `roles/apigateway.admin` (owner decision 2026-11-22) | project |
+| `cstDeployGateway` (#120): `apigateway.apiconfigs.create/get`, `apigateway.apis.get`, `apigateway.gateways.get/update`, `apigateway.operations.get` | project |
 | `roles/artifactregistry.writer` | the `accounts` and `practice` repositories only (`practice` since #171; it holds the session and grading images) |
 | `roles/iam.serviceAccountUser` | each of `cst-accounts`, `cst-deletion`, `cst-gateway`, `cst-session` and `cst-grading` |
 
@@ -287,5 +287,156 @@ makes the next accounts plan recreate it.
 | Health check `the revision does not run the image this deploy set` | A revision failed to start, or someone deployed by hand | Read the revision's logs. Fix forward or roll back as above. |
 | Gateway `/health` not 200 after retries | The new config failed or is still starting | Roll the gateway back, then read the config's state |
 
+| `Revision ... uses an unauthorized container image` | Binary Authorization refused an image outside `accounts/**`, `practice/**` or the pinned `hello` digest (#120) | Build the image through the deploy. Never use `--breakglass` or clear Binary Authorization. |
+| `docker push` fails with a tag-immutability error on `accounts` | The `src-<tree>` tag already exists, but the describe before it failed (#120 R6) | Read the describe error; the existing image is the one to reuse. Never delete the tag. |
+
 Never make a Cloud Run service public, add an invoker or download a service-account key to get a
 deploy through.
+
+## Deploy hardening (#120)
+
+#120 narrows `cst-deploy` and the accounts image before production. The owner applies it in this
+order; each step stands on its own if a later one fails. Set the token and `$where` as above.
+
+**0. Read-only preflight.** Every image a service, the job or a kept revision runs must match the
+allow-list, or step 1 fails partway. First confirm there is nothing beyond the three services and
+the one job, then list every image:
+
+```powershell
+gcloud.cmd run services list @where --format="value(metadata.name)"
+gcloud.cmd run jobs list @where --format="value(metadata.name)"
+foreach ($s in "accounts","session","grading") { gcloud.cmd run revisions list --service=$s @where --format="value(metadata.name,spec.containers[0].image)" }
+gcloud.cmd run jobs describe account-deletion @where --format="value(spec.template.spec.template.spec.containers[0].image)"
+```
+
+The lists must show exactly `accounts`, `session`, `grading` and `account-deletion`. Each image must
+start with `us-central1-docker.pkg.dev/casestudy-tech-dev-2e03d0/accounts/` or
+`us-central1-docker.pkg.dev/casestudy-tech-dev-2e03d0/practice/`. If any revision runs `hello` or
+any other image, delete that revision before step 1 (`gcloud.cmd run revisions delete REVISION @where`;
+a revision that serves traffic must be moved off first). Don't rely on the pinned `hello` entry
+for this: after step 1, Binary Authorization refuses every image outside the list, including on a
+rollback.
+
+**1. Policy, accounts service and job, immutable tags** (`infra/accounts`): the plan should show
+the Binary Authorization API enabled, `google_binary_authorization_policy.project` created,
+`binary_authorization` added in place on `accounts` and `account-deletion`, and `docker_config`
+added in place on the `accounts` repository. Stop if it replaces the repository or a service.
+
+**2. Session and grading** (`infra/session-grading`, with the usual image and key variables):
+`binary_authorization` added in place on both services, `docker_config` added in place on the
+`practice` repository, and one destroy: `google_artifact_registry_repository_iam_member.build`
+(`cst-build` loses its writer on `practice`; CI is the only builder). Stop on anything else.
+
+**3. Deploy identity and alerts** (`infra/ci-deploy`), now with the alert address, which is never
+committed: `terraform -chdir=infra/ci-deploy plan "-out=ci-deploy.tfplan" "-var=alert_email=<owner address>"`.
+Expect `cstDeployGateway` created and bound, `roles/apigateway.admin` removed, one email
+notification channel, three log-based metrics and three alert policies. Google emails the address
+to confirm the channel; confirm it.
+
+**4. Project constraints** (`infra/org-policy`, new state prefix `org-policy/development`). This
+project has no Organization, so this apply may be refused. If it is, nothing else changes.
+
+```powershell
+terraform -chdir=infra/org-policy init -backend-config=bucket=casestudy-tech-dev-2e03d0-tfstate -backend-config=prefix=org-policy/development
+terraform -chdir=infra/org-policy plan "-out=org-policy.tfplan"
+terraform -chdir=infra/org-policy apply org-policy.tfplan
+gcloud.cmd org-policies describe run.allowedBinaryAuthorizationPolicies --project=casestudy-tech-dev-2e03d0 --effective
+gcloud.cmd org-policies describe run.managed.requireInvokerIam --project=casestudy-tech-dev-2e03d0 --effective
+```
+
+The plan should create the API enablement and two policies, nothing else. If the apply fails,
+post the **exact error text** on #120. A refusal because the project has no Organization is the
+expected outcome this step tests. An error about the API not being enabled, a quota or billing
+project, or a permission is a setup problem: fix it and re-run, before concluding anything about
+the Organization. A refusal means the fallback the owner accepted ("Accept, with alerts"):
+AC3 rests on the missing `run.services.setIamPolicy`, and the step 6 alerts cover a cleared
+Binary Authorization setting.
+
+**5. Live checks** (post each result on #120). The image refusal and AC5 are platform refusals,
+so the owner runs them as themself. The identity refusal is about `cst-deploy`'s own IAM, so it runs
+**only** as `cst-deploy` by impersonation, never as the owner (the owner can act as any account, so
+an owner call would succeed and change the service).
+
+| AC | Check | Expected |
+|---|---|---|
+| AC1 | Merge a gateway template change to `staging`; the deploy rolls `accounts-ci-*` and the health check passes | Health check passes; no `PERMISSION_DENIED` |
+| AC2 admitted | The deploy's own roll of a digest from `accounts` or `practice` | Revision Ready |
+| AC2 refused image | `gcloud.cmd run services update grading --image=docker.io/library/nginx@sha256:<digest> --no-traffic @where` (`--no-traffic`, so a wrong policy can't serve it) | `uses an unauthorized container image`; no new revision |
+| AC2 refused identity | See "AC2 identity check" below; impersonating `cst-deploy` only | `iam.serviceaccounts.actAs` denied |
+| AC3 | Step 4's read-back, or `gcloud.cmd iam roles describe cstDeploy --project=casestudy-tech-dev-2e03d0` shows no `run.services.setIamPolicy` | Constraint enforced, or the permission is absent |
+| AC5 | See "AC5 immutability probe" below; never a live `src-<tree>` tag | Second push refused: the tag is immutable |
+
+*AC2 identity check.* Grant yourself Token Creator on `cst-deploy` with an expiry, run the one call,
+then remove the grant at once:
+
+```powershell
+$deploy = "cst-deploy@casestudy-tech-dev-2e03d0.iam.gserviceaccount.com"
+$owner = "user:OWNER_EMAIL"
+$expiry = (Get-Date).ToUniversalTime().AddHours(1).ToString("yyyy-MM-ddTHH:mm:ssZ")
+$condition = "expression=request.time < timestamp('$expiry'),title=120-ac2-identity-test"
+gcloud.cmd iam service-accounts add-iam-policy-binding $deploy --member=$owner --role=roles/iam.serviceAccountTokenCreator "--condition=$condition" --project=casestudy-tech-dev-2e03d0
+gcloud.cmd run services update grading --no-traffic --service-account=cst-build@casestudy-tech-dev-2e03d0.iam.gserviceaccount.com @where "--impersonate-service-account=$deploy"
+gcloud.cmd iam service-accounts remove-iam-policy-binding $deploy --member=$owner --role=roles/iam.serviceAccountTokenCreator "--condition=$condition" --project=casestudy-tech-dev-2e03d0
+```
+
+Expect `Permission 'iam.serviceaccounts.actAs' denied`. If the update **succeeds**, `cst-deploy`
+can act as `cst-build`: remove the grant, then apply `infra/session-grading` at once to restore
+`cst-grading` on the service, and stop the rollout. A read-only alternative that changes nothing:
+Policy Troubleshooter,
+`gcloud.cmd policy-intelligence troubleshoot-policy iam //iam.googleapis.com/projects/casestudy-tech-dev-2e03d0/serviceAccounts/cst-build@casestudy-tech-dev-2e03d0.iam.gserviceaccount.com --principal-email=$deploy --permission=iam.serviceAccounts.actAs`
+should report access not granted. It explains IAM; it doesn't exercise Cloud Run.
+
+*AC5 immutability probe.* Never push over a live `src-<tree>` tag. Use a throwaway package name and
+only images that are already in that repository, so no outside image enters it. Google refuses
+deleting a tagged image in a repository with immutable tags
+([Container image versions](https://cloud.google.com/artifact-registry/docs/docker/names)), so the
+`immutability-probe:t1` tag stays afterwards. It points at an image the repository already holds.
+
+```powershell
+$acc = "us-central1-docker.pkg.dev/casestudy-tech-dev-2e03d0/accounts"
+$a = gcloud.cmd run services describe accounts @where --format="value(spec.template.spec.containers[0].image)"
+$b = "PREVIOUS_ACCOUNTS_IMAGE"  # another accounts digest, from "gcloud.cmd run revisions list --service=accounts"
+gcloud.cmd auth configure-docker us-central1-docker.pkg.dev --quiet
+docker pull $a; docker pull $b
+docker tag $a "$acc/immutability-probe:t1"; docker push "$acc/immutability-probe:t1"
+docker tag $b "$acc/immutability-probe:t1"; docker push "$acc/immutability-probe:t1"
+```
+
+The first push succeeds and the second must be refused. Repeat for `practice` with the live
+session image as A and the live grading image as B, under
+`us-central1-docker.pkg.dev/casestudy-tech-dev-2e03d0/practice/immutability-probe:t1`.
+
+**6. Prove each alert** (`infra/ci-deploy/alerts.tf`). Each alert is **unproven** until it has
+fired once, or its fields have been read from a real entry as below. Post each result on #120.
+
+```powershell
+$p = "--project=casestudy-tech-dev-2e03d0"
+```
+
+- *Binary Authorization not kept.* After the first staging deploy past step 3, read one of
+  `cst-deploy`'s update entries and check the request carries the setting:
+  `gcloud.cmd logging read 'log_id("cloudaudit.googleapis.com/activity") AND protoPayload.serviceName="run.googleapis.com" AND protoPayload.authenticationInfo.principalEmail="cst-deploy@casestudy-tech-dev-2e03d0.iam.gserviceaccount.com" AND protoPayload.methodName:("ReplaceService" OR "ReplaceJob" OR "UpdateService" OR "UpdateJob")' $p --freshness=1d --limit=1 --format="json(protoPayload.methodName,protoPayload.request.service.metadata.annotations,protoPayload.request.job.metadata.annotations,protoPayload.request.service.binaryAuthorization,protoPayload.request.job.binaryAuthorization)"`.
+  Proven when it shows `run.googleapis.com/binary-authorization: default` (or `useDefault: true`)
+  **and** that deploy raised no alert. If the request fields are empty, the alert fires on every
+  deploy: fix the filter before trusting it. A deliberate firing would need `cst-deploy` to clear
+  the setting, which nothing should do, so this read is the proof.
+- *Breakglass.* Fire it harmlessly with the image grading already runs, on a revision that takes no traffic:
+  `$img = gcloud.cmd run services describe grading @where --format="value(spec.template.spec.containers[0].image)"`, then
+  `gcloud.cmd run services update grading "--image=$img" --no-traffic --breakglass="alert test #120" @where`.
+  The alert email should arrive within a few minutes. Then clean up in this order, before any
+  deploy: plan `infra/session-grading` (it shows `breakglass_justification` drift; apply to clear
+  it, or later deploys keep bypassing the policy), then delete the test revision with
+  `gcloud.cmd run revisions delete <test revision> @where`.
+- *Gateway backend identity.* Create a config that no gateway serves, backed by another identity,
+  then delete it. Render the template as the deploy does
+  (`python -I scripts/ci/deploy/gateway_config.py render ...`, see deploy.yml), then:
+  `gcloud.cmd api-gateway api-configs create alert-test-120 --api=accounts --openapi-spec=accounts.yaml --backend-auth-service-account=cst-deletion@casestudy-tech-dev-2e03d0.iam.gserviceaccount.com $p`.
+  After the email arrives: `gcloud.cmd api-gateway api-configs delete alert-test-120 --api=accounts $p`.
+  Also check a normal deploy's `accounts-ci-*` create raised no alert.
+
+**Residual risks** (threat model): `cst-deploy` can still push any image into `accounts` or
+`practice` under a new tag and roll it (T2); `--breakglass` bypasses Binary Authorization with an
+audit entry (T3); a gateway config backed by `cst-session` could expose `grading` (T4); if step 4 is
+refused, `run.services.update` can clear Binary Authorization (T1; owner decision 2026-12-20:
+"Accept, with alerts"). The step 6 alerts detect T1, T3 and T4 after the fact; they don't prevent
+them. The next plan of each module also shows a cleared setting as drift.

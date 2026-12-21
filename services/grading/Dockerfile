@@ -6,19 +6,27 @@
 # the paths copied below; tests/test_image_contents.py rebuilds this layout and
 # imports the app from it.
 
-FROM python:3.12-slim AS deps
+# Base pinned by digest (#120): the multi-arch index for python:3.12-slim (3.12.16-slim-trixie) as
+# of 2026-12-20, the same as services/accounts. The tag stays so Dependabot can move both together.
+FROM python:3.12-slim@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14 AS deps
 ENV UV_PROJECT_ENVIRONMENT=/venv \
     UV_PYTHON=/usr/local/bin/python3.12 \
     UV_PYTHON_DOWNLOADS=never \
     UV_COMPILE_BYTECODE=1 \
     UV_LINK_MODE=copy
-RUN pip install --no-cache-dir uv==0.12.5
+# uv itself is hash-pinned (#120): wheels only, and pip refuses any file whose sha256 is not listed
+# (PyPI uv 0.12.5: manylinux_2_17 x86_64, then manylinux_2_17 and manylinux_2_28 aarch64).
+RUN printf '%s\n' \
+      "uv==0.12.5 --hash=sha256:3e195ccf1ed60c8bb24a6447ce306441a4181d54b602407e09bc56e963911c15 --hash=sha256:2d65b7b3bc3fd28678f62aa7fb5d90f106ad9782c1354af60b6cecdf9ea9ecd9 --hash=sha256:58abfb0f658b39a834307a11223bc170294ea214263b4c99ecc7663720d43544" \
+      > /tmp/uv-requirements.txt \
+ && pip install --no-cache-dir --require-hashes --only-binary=:all: --no-deps -r /tmp/uv-requirements.txt \
+ && rm /tmp/uv-requirements.txt
 WORKDIR /build
 COPY services/grading/pyproject.toml services/grading/uv.lock ./
 # Exact versions and hashes from uv.lock; no dev tools.
 RUN uv sync --frozen --no-dev --no-install-project
 
-FROM python:3.12-slim
+FROM python:3.12-slim@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PATH=/venv/bin:$PATH \

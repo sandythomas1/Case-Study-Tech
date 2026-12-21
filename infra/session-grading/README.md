@@ -32,7 +32,6 @@ in the table below.
 | `cst-session` | `cstSpeechRecognize`: `speech.recognizers.recognize` | Project (#20) |
 | `cst-session` | `cstGradingRecordCreate`: `datastore.entities.create` | `grading-records` database only, by IAM condition `resource.name == "projects/<project>/databases/grading-records"` (#68) |
 | `cst-session` | `roles/secretmanager.secretAccessor` | `deepgram-api-key` secret only (authoritative binding, #20) |
-| `cst-build` (from `infra/accounts`) | `roles/artifactregistry.writer` | `practice` repository only |
 
 No primitive role, no `allUsers` invoker, no downloaded key. The session's read-only identity role
 exists because every service repeats the accounts identity check (ARCHITECTURE flow 2): revocation,
