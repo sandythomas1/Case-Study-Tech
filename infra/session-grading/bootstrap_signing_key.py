@@ -11,7 +11,7 @@ arbitrary bytes, and the session service decodes it strictly back to exactly 32
 bytes (L2-2, owner decided 2026-11-25). A version stored as raw bytes by an
 earlier run fails that check, so re-run this before turning key injection on.
 
-Each run adds a new version and the session service reads `latest`, so rotating
+Each run adds a new version and the session service reads the number pinned in main.tf, so rotating
 invalidates every signed state in flight (those sessions take the lost-content
 path, ARCHITECTURE flow 8). Run it for initialization or intentional rotation.
 """

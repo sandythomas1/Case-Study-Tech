@@ -85,6 +85,15 @@ describe("student session", () => {
     expect(api).not.toHaveBeenCalledWith("/v1/me", expect.anything(), undefined, expect.anything());
     expect(saved()).toBe("refresh-token");
   });
+  it("sends the web nonce with the credential, and nothing in its place without one", async () => {
+    const { session, api, saved } = setup();
+    await session.signIn("google-credential", "raw-nonce");
+    expect(api).toHaveBeenCalledWith("/v1/auth/google", "POST", { credential: "google-credential", nonce: "raw-nonce" });
+    expect(saved()).toBe("refresh-token");
+    await session.signIn("google-credential");
+    expect(api).toHaveBeenLastCalledWith("/v1/access", "GET", undefined, "id-token");
+    expect(api.mock.calls.filter(([path]) => path === "/v1/auth/google")[1]).toEqual(["/v1/auth/google", "POST", { credential: "google-credential" }]);
+  });
   it("clears credentials and hides protected state on sign-out", async () => {
     const { session, saved } = setup();
     await session.signIn("google-credential");

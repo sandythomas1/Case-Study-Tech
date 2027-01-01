@@ -3,6 +3,7 @@ import { AccessibilityInfo, AppState, ScrollView, type AppStateStatus } from 're
 import { sessionCopy } from '../src/session/copy';
 import { clearStartRequest, setStartRequest, type StartRequest } from '../src/session/startRequest';
 import { pillWords, voiceAnnouncement, voicePill, type VoiceMoment } from '../src/session/voiceState';
+import { ApiError } from '../src/auth/transport';
 import { createFakeVoice, type FakeTurn, type FakeVoice } from '../src/voice/fakeVoice';
 import { callsTo, resetSession, respond, signInForTest, testApi } from './support/auth';
 import { resetConnectivity, setOnline } from './support/connectivity';
@@ -241,6 +242,18 @@ describe('the voice session screen (S3)', () => {
 });
 
 describe('mute (R7, D-24)', () => {
+  it('starts unmuted, as its button says, after a session that ended muted', async () => {
+    const port = voice([]);
+    port.setMuted(true);
+    testApi.mockImplementation(async (path) => (path === '/v1/sessions' ? started() : respond(path)));
+    await signInForTest('approved');
+    setStartRequest(request);
+    await renderRouter('./src/app', { initialUrl: '/library/session' });
+    await fireEvent.press(await screen.findByRole('button', { name: copy.check.begin }));
+    expect(await screen.findByRole('button', { name: copy.mute })).toBeVisible();
+    expect(port.muted).toBe(false);
+  });
+
   it('changes its label with no pressed state, keeps focus, stops listening and says the change', async () => {
     const announce = spyOnAnnouncements();
     const port = await openVoiceSession();
@@ -569,6 +582,100 @@ function fakeAppState() {
   });
   return { move: (state: AppStateStatus) => act(async () => listeners.forEach((listener) => listener(state))) };
 }
+
+describe('while the conversation goes on', () => {
+  it('keeps one microphone from "Begin session" through a whole spoken turn', async () => {
+    const pending = held();
+    replies = [pending.answer];
+    const port = await openVoiceSession();
+    expect(port.releases).toBe(0);
+    await hear(port);
+    await waitFor(() => expect(turnBodies()).toHaveLength(1));
+    expect(port.releases).toBe(0);
+    await act(async () => pending.settle(reply('Mostly school.', 1)));
+    await waitFor(() => expect(port.speaking).toBe(true));
+    await finishSpeaking(port);
+    await waitFor(() => expect(port.listening).toBe(true));
+    expect(port.releases).toBe(0);
+  });
+});
+
+describe('when the student can no longer talk', () => {
+  it('turns the microphone off when time runs out with a spoken turn still in flight', async () => {
+    jest.useFakeTimers();
+    const pending = held();
+    replies = [pending.answer];
+    const port = await openVoiceSession(undefined, { remaining: 3000 });
+    await hear(port);
+    await waitFor(() => expect(turnBodies()).toHaveLength(1));
+    expect(port.releases).toBe(0);
+    await act(async () => {
+      jest.advanceTimersByTime(3500);
+    });
+    expect(port.releases).toBeGreaterThanOrEqual(1);
+    expect(callsTo('/v1/sessions/end')).toHaveLength(0);
+    await act(async () => pending.settle(reply('Too late.', 1, 100)));
+    await waitFor(() => expect(callsTo('/v1/sessions/end')).toHaveLength(1));
+    expect(screen.queryByText('Too late.')).toBeNull();
+  });
+
+  it('turns the microphone off at the message limit', async () => {
+    const port = await openVoiceSession();
+    const before = port.releases;
+    replies = [new ApiError(409, 'turn_limit_reached')];
+    await hear(port);
+    await waitFor(() => expect(port.releases).toBeGreaterThan(before));
+    expect(screen.queryByRole('button', { name: copy.mute })).toBeNull();
+    expect(endButtons()[0]).toBeEnabled();
+    expect(port.listening).toBe(false);
+  });
+
+  it('turns the microphone off behind the lost card', async () => {
+    const port = await openVoiceSession();
+    const before = port.releases;
+    replies = [new ApiError(409, 'session_expired')];
+    await hear(port);
+    expect(await screen.findByText(sessionCopy.lost.title)).toBeVisible();
+    expect(port.releases).toBeGreaterThan(before);
+    expect(port.listening).toBe(false);
+  });
+
+  it.each([
+    ['could not start', new ApiError(503), sessionCopy.startFailed.title],
+    ['is refused', new ApiError(404, 'scenario_unavailable'), undefined],
+  ])('turns it off when the session %s', async (_, failure, title) => {
+    const port = voice([]);
+    testApi.mockImplementation(async (path) => {
+      if (path === '/v1/sessions') throw failure;
+      return respond(path);
+    });
+    await signInForTest('approved');
+    setStartRequest(request);
+    await renderRouter('./src/app', { initialUrl: '/library/session' });
+    await fireEvent.press(await screen.findByRole('button', { name: copy.check.begin }));
+    await waitFor(() => expect(callsTo('/v1/sessions')).toHaveLength(1));
+    if (title) expect(await screen.findByText(title)).toBeVisible();
+    await waitFor(() => expect(port.releases).toBeGreaterThanOrEqual(1));
+    expect(port.listening).toBe(false);
+  });
+
+  it('listens again when a failed start is tried again and works', async () => {
+    const port = voice([]);
+    let attempts = 0;
+    testApi.mockImplementation(async (path) => {
+      if (path !== '/v1/sessions') return respond(path);
+      attempts += 1;
+      if (attempts === 1) throw new ApiError(503);
+      return started();
+    });
+    await signInForTest('approved');
+    setStartRequest(request);
+    await renderRouter('./src/app', { initialUrl: '/library/session' });
+    await fireEvent.press(await screen.findByRole('button', { name: copy.check.begin }));
+    await fireEvent.press(await screen.findByRole('button', { name: sessionCopy.startFailed.action }));
+    await waitFor(() => expect(port.listening).toBe(true));
+  });
+});
 
 describe('going away', () => {
   it('stops listening while the app is out of sight, covers the screen, and listens again on return', async () => {

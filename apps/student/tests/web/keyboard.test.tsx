@@ -5,11 +5,38 @@ import { Dialog } from '../../src/components/Dialog';
 import { BodyText, type FocusTarget } from '../../src/components/Page';
 import { SessionTimer } from '../../src/components/SessionTimer';
 import { TextField } from '../../src/components/TextField';
-import { buttonNamed, cleanupWeb, finishModalAnimations, focusedName, press, renderWeb, tab } from './support/dom';
+import { buttonNamed, cleanupWeb, dropFocusWhenDisabled, finishModalAnimations, focusedName, press, renderWeb, ringedNames, tab } from './support/dom';
 
 afterEach(cleanupWeb);
 
 const noop = () => undefined;
+
+describe('the focus ring of a button that waits', () => {
+  it('goes while the button is busy, and stays off afterwards when the browser dropped its focus', async () => {
+    const stop = dropFocusWhenDisabled();
+    const { rerender } = await renderWeb(<Button label="Save notes" onPress={noop} />);
+    await tab();
+    expect(ringedNames()).toEqual(['Save notes']);
+    await rerender(<Button label="Save notes" busy onPress={noop} />);
+    expect(document.activeElement).toBe(document.body);
+    expect(ringedNames()).toEqual([]);
+    await rerender(<Button label="Save notes" onPress={noop} />);
+    expect(ringedNames()).toEqual([]);
+    await tab();
+    expect(ringedNames()).toEqual(['Save notes']);
+    stop();
+  });
+
+  it('comes back when the browser kept the focus on the button', async () => {
+    const { rerender } = await renderWeb(<Button label="Save notes" onPress={noop} />);
+    await tab();
+    await rerender(<Button label="Save notes" busy onPress={noop} />);
+    expect(ringedNames()).toEqual([]);
+    expect(focusedName()).toBe('Save notes');
+    await rerender(<Button label="Save notes" onPress={noop} />);
+    expect(ringedNames()).toEqual(['Save notes']);
+  });
+});
 
 function CheckboxHarness({ disabled = false, onChange = noop }: { disabled?: boolean; onChange?(checked: boolean): void }) {
   const [checked, setChecked] = useState(false);

@@ -1,6 +1,6 @@
 import { useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
-import { AccessibilityInfo, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native';
+import { AccessibilityInfo, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { documentTitle } from '../access/copy';
 import { Banner } from '../components/Banner';
@@ -8,21 +8,25 @@ import { Button } from '../components/Button';
 import { Dialog } from '../components/Dialog';
 import { BodyText, moveFocus, StatusText, styles as pageStyles, type FocusTarget } from '../components/Page';
 import { SessionHeader } from '../components/presentation/SessionHeader';
-import { SessionTimer } from '../components/SessionTimer';
+import { SessionTimer, timeIsUp } from '../components/SessionTimer';
 import type { TextFieldInput } from '../components/TextField';
 import { useDocumentTitle } from '../components/useDocumentTitle';
 import type { ScenarioId } from '../library/scenarios';
-import { RecoveryCard } from '../report/StateCards';
-import { useLayoutMode } from '../theme/layout';
+import { reportCopy } from '../report/copy';
+import { reportDecisions } from '../report/decisions';
+import { SupportResources } from '../report/ReportBody';
+import { PendingView, RecoveryCard } from '../report/StateCards';
+import { useUnloadGuard } from '../report/useUnloadGuard';
+import { layout, useLayoutMode } from '../theme/layout';
 import { spacing } from '../theme/spacing';
 import type { VoicePort } from '../voice/port';
-import type { Conversation } from './conversation';
+import { inFlight, type Conversation } from './conversation';
 import { sessionCopy as copy } from './copy';
 import type { EndReason } from './sessionApi';
 import { SessionCard } from './SessionCard';
 import type { StartRequest } from './startRequest';
 import { TextSession } from './TextSession';
-import { holdsConversation, outOfTime, useConversation, type ConversationController, type Stage } from './useConversation';
+import { canTalk, holdsConversation, outOfTime, useConversation, type ConversationController, type Stage } from './useConversation';
 import { VoiceCheck } from './VoiceCheck';
 import { VoiceSession } from './VoiceSession';
 
@@ -54,13 +58,20 @@ export function PracticeSession({ request, voice }: PracticeSessionProps) {
     return () => voice.release();
   }, [voice, controller.onAbandon]);
 
+  // The conversation screen turns the microphone off in text, or lets go of one the browser is still
+  // asking about: nothing there would show it was on (issue 252).
+  const moveToText = (fromVoice: boolean) => {
+    setContinuedFromVoice(fromVoice);
+    setStage('text');
+  };
+
   if (stage === 'check' && voice) {
     return (
       <VoiceCheck
         name={name}
         voice={voice}
         onBegin={() => setStage('voice')}
-        onUseText={() => setStage('text')}
+        onUseText={() => moveToText(false)}
         onBackToPreparation={backToPreparation}
       />
     );
@@ -74,19 +85,11 @@ export function PracticeSession({ request, voice }: PracticeSessionProps) {
       voice={voice}
       controller={controller}
       continuedFromVoice={continuedFromVoice}
-      onUseText={() => {
-        // Out of voice at once, with no confirmation: whatever was being said is dropped, and a
-        // turn already sent still lands in the conversation (R4).
-        voice?.release();
-        setContinuedFromVoice(true);
-        setStage('text');
-      }}
-      onNewTextSession={() => {
-        // A lost voice attempt starts again in text (REC-2).
-        voice?.release();
-        setContinuedFromVoice(false);
-        setStage('text');
-      }}
+      // Out of voice at once, with no confirmation: whatever was being said is dropped, and a turn
+      // already sent still lands in the conversation (R4).
+      onUseText={() => moveToText(true)}
+      // A lost voice attempt starts again in text (REC-2).
+      onNewTextSession={() => moveToText(false)}
       onBackToPreparation={backToPreparation}
     />
   );
@@ -117,6 +120,7 @@ function ConversationScreen(props: ConversationScreenProps) {
   const [speaking, setSpeaking] = useState(false);
   const heading = useRef<FocusTarget>(null);
   const cardHeading = useRef<FocusTarget>(null);
+  const waitingHeading = useRef<FocusTarget>(null);
   const input = useRef<TextFieldInput>(null);
   const endButton = useRef<FocusTarget>(null);
   const startAgainButton = useRef<FocusTarget>(null);
@@ -125,7 +129,11 @@ function ConversationScreen(props: ConversationScreenProps) {
   const endOpener = useRef<FocusTarget>(null);
 
   const over = phase.name === 'ended' || phase.name === 'conduct-ended';
-  useDocumentTitle(documentTitle(over ? copy.documentTitle.ended : copy.documentTitle.active(name)));
+  // Ending covers the whole wait for the grader, which can take a minute or two (Issue 228).
+  const ending = phase.name === 'ending';
+  useDocumentTitle(documentTitle(ending ? reportCopy.W6 : over ? copy.documentTitle.ended : copy.documentTitle.active(name)));
+  // Reloading would sign the student out and lose the report on its way, so the browser asks first.
+  useUnloadGuard(ending);
 
   useEffect(() => moveFocus(heading.current), []);
 
@@ -137,17 +145,35 @@ function ConversationScreen(props: ConversationScreenProps) {
     lastPhase.current = shownPhase;
     if (from === shownPhase) return;
     if (shownPhase === 'active' && from === 'starting') input.current?.focus();
+    else if (shownPhase === 'ending') focusWhenFree(() => moveFocus(waitingHeading.current));
     else if (shownPhase === 'turn-limit') focusWhenFree(() => moveFocus(endButton.current));
     else if (shownPhase === 'start-failed') moveFocus(Platform.OS === 'web' ? startAgainButton.current : cardHeading.current);
     else if (shownPhase === 'start-refused' || shownPhase === 'lost' || shownPhase === 'ended' || shownPhase === 'conduct-ended')
       focusWhenFree(() => moveFocus(cardHeading.current));
   }, [shownPhase, focusWhenFree]);
 
-  // The safeguards ended the session: capture and playback stop at once (#33).
-  const endedForConduct = shownPhase === 'conduct-ended';
+  // The microphone and the speaker are used only while a voice conversation can go on. They stop in
+  // text, at the message or time limit, behind the waiting screen and behind every card (it couldn't
+  // start, was lost, or the safeguards ended it, #33). Running after the voice body has gone, this also
+  // ends a listen that began as the student left it.
+  const silent = !inVoice || !canTalk(conversation);
   useEffect(() => {
-    if (endedForConduct) voice?.release();
-  }, [endedForConduct, voice]);
+    if (silent) voice?.release();
+  }, [silent, voice]);
+
+  // What a screen reader hears on the web as the wait begins. The timer goes with the wait, so its
+  // "Time is up" is said here, unless it was already heard: from the timer while a last turn was in
+  // flight, or from an earlier wait whose end failed.
+  const byTime = outOfTime(conversation);
+  const lastTurn = byTime && inFlight(conversation);
+  const timeUpHeard = useRef(false);
+  const [waitingWords, setWaitingWords] = useState('');
+  useEffect(() => {
+    if (ending) setWaitingWords(byTime && !timeUpHeard.current ? `${timeIsUp} ${reportCopy.W10}` : reportCopy.W10);
+    else setWaitingWords('');
+    if (!byTime) timeUpHeard.current = false;
+    else if (ending || lastTurn) timeUpHeard.current = true;
+  }, [ending, byTime, lastTurn]);
 
   // The conduct warning strip is an alert, which the web reads out as it appears. A native live
   // region is not read when it mounts, so iOS and Android are told once, when the warning first
@@ -161,10 +187,14 @@ function ConversationScreen(props: ConversationScreenProps) {
     AccessibilityInfo.announceForAccessibilityWithOptions(conductWarningAnnouncement, { queue: true });
   }, [warned]);
 
-  // A failed end puts its Try again under the keyboard on the web; screen readers hear the alert.
+  // A failed end moves focus to its Try again, because the waiting heading that had it is gone. The
+  // web reads the alert out as it appears; iOS and Android don't, so they are told (see above).
   const endFailed = conversation.notice === 'end-failed';
   useEffect(() => {
-    if (endFailed && Platform.OS === 'web') focusWhenFree(() => moveFocus(endAgainButton.current));
+    if (!endFailed) return;
+    focusWhenFree(() => moveFocus(endAgainButton.current));
+    if (Platform.OS !== 'web')
+      AccessibilityInfo.announceForAccessibilityWithOptions(`${copy.endFailed.title} ${copy.endFailed.body}`, { queue: true });
   }, [endFailed, focusWhenFree]);
 
   const askToEnd = (opener: RefObject<FocusTarget | null>) => {
@@ -173,7 +203,6 @@ function ConversationScreen(props: ConversationScreenProps) {
   };
 
   const mode = useLayoutMode();
-  const ending = phase.name === 'ending';
   const showsEnd = holdsConversation(conversation) && !outOfTime(conversation);
   const header = (
     <SessionHeader
@@ -182,7 +211,8 @@ function ConversationScreen(props: ConversationScreenProps) {
       avatarTone={request.avatarTone}
       headingRef={heading}
       timer={
-        holdsConversation(conversation) ? (
+        // Gone while waiting, not only hidden: on iOS and Android it would still say "Time is up".
+        holdsConversation(conversation) && !ending ? (
           <SessionTimer remainingSeconds={controller.remainingSeconds} holdAnnouncements={inVoice && speaking} />
         ) : undefined
       }
@@ -191,9 +221,7 @@ function ConversationScreen(props: ConversationScreenProps) {
           <Button
             ref={endButton}
             tone="quiet"
-            label={ending ? copy.end.busy : copy.end.label}
-            busy={ending}
-            announceLabel
+            label={copy.end.label}
             disabled={phase.name === 'sending'}
             onPress={() => askToEnd(endButton)}
           />
@@ -205,55 +233,65 @@ function ConversationScreen(props: ConversationScreenProps) {
   return (
     <SafeAreaView role="main" style={pageStyles.safeArea} edges={['top', 'left', 'right', 'bottom']}>
       <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <ScrollsWhenShort>
-          {header}
-          {warned ? (
-            // Above the voice or text body, so a switch to text keeps it without saying it again.
-            <View testID="conduct-warning" style={[styles.warning, mode === 'wide' && styles.warningWide]}>
-              <Banner tone="warning" title={copy.conductWarning.title}>{copy.conductWarning.body}</Banner>
-            </View>
-          ) : null}
-          {holdsConversation(conversation) ? (
-            inVoice ? (
-              <VoiceSession
-                request={request}
-                name={name}
-                voice={voice}
-                controller={controller}
-                paused={controller.endDialog.open || controller.leaveDialog.open}
-                endAgainButton={endAgainButton}
-                onSpeakingChange={setSpeaking}
-                onEnd={(opener) => askToEnd(opener)}
-                onUseText={props.onUseText}
-              />
+        {Platform.OS === 'web' ? (
+          // A live region is read only when its text changes, so this one is here from the start (D-15).
+          <Text testID="waiting-announcer" accessibilityLiveRegion="polite" style={styles.visuallyHidden}>
+            {waitingWords}
+          </Text>
+        ) : null}
+        {ending ? <Waiting crisis={request.scenarioId === 'crisis_risk'} headingRef={waitingHeading} /> : null}
+        {/* Kept, out of sight, while the session ends: a failed end brings it back as it was. */}
+        <View testID="session-body" style={[styles.fill, ending && styles.hidden]}>
+          <ScrollsWhenShort>
+            {header}
+            {warned ? (
+              // Above the voice or text body, so a switch to text keeps it without saying it again.
+              <View testID="conduct-warning" style={[styles.warning, mode === 'wide' && styles.warningWide]}>
+                <Banner tone="warning" title={copy.conductWarning.title}>{copy.conductWarning.body}</Banner>
+              </View>
+            ) : null}
+            {holdsConversation(conversation) ? (
+              inVoice ? (
+                <VoiceSession
+                  request={request}
+                  name={name}
+                  voice={voice}
+                  controller={controller}
+                  paused={controller.endDialog.open || controller.leaveDialog.open}
+                  endAgainButton={endAgainButton}
+                  onSpeakingChange={setSpeaking}
+                  onEnd={(opener) => askToEnd(opener)}
+                  onUseText={props.onUseText}
+                />
+              ) : (
+                <TextSession
+                  controller={controller}
+                  name={name}
+                  input={input}
+                  endAgainButton={endAgainButton}
+                  continuedFromVoice={continuedFromVoice}
+                />
+              )
             ) : (
-              <TextSession
-                controller={controller}
-                name={name}
-                input={input}
-                endAgainButton={endAgainButton}
-                continuedFromVoice={continuedFromVoice}
-              />
-            )
-          ) : (
-            <ScrollView contentContainerStyle={pageStyles.scroll}>
-              <Outside
-                conversation={conversation}
-                name={name}
-                retryingStart={controller.retryingStart}
-                failedStarts={controller.failedStarts}
-                cardHeading={cardHeading}
-                startAgainButton={startAgainButton}
-                onStartAgain={(fromFailure) => {
-                  if (!fromFailure) props.onNewTextSession();
-                  controller.startAgain(fromFailure);
-                }}
-                onBackToLibrary={() => router.dismissTo('/library')}
-                onBackToPreparation={props.onBackToPreparation}
-              />
-            </ScrollView>
-          )}
-        </ScrollsWhenShort>
+              <ScrollView contentContainerStyle={pageStyles.scroll}>
+                <Outside
+                  conversation={conversation}
+                  name={name}
+                  retryingStart={controller.retryingStart}
+                  failedStarts={controller.failedStarts}
+                  cardHeading={cardHeading}
+                  startAgainButton={startAgainButton}
+                  onStartAgain={(fromFailure) => {
+                    if (!fromFailure) props.onNewTextSession();
+                    controller.startAgain(fromFailure);
+                  }}
+                  onBackToLibrary={() => router.dismissTo('/library')}
+                  onBackToPreparation={props.onBackToPreparation}
+                />
+              </ScrollView>
+            )}
+          </ScrollsWhenShort>
+        </View>
       </KeyboardAvoidingView>
       <Dialog
         visible={controller.endDialog.open}
@@ -283,6 +321,19 @@ function ConversationScreen(props: ConversationScreenProps) {
         <BodyText>{copy.leave.body}</BodyText>
       </Dialog>
     </SafeAreaView>
+  );
+}
+
+// The whole screen while the session is graded (Figma state 18, Issue 228): no header, timer or
+// actions. A crisis attempt keeps the 988 resources, as the report's own waiting state does.
+function Waiting({ crisis, headingRef }: { crisis: boolean; headingRef: RefObject<FocusTarget | null> }) {
+  return (
+    <ScrollView contentContainerStyle={pageStyles.scroll}>
+      <View style={styles.waiting}>
+        <PendingView headingRef={headingRef} />
+        {crisis && reportDecisions.crisisResourcesOnCards ? <SupportResources /> : null}
+      </View>
+    </ScrollView>
   );
 }
 
@@ -413,6 +464,9 @@ function unscoredSentence(reason: EndReason): string {
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
+  hidden: { display: 'none' },
+  visuallyHidden: { position: 'absolute', width: 1, height: 1, margin: -1, overflow: 'hidden', opacity: 0 },
+  waiting: { flexGrow: 1, justifyContent: 'center', width: '100%', maxWidth: layout.pageMaxWidth, alignSelf: 'center', gap: spacing[6] },
   screen: { flexGrow: 1 },
   starting: { width: '100%', maxWidth: 680, alignSelf: 'center' },
   warning: { width: '100%', maxWidth: 820, alignSelf: 'center', paddingHorizontal: spacing[4], paddingTop: spacing[3] },

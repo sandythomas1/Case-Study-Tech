@@ -48,7 +48,7 @@ app memory only, and the screen never shows a score, hint or correction.
 - R4. **End session.**
   - The header's "End session" calls `POST /v1/sessions/end` and shows an ended state until #38
     builds Grading (matrix row 18). Its outcome is always `unscored` until #68.
-  - "End session" is disabled while ending and is gone once the attempt has ended or been lost
+  - "End session" is hidden behind the waiting screen while ending (#228) and is gone once the attempt has ended or been lost
     (D-5).
   - After the end the app drops the conversation and the state from memory (DAT-1).
 - R5. **Memory only** (RC-08, DAT-1).

@@ -3,9 +3,11 @@ import { accessCopy } from "../access/copy";
 import { Button } from "../components/Button";
 import type { GoogleButtonProps } from "./googleButtonProps";
 import { GoogleSignInButton } from "./GoogleSignInButton";
+import { newSignInNonce, type SignInNonce } from "./signInNonce";
 type GoogleId = {
   initialize(options: {
     client_id: string;
+    nonce: string;
     callback(response: { credential: string }): void;
   }): void;
   renderButton(
@@ -65,12 +67,28 @@ export function GoogleButton({ onCredential, onError, onRetry, busy }: GoogleBut
     }
     let active = true;
     const script = googleScript(attempt > 0);
-    const initialize = () => {
-      if (!active || !element.current || !window.google) return;
+    const ready = () => active && element.current !== null && window.google !== undefined;
+    const initialize = async () => {
+      if (!ready()) return;
+      let nonce: SignInNonce;
+      try {
+        nonce = await newSignInNonce();
+      } catch {
+        // This browser can't make one, and the service refuses a web sign-in without it.
+        if (active) onError("unavailable");
+        return;
+      }
+      if (!ready() || !element.current || !window.google) return;
+      let used = false;
       window.google.accounts.id.initialize({
         client_id: process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID!,
+        nonce: nonce.hashed,
         callback: (response) => {
-          if (active) onCredential(response.credential);
+          if (!active || used) return;
+          used = true;
+          onCredential(response.credential, nonce.raw);
+          // One credential per nonce: the next attempt is set up with a new one.
+          setAttempt((count) => count + 1);
         },
       });
       window.google.accounts.id.renderButton(element.current, {
@@ -89,13 +107,14 @@ export function GoogleButton({ onCredential, onError, onRetry, busy }: GoogleBut
       setFailed(true);
       onError("unreachable");
     };
-    script.addEventListener("load", initialize);
+    const onLoad = () => void initialize();
+    script.addEventListener("load", onLoad);
     script.addEventListener("error", unreachable);
     if (script.dataset.cstFailed) unreachable();
-    else initialize();
+    else void initialize();
     return () => {
       active = false;
-      script.removeEventListener("load", initialize);
+      script.removeEventListener("load", onLoad);
       script.removeEventListener("error", unreachable);
     };
   }, [attempt, configured, onCredential, onError]);

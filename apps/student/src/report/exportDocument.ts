@@ -17,7 +17,7 @@ import { reportCopy as copy } from './copy';
 import { reportDecisions } from './decisions';
 import type { ReportEvidence } from '../components/report/types';
 import { radarGeometry } from './radarGeometry';
-import { categoryLetters, drawsRadar, metSentence, safetyTitle, savedSentence, showsLevels, showsSafety } from './sections';
+import { categoryLetters, drawsRadar, evidenceLine, metSentence, safetyTitle, savedSentence, showsLevels, showsSafety } from './sections';
 
 const htmlEscapes: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 
@@ -35,13 +35,7 @@ const list = (items: readonly string[], className?: string) =>
 
 function evidenceList(evidence: readonly ReportEvidence[], clientName: string): string {
   return list(
-    evidence.map((line) =>
-      escapeHtml(
-        line.speaker === 'student'
-          ? copy.W40.student(line.turn, line.quote)
-          : copy.W40.client(clientName, line.turn, line.quote),
-      ),
-    ),
+    evidence.map((line) => escapeHtml(evidenceLine(line, clientName))),
     'evidence',
   );
 }
@@ -197,7 +191,7 @@ section { margin: 0 0 12pt; padding: 12pt 14pt; border-radius: 8pt; break-inside
 .subtitle, .muted, .meta, .evidence li, .disclaimer { color: ${palette.muted}; }
 .chip { display: inline-block; background: ${palette.sage}; color: ${palette.tealDark}; border-radius: 999px; padding: 2pt 10pt; font-size: 9pt; }
 .card { border: 1px solid ${palette.border}; }
-.score { font-size: 30pt; font-weight: 700; margin: 0; }
+p.score { font-size: 30pt; font-weight: 700; margin: 0; }
 .score .max { font-size: 14pt; color: ${palette.muted}; }
 .safety-met { background: ${palette.sage}; }
 .safety-not_demonstrated { background: ${palette.rose}; }

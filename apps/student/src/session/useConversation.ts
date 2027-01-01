@@ -29,6 +29,9 @@ const named = (conversation: Conversation, ...names: Phase['name'][]) => names.i
 export const holdsConversation = (conversation: Conversation) =>
   named(conversation, 'active', 'sending', 'retry', 'turn-limit', 'time-up', 'ending');
 
+// The conversation is starting, or the student can still take a turn or is waiting on one.
+export const canTalk = (conversation: Conversation) => named(conversation, 'starting', 'active', 'sending', 'retry');
+
 // The time ran out, so the clock shows 00:00 until the ended card replaces it.
 export const outOfTime = (conversation: Conversation) =>
   named(conversation, 'time-up') || (conversation.phase.name === 'ending' && conversation.phase.resume === 'time-up');

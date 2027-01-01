@@ -60,7 +60,7 @@ file differ, this file records the decisions and the code as built (plan PA-11).
 | Gemini Enterprise Agent Platform (formerly Vertex AI) | Persona inference, conduct classification (#33, on the persona model with its own prompt) and grader inference, as separate calls with separate prompts | — | `gemini-3.8-flash` for personas, `gemini-4-argon` for the grader (OD-2, settled 2026-11-22 in `docs/decisions/agent-platform-governance.md`) |
 | Speech provider | Speech-to-text and text-to-speech behind a replaceable interface | `services/session/cst_session/speech` | Interface and fake built (#64); Google selected for the MVP (`docs/decisions/speech-provider.md`, 2026-12-06); the Deepgram adapter stays in the code, unused (#101) |
 | Firestore | `students/{uid}/scores/{scoreId}`, `account_deletions/{uid}` and one server-only access record per account (`access/{uid}`) | `infra/firestore.rules` | Built in PR #62; access record and gate built in #72 |
-| Grading records (Firestore database `grading-records`) | One server-only record per session id, holding creation and expiry times only. The session service creates it before grading and on a conduct ending; an existing record means the session is never graded. Deleted by TTL. The session service may create but not update or delete documents there (it can read them through its project-wide read). The grading service has no permission in this database: its only Firestore grant (#40) is conditioned on `(default)`, so only the session service can create records | `infra/session-grading` | #68 |
+| Grading records (Firestore database `grading-records`) | One server-only record per session id, holding creation and expiry times only. The session service creates it before grading and on a conduct ending; an existing record means the session is never graded. Deleted by TTL. The session service may create but not update or delete documents there (it can read them through its project-wide read). The grading service has no permission in this database: its only Firestore grant (#40) is conditioned on `(default)`. Only the session service creates records, but the accounts service's project-wide role reaches this database too, until #257 | `infra/session-grading` | #68 |
 | Email provider | Sends the owner one email per access request (name and Google email only) | not yet | Vendor open (OD-3, #74) |
 | Secret Manager | Every provider credential, the Identity Platform API key and the state-signing key | `infra/` | Built in PR #62 |
 | Cloud Logging | Operational metadata and errors, never session content | content-free helper | Phase 1 (#63) |
@@ -68,8 +68,10 @@ file differ, this file records the decisions and the code as built (plan PA-11).
 ## 4. Key flows
 
 1. **Sign-in.** The app gets a Google ID token (native Google Sign-In, web Google Identity
-   Services). It posts the token to `/v1/auth/google`. The accounts service exchanges it with
-   Identity Platform using the server-held API key and returns Firebase tokens. The ID token lives
+   Services). It posts the token to `/v1/auth/google`. On the web it also sends a one-time value whose
+   SHA-256 Google put in the token, and the accounts service refuses a web token without the match
+   (#104; iOS and Android are #248). The service exchanges the token with Identity Platform using the
+   server-held API key and returns Firebase tokens. The ID token lives
    only in memory. The refresh token goes to SecureStore on native and stays in memory on web.
    Source: `docs/decisions/0001-account-boundaries.md`.
 2. **Protected request.** The gateway validates the JWT and calls the private Cloud Run service as
@@ -79,7 +81,8 @@ file differ, this file records the decisions and the code as built (plan PA-11).
    gateway user info and caller-supplied UIDs are never trusted.
    Before approval, only access state, request access, sign-out and deletion are reachable. A
    request emails the owner (#74), who decides in the admin queue (#73, #76). The admin is server
-   configuration, never a client claim.
+   configuration, never a client claim. The admin routes use the server-configured admin guard
+   instead of the approval check (owner, 2026-12-18, #73).
 3. **Practice turn (AD-1).** The app sends the student's turn (audio or text) together with the
    signed state from the previous reply. Before doing anything else, the session service checks the
    signature, that the state belongs to the verified UID, and that the time limit has not passed.
@@ -100,8 +103,9 @@ file differ, this file records the decisions and the code as built (plan PA-11).
 6. **Score history.** The app reads `/v1/scores` through the accounts service. The client has no
    Firebase SDK. The Firestore rules are a second line of defence, not a read path.
 7. **Account deletion.** After confirmation, the accounts service writes `account_deletions/{uid}`
-   first, so access fails closed, then revokes tokens and deletes the account, its scores and its
-   access record.
+   first, so access fails closed. The private hourly deletion job, the only identity that can
+   disable a user (#104), then disables the account, revokes its tokens, and deletes it, its scores
+   and its access record. Until that job succeeds, the marker alone refuses the student's tokens.
    Cleanup retries until done, within 30 days (RC-04).
 8. **Failure.** Any speech, persona, grading, timeout or connectivity failure ends without a score
    and offers a retry or a new text session (RC-08, RC-09). An invalid, expired or foreign signed
@@ -164,7 +168,7 @@ Do not replace these without an owner decision and a new decision record.
 | Audio, transcript, excerpts, narrative feedback | App memory during the session and report view, including the signed state; request bodies in transit; service memory while processing; the speech provider and Agent Platform under written zero-retention terms | Firestore (except the saved transcript in the next row), any database or cache, logs, analytics, crash reports, test fixtures, an external session store, device storage |
 | Saved transcript of a completed session (POLICY DAT-1) | Firestore under the owner's UID, encrypted by the grading service with a Cloud KMS key; decrypted only by the accounts service for its owner; the app while the student reviews it; a file the student chooses to export | Any other student, the admin or any human principal, any model or vendor, an eval or calibration set, logs, the development project (as real data) |
 | Score record: overall and category scores, completion time, crisis safety result | Firestore under the owner's UID; the app. A labeled demo sample (`sample: true`, POLICY SCO-10) only in the development project, under the demo student | Any other student; the admin. A sample: the production project, any real student |
-| Access record: display name, Google email, state, times | Firestore (server-only); the admin queue; the owner's email (name and email only) | Logs; any account other than its owner and the admin |
+| Access record: display name, Google email, state, times, version, up to 20 decision entries (action, time, admin UID; owner, 2026-12-18, #73), erased with the account | Firestore (server-only); the admin queue; the owner's email (name and email only) | Logs; any account other than its owner and the admin |
 | Grading record: session id, creation and expiry times | The `grading-records` Firestore database (server-only, TTL-deleted) | Any UID, reason, conduct label or session content; any client |
 | Firebase ID token | App memory; request headers | Disk on any platform, logs |
 | Refresh token | Native SecureStore; web memory | Logs, web storage |
@@ -213,9 +217,11 @@ Cloud Run (plan IR-5).
   approval on the `production` environment. The workflow signs in with Workload Identity
   Federation as `cst-deploy`. It cannot create Cloud Run services, change Cloud Run or project
   IAM, or read Terraform state or secrets. It can update any setting of an existing service or the
-  job, and holds `roles/apigateway.admin` (owner decision 2026-11-22), so workflow review, not IAM,
-  keeps it to images and gateway configs. No Google Cloud key exists. After bootstrap, CI owns the
-  running images and the served gateway config; Terraform owns everything else
+  job, and holds the custom `cstDeployGateway` role (create a gateway config and point the gateway
+  at it, #120), so workflow review, not IAM, keeps it to images and gateway configs. Binary
+  Authorization admits only images from the project's `accounts` and `practice` repositories, plus
+  the Cloud Run `hello` placeholder pinned by digest while the deploy config still accepts it
+  (#120). No Google Cloud key exists. After bootstrap, CI owns the running images and the served gateway config; Terraform owns everything else
   (`docs/runbooks/ci-deploy.md`).
 - The web app is a static export on Firebase Hosting. Native iOS builds run on EAS for internal
   distribution only.

@@ -31,12 +31,12 @@ conflict, stop and ask. Never pick one quietly.
 
 ## Starting work
 
-- A reviewed GitHub Issue defines the task, and its acceptance criteria define the scope.
+- A GitHub Issue defines the task, and its acceptance criteria define the scope.
 - `docs/ROADMAP.md` is direction only. It is never a substitute for an Issue.
 - Start or ship an Issue only through the `issue-workflow` Skill. It never starts one unless Status
-  is Ready and Human Review is Reviewed. Only the owner decides Reviewed: an agent sets it only on
-  the owner's explicit instruction for named Issues and quotes it on each Issue (POLICY AGT-4).
-- An agent that changes an Issue's scope or acceptance criteria resets Human Review to Pending.
+  is Ready. The owner does not have to review an Issue first (POLICY AGT-4).
+- An agent that changes an Issue's scope or acceptance criteria says what changed and why in a
+  comment on the Issue.
 - Search before creating an Issue. Work on one Issue per branch.
 - Exception: course lab configuration and documents need no Issue when the owner says so. They use a
   `chore/` or `docs/` branch.
@@ -59,8 +59,12 @@ the `services/accounts` layout and tooling.
 - Feature PRs target `dev` and say `Refs #<n>`. Commit only that Issue's files. A PR that delivers
   only part of an Issue says `Part of #<n>` instead, because merging a `Refs` PR moves the Issue to
   Done in Dev (`docs/PROJECT_BOARD.md` §6).
-- AiDev may merge its own Standard review PR into `dev` once QA passes and no blocking finding
-  remains. Deep review and Owner decision PRs wait for the owner's review before merging.
+- The lead agent may merge any feature PR into `dev` once QA passes, the reviewers the "Agents"
+  table names for the diff return no blocking finding, and the CI gate is green. There are no
+  review levels (owner, 2026-12-18). An `ESCALATE`, a Critical or High finding, or an owner decision
+  that is not yet recorded on the Issue stops the merge and goes to the owner.
+- After each merge the lead posts a merge brief on the Issue: what merged, the evidence, what the
+  reviewers found and how it was fixed, and anything the owner should know.
 - Changes to `CLAUDE.md`, `.claude/` or `.github/` always wait for the owner's review. AiDev never
   merges a change to its own instructions.
 - Only the owner may merge into `staging` or `main`, deploy, change Rulesets, touch production,
@@ -74,8 +78,7 @@ the `services/accounts` layout and tooling.
   body and in the Issue's progress comment. This project has no `specs/` folder.
 - New logic has tests for behavior, edge cases and failure modes.
 - Tests, lint and type checks pass. Report any failure with its output.
-- Review matches the Issue's Review Depth field. The levels are defined in
-  `docs/lab3/implementation-plan.md` under "Review depth".
+- The reviewers the "Agents" table names for the diff have run, and no blocking finding remains.
 - User-visible changes include screenshots of the running app.
 - Docs are updated when behavior, commands or a decision changed.
 - The PR is open, the Issue has a progress comment, and the board matches reality.
@@ -90,6 +93,11 @@ implementation details the Issue and docs leave open. Mention anything noteworth
 - **Architecture:** a new service, dependency, data store or contract, or anything in ARCHITECTURE §5–§8.
 - **Security or privacy:** auth, access rules, secrets, logging of user data or any third party.
 - **Policy:** an owner decision (POLICY §1), an accepted risk (§10) or an open question (ARCHITECTURE §10).
+- **Cost or vendor approval:** an Issue that adds, chooses or benchmarks a paid service, model, vendor or
+  always-on resource. State its monthly cost and any vendor approval gate before any code
+  (`issue-workflow` Skill, Start step 5). In #20 both surfaced late: crisis speech needed a vendor
+  approval that would not come back in time, and the open-model option needed an always-on GPU at
+  roughly $690 a month.
 - **Scope:** a missing requirement, a criterion that cannot be met as written, or conflicting sources.
 - **UX:** user-visible wording or flow that the Issue and its figures do not settle.
 

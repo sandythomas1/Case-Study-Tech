@@ -51,9 +51,11 @@ export function SignInPanel({ showPreviewNotice = false }: { showPreviewNotice?:
   useEffect(() => {
     if (takeArrivalFocus()) moveFocus(heading.current);
   }, [takeArrivalFocus]);
-  const onCredential = useCallback((credential: string) => {
+  const onCredential = useCallback((credential: string, nonce?: string) => {
+    // A double click can bring a second credential, which must not replace the sign-in in progress.
+    if (session.state.status === 'loading') return;
     setGoogleProblem(undefined);
-    void session.signIn(credential);
+    void session.signIn(credential, nonce);
   }, []);
   const onGoogleError = useCallback((problem: GoogleProblem) => setGoogleProblem(problem), []);
   // Try again goes away once pressed, so focus moves to the heading rather than dropping to the top

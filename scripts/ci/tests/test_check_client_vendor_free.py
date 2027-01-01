@@ -1,4 +1,4 @@
-"""Tests for scripts/ci/check_client_vendor_free.py (#20, T1; stdlib unittest only).
+"""Tests for scripts/ci/check_client_vendor_free.py (#20 T1, #23; stdlib unittest only).
 
 Run from the repository root: python -m unittest discover -s scripts/ci/tests
 """
@@ -29,6 +29,13 @@ VIOLATIONS = {
     "Google speech host": "fetch('https://us-" + "speech.googleapis.com/v2/x');\n",
     "Google speech SDK": "require('@google-cloud/" + "text-to-speech');\n",
     "public key variable": "const k = process.env." + "EXPO_PUBLIC_DEEPGRAM_API_KEY;\n",
+}
+# Credential-shaped fakes, assembled for the same reason. None was ever issued.
+CREDENTIALS = {
+    "Google API key": "AI" + "za" + "Fake0123456789" + "x" * 21,
+    "Google OAuth client secret": "GOC" + "SPX-" + "fake" * 7,
+    "Google access token": "ya" + "29." + "fake" * 6,
+    "private key": "-----BEGIN " + "PRIVATE KEY-----",
 }
 
 
@@ -84,12 +91,45 @@ class ScanTest(unittest.TestCase):
                 sorted(f.rule for f in findings), ["Deepgram host", "Google speech SDK"]
             )
 
-    def test_node_modules_under_a_target_are_skipped(self) -> None:
+    def test_a_credential_packed_between_other_strings_is_caught(self) -> None:
+        # Hermes stores strings end to end, so nothing marks where a key starts or stops. The
+        # pinned gitleaks misses a Google key in this layout (#23).
+        for rule, credential in CREDENTIALS.items():
+            with self.subTest(rule), tempfile.TemporaryDirectory() as tmp:
+                bundle = Path(tmp) / "index.hbc"
+                bundle.write_bytes(
+                    b"\xc6\x1f\xbc\x03\x00\xffuseState" + credential.encode() + b"useEffect\x00\x9d"
+                )
+                self.assertEqual([f.rule for f in checker.scan_file(bundle)], [rule])
+
+    def test_a_credential_in_a_utf16_string_is_caught_once(self) -> None:
+        for rule, credential in CREDENTIALS.items():
+            for encoding in ("utf-16-le", "utf-16-be"):
+                with self.subTest(rule, encoding=encoding), tempfile.TemporaryDirectory() as tmp:
+                    bundle = Path(tmp) / "index.hbc"
+                    bundle.write_bytes(b"\xc6\x1f" + f"caf\u00e9{credential}x".encode(encoding))
+                    self.assertEqual([f.rule for f in checker.scan_file(bundle)], [rule])
+
+    def test_credential_lookalikes_pass(self) -> None:
+        clean = (
+            "const short = 'AI" + "zaTooShort';\n"
+            "const id = '613104664964-abc.apps.googleusercontent.com';\n"
+            "const pem = '-----BEGIN " + "PUBLIC KEY-----';\n"
+        )
         with tempfile.TemporaryDirectory() as tmp:
-            (Path(tmp) / "node_modules").mkdir()
-            (Path(tmp) / "node_modules" / "x.js").write_text(VIOLATIONS["Deepgram host"])
-            (Path(tmp) / "ok.ts").write_text("export {};\n")
-            self.assertEqual(checker.scan([Path(tmp)]), (1, []))
+            path = Path(tmp) / "a.ts"
+            path.write_text(clean, encoding="utf-8")
+            self.assertEqual(checker.scan_file(path), [])
+
+    def test_exported_package_assets_are_scanned(self) -> None:
+        # The web export ships files under dist/web/assets/node_modules. No target holds installed
+        # packages, so nothing is skipped.
+        with tempfile.TemporaryDirectory() as tmp:
+            assets = Path(tmp) / "web" / "assets" / "node_modules"
+            assets.mkdir(parents=True)
+            (assets / "x.js").write_text(VIOLATIONS["Deepgram host"])
+            checked, findings = checker.scan([Path(tmp)])
+            self.assertEqual((checked, [f.rule for f in findings]), (1, ["Deepgram host"]))
 
 
 class MainTest(unittest.TestCase):
@@ -108,6 +148,15 @@ class MainTest(unittest.TestCase):
             self.assertIn("public key variable", err)
             self.assertIn("line=1", err)
             self.assertNotIn("EXPO_PUBLIC_DEEPGRAM", err)
+
+    def test_a_credential_fails_and_is_never_printed(self) -> None:
+        for rule, credential in CREDENTIALS.items():
+            with self.subTest(rule), tempfile.TemporaryDirectory() as tmp:
+                (Path(tmp) / "a.ts").write_text(f"const k = '{credential}';\n")
+                code, out, err = call(tmp)
+                self.assertEqual((code, out), (1, ""))
+                self.assertIn(rule, err)
+                self.assertNotIn(credential, err)
 
     def test_missing_or_empty_targets_fail_closed(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

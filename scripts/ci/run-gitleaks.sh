@@ -43,11 +43,28 @@ common_flags=(
   --ignore-gitleaks-allow
   --redact
   --no-banner
+  --no-color
   --verbose
 )
 
-case "$mode" in
-  git) "$gitleaks_bin" git "${common_flags[@]}" --log-opts="--full-history HEAD" "$source_path" ;;
-  dir) "$gitleaks_bin" dir "${common_flags[@]}" "$source_path" ;;
-  *) fail "mode must be git or dir, got: $mode" ;;
-esac
+[[ "$mode" == git || "$mode" == dir ]] || fail "mode must be git or dir, got: $mode"
+
+# A converter in the machine's own git config can stop `git log` partway through the history.
+export GIT_ATTR_NOSYSTEM=1
+
+scan() {
+  case "$mode" in
+    git) "$gitleaks_bin" git "${common_flags[@]}" --log-opts="--full-history HEAD" "$source_path" ;;
+    dir) "$gitleaks_bin" dir "${common_flags[@]}" "$source_path" ;;
+  esac
+}
+
+log="$(mktemp)"
+trap 'rm -f "$log"' EXIT
+status=0
+scan 2>&1 | tee "$log" || status=$?
+[[ "$status" -eq 0 ]] || exit "$status"
+# gitleaks can log an error and still exit 0 when it could not read everything (#23).
+if grep -Eq '(^|[[:space:]])(ERR|FTL)[[:space:]]' "$log"; then
+  fail "gitleaks logged an error, so the scan is incomplete"
+fi

@@ -22,8 +22,8 @@ the owner's SDD change note (`docs/decisions/transcript-storage.md`).
 | Signed-in, not approved | See their access state, request access once, sign out, request account deletion | Reach the library, sessions, reports or history (ACC-4) |
 | Student (approved) | Run the released scenarios; see, export and leave their own report; see their own history; sign out; delete their account | See another student's data; create or edit scenarios, personas, rubrics or weights (RC-22); see live scores or hints (RC-10) |
 | Admin (the project owner only) | Approve, deny or revoke access requests | See any student's scores, reports or sessions |
-| Project owner (human) | Approve vendors and data-use records, calibration labels, release flags, Human Review, merges past `dev` and every deploy | Waive a terms gap (CD-1) or relax the crisis rule (CD-3) |
-| Implementation agent | Work Issues that are Ready and Reviewed, within §8 | Make any owner decision |
+| Project owner (human) | Approve vendors and data-use records, calibration labels, release flags, merges past `dev` and every deploy | Waive a terms gap (CD-1) or relax the crisis rule (CD-3) |
+| Implementation agent | Work Issues that are Ready, within §8 | Make any owner decision |
 
 There is no instructor, supervisor or cohort role in the MVP (SDD §2.3). The access-request queue
 is the only admin surface.
@@ -148,8 +148,10 @@ or technical jargon (SDD §6.3).
   session content may live is fixed in `docs/ARCHITECTURE.md` §7.
 - DAT-2. The server keeps only these per student: score records (§2, including the demo student's
   labeled samples in the development project, SCO-10), saved transcripts (DAT-1), and
-  one access request holding the Google display name, Google email, state, and request and decision
-  times (**owner, 2026-10-31**). Each stays until it expires or the account is deleted. During a
+  one access request holding the Google display name, Google email, state, request and decision
+  times, a version, and up to 20 decision entries (action, time, admin UID), erased with the
+  account (**owner, 2026-10-31; decision entries owner, 2026-12-18, #73**). Each stays until it
+  expires or the account is deleted. During a
   deletion, a marker keyed by UID holds only the request, deadline and progress times. It is removed
   two hours after the deletion completes. Per session, not per student, a grading record keyed by
   the random session id holds only its creation and expiry times: no UID, no reason and no session
@@ -192,7 +194,8 @@ system-design-course invite flow.
   cannot re-request or trigger more email.
 - ACC-7. Approval is enforced by every protected API and by the database rules, not only by the UI.
   It is checked on every protected request, with no cached approval, so a revoke applies on the next
-  request. A failed access check fails closed, never as approved.
+  request. A failed access check fails closed, never as approved. The admin routes use the
+  server-configured admin guard instead (owner, 2026-12-18, #73).
 - ACC-8. Revoking access does not delete scores. Only account deletion does (DAT-3).
 - ACC-9. The same gate runs in every environment. Development uses approved test accounts.
 
@@ -225,10 +228,9 @@ These expand plan §6.4 (AG-1 to AG-9).
 - AGT-2. Never edit calibration labels, safeguard test cases or RC-17 weights to make a test pass.
 - AGT-3. Never make an owner decision (§1). Report it on the Issue and stop. When a contingency
   trigger (plan §6.2) appears, report it and stop; the owner invokes the rule.
-- AGT-4. Start only Issues that are Ready with Human Review = Reviewed. Never set Reviewed on your
-  own judgment. An agent may set it only on the owner's explicit instruction for named Issues, and
-  must quote that instruction in a comment on each Issue (**owner, 2026-11-22**). A change to an
-  Issue's scope or acceptance criteria resets it to Pending.
+- AGT-4. Start only Issues that are Ready. The owner does not have to review an Issue first
+  (**owner, 2026-12-16**; this retires the Human Review gate). An agent that changes an Issue's scope
+  or acceptance criteria says what changed and why in a comment on the Issue.
 - AGT-5. Build from the prototype's figures and states, never its markup (PA-8).
 - AGT-6. No deploys, no merges past `dev`, no access approvals and no real-student enablement
   (plan AG-9).

@@ -1,5 +1,5 @@
-import { useState, type Ref } from 'react';
-import { Pressable, StyleSheet, Text } from 'react-native';
+import { useEffect, useRef, useState, type Ref } from 'react';
+import { Platform, Pressable, StyleSheet, Text } from 'react-native';
 import { palette } from '../theme/palette';
 import { radii } from '../theme/radii';
 import { spacing } from '../theme/spacing';
@@ -56,6 +56,13 @@ export function Button({
   const [focused, setFocused] = useState(false);
   const [pressed, setPressed] = useState(false);
   const unavailable = disabled || busy;
+  // A web browser drops focus from a button that becomes disabled without telling it, so once it is
+  // available again the button looks whether it is still the focused element before drawing the ring.
+  const focusedElement = useRef<Element | null>(null);
+  useEffect(() => {
+    if (Platform.OS !== 'web' || unavailable) return;
+    setFocused(focusedElement.current !== null && focusedElement.current === document.activeElement);
+  }, [unavailable]);
   const labelColour = unavailable ? palette.muted : labelColours[tone];
   const iconMark = icon ? <Icon name={icon} size={20} color={labelColour} /> : null;
   return (
@@ -69,7 +76,10 @@ export function Button({
       aria-busy={busy}
       disabled={unavailable}
       onPress={onPress}
-      onFocus={() => setFocused(true)}
+      onFocus={() => {
+        if (Platform.OS === 'web') focusedElement.current = document.activeElement;
+        setFocused(true);
+      }}
       onBlur={() => setFocused(false)}
       onPressIn={() => setPressed(true)}
       onPressOut={() => setPressed(false)}
@@ -80,7 +90,7 @@ export function Button({
         toneStyles[tone],
         pressed && pressedStyles[tone],
         unavailable && styles.unavailable,
-        focused && (onDark ? focusStyles.ringOnDark : focusStyles.ring),
+        focused && !unavailable && (onDark ? focusStyles.ringOnDark : focusStyles.ring),
       ]}
     >
       {iconPosition === 'leading' ? iconMark : null}

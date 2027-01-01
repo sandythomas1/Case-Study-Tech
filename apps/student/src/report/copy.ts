@@ -30,8 +30,8 @@ export const reportCopy = {
   W5: 'Session complete',
   // settled: F-18
   W6: 'A moment for reflection.',
-  // settled: F-18
-  W7: 'Your complete conversation is being reviewed against the six fixed categories. No score is shown until a complete report is ready.',
+  // approved — owner, 2026-12-19 (Issue 228): says how long it takes and what to do meanwhile
+  W7: 'Your conversation is being reviewed against the six fixed categories. This can take a minute or two. Keep this page open.',
   // settled: F-20 (D-30 placeholder)
   W8: 'Overall weighted score',
   // settled: F-20 shows "{display} /5"; approved — owner decision 7: how it is spoken
@@ -142,8 +142,9 @@ export const reportCopy = {
   // approved — owner decision 7
   W55: (specVersion: string, approved: boolean, scoringVersion: string) =>
     `Rubric version ${specVersion} (${approved ? 'approved' : 'draft'}) · Scoring rules version ${scoringVersion}`,
-  // approved — owner decision 7
-  W56: (turns: number) => `Based on ${turns === 1 ? '1 turn' : `${turns} turns`} of your conversation`,
+  // approved — owner, 2026-12-19 (Issue 247): both speakers' messages count here, while a quote's turn
+  // label counts one speaker's
+  W56: (messages: number) => `Based on ${messages === 1 ? '1 message' : `${messages} messages`} in your conversation`,
   // approved — owner decision 5
   W57: (model: string) => `Feedback written by AI (${model})`,
   // settled: APP (EDUCATIONAL_BOUNDARY); P ETH-1. Reused, never forked.
