@@ -43,6 +43,30 @@ Synthetic-fixture job with the other `scripts/ci/tests`. It is the only workflow
 secret, `PROJECT_BOARD_TOKEN`, and its job token gets `contents: read` and `issues: write`. Rules,
 failure messages and the token setup: [PROJECT_BOARD.md §6](PROJECT_BOARD.md#6-board-sync-done-in-dev-is-automatic).
 
+## Release builds
+
+`.github/workflows/release-builds.yml` (#69) is not a check. It runs on every push to `staging`, and on
+demand (**Actions → Release builds → Run workflow**) with `staging` selected. Both jobs skip any other
+branch, so a release artifact never comes from unreviewed code. It produces two artifacts, kept for 14 days:
+
+- `student-web-<sha>`: the web production build (`npm run export:web`), after the vendor check and a
+  secret scan.
+- `student-android-unsigned-<sha>`: an **unsigned** Android App Bundle. After `expo prebuild`,
+  `scripts/ci/release_build_checks.py unsign` removes the template's debug signing from the release
+  build type. `pin-gradle` pins the Gradle distribution's sha256, `gradlew bundleRelease` builds the
+  bundle, and `assert-unsigned` fails the job if it carries any signature before upload. Secret scans
+  cover the generated native sources and the bundled JavaScript.
+
+It reads no secret and gets no cloud identity. Its token is `contents: read`, every action is pinned by
+SHA, and it uses no dependency cache. It deploys and publishes nothing (AG-9). The owner signs the
+bundle outside CI with a key that never enters the repository
+([release checklist](release/release-checklist.md#signing-the-android-bundle)).
+`scripts/ci/tests/test_release_build_checks.py` tests the guard and these workflow invariants.
+
+The build needs two **repository variables** (public client configuration, not secrets):
+`EXPO_PUBLIC_API_URL` and `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID`. Without them, both jobs stop at the first
+step with a message that names the missing variable.
+
 ## Tools and their records
 
 | Tool | Pin | Record |
@@ -53,6 +77,8 @@ failure messages and the token setup: [PROJECT_BOARD.md §6](PROJECT_BOARD.md#6-
 | zizmor | 1.32.0, hashed requirements file | [ci-tool-zizmor.md](decisions/ci-tool-zizmor.md) |
 | Dependabot version updates | GitHub service; config in `.github/dependabot.yml` | [ci-tool-dependabot.md](decisions/ci-tool-dependabot.md) |
 | google-github-actions/auth (deploy only) | v3.0.0 by commit SHA | [ci-tool-google-github-actions-auth.md](decisions/ci-tool-google-github-actions-auth.md) |
+| actions/upload-artifact (release builds only, proposed) | v7.0.2 by commit SHA | [ci-tool-upload-artifact.md](decisions/ci-tool-upload-artifact.md) |
+| Gradle 9.4.1 and runner JDK 21 (release builds only, proposed) | distribution sha256 pinned by `release_build_checks.py pin-gradle` | [ci-tool-gradle.md](decisions/ci-tool-gradle.md) |
 
 A new CI tool is judged by the data it sees. It needs an owner decision (ARCHITECTURE §8) and a
 record in `docs/decisions/`.
@@ -105,6 +131,11 @@ In **Settings → Rules → Rulesets**, for each of the `dev`, `staging` and `ma
    the gitleaks config and the fixture allowlist), `scripts/ci/`, `.gitattributes` and any
    gitleaks file. GitHub *enforces* that review only once this setting is on.
 
+For the release builds (#69): in **Settings → Secrets and variables → Actions → Variables**, add the
+repository variables `EXPO_PUBLIC_API_URL` (the accounts gateway URL) and
+`EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` (the public web OAuth client ID). Both are public values, so don't
+store them as secrets.
+
 ## Secret scan hardening
 
 `scripts/ci/run-gitleaks.sh` runs every scan:
@@ -114,6 +145,12 @@ In **Settings → Rules → Rulesets**, for each of the `dev`, `staging` and `ma
   `.gitleaks.toml` planted elsewhere is ignored.
 - `--gitleaks-ignore-path .github/.gitleaksignore` is the only intended ignore file.
   `--ignore-gitleaks-allow` disables inline `gitleaks:allow` comments.
+- It fails when gitleaks logs an error, because gitleaks can stop partway through the history and
+  still exit 0 (#23).
+- It can't see a Google key inside a compiled Android or iOS bundle. The gitleaks rule needs a quote,
+  space or line end after the key, and Hermes packs strings with nothing between them.
+  `scripts/ci/check_client_vendor_free.py` covers that case by matching the credential's own shape in
+  every exported bundle (#23).
 - It refuses to scan if a `.gitleaksignore` exists at the scan root, because gitleaks 8.30.1
   still reads that file. The synthetic-fixture check also fails on any tracked `.gitleaks.toml` or
   `.gitleaksignore` outside `.github/`.

@@ -55,6 +55,8 @@ type Capture = { stream: StreamLike; context: AudioContextLike; nodes: NodeLike[
 export function createLiveVoice(deps: LiveVoiceDeps): VoicePort {
   let capture: Capture | undefined;
   let opening: Promise<Capture> | undefined;
+  // Counts release() calls, so a microphone that opens after one is turned off at once.
+  let releases = 0;
   let muted = false;
   // The current listen and playback, so release() and Mute can stop them.
   let onFrame: ((frame: Float32Array) => void) | undefined;
@@ -70,26 +72,40 @@ export function createLiveVoice(deps: LiveVoiceDeps): VoicePort {
 
   async function open(): Promise<Capture> {
     if (capture) return capture;
-    opening ??= (async () => {
+    const asked = releases;
+    const mine = (opening ??= (async () => {
       const stream = await deps.getUserMedia({ audio: MICROPHONE });
+      if (asked !== releases) {
+        for (const track of stream.getTracks()) track.stop();
+        throw new Error('released');
+      }
       for (const track of stream.getTracks()) track.enabled = !muted;
-      const context = deps.createContext();
-      const source = context.createMediaStreamSource(stream);
-      const processor = context.createScriptProcessor(FRAME_SIZE, 1, 1);
-      processor.onaudioprocess = (event) => {
-        if (muted || !onFrame) return;
-        onFrame(downsample(event.inputBuffer.getChannelData(0), context.sampleRate));
-      };
-      source.connect(processor);
-      // A processor only runs while connected. It writes nothing, so nothing is played back.
-      processor.connect(context.destination);
-      capture = { stream, context, nodes: [source, processor] };
-      return capture;
-    })();
+      let context: AudioContextLike | undefined;
+      try {
+        context = deps.createContext();
+        const { sampleRate } = context;
+        const source = context.createMediaStreamSource(stream);
+        const processor = context.createScriptProcessor(FRAME_SIZE, 1, 1);
+        processor.onaudioprocess = (event) => {
+          if (muted || !onFrame) return;
+          onFrame(downsample(event.inputBuffer.getChannelData(0), sampleRate));
+        };
+        source.connect(processor);
+        // A processor only runs while connected. It writes nothing, so nothing is played back.
+        processor.connect(context.destination);
+        capture = { stream, context, nodes: [source, processor] };
+        return capture;
+      } catch (error) {
+        // Nothing holds this microphone yet, so release() could never turn it off.
+        for (const track of stream.getTracks()) track.stop();
+        void context?.close().catch(() => undefined);
+        throw error;
+      }
+    })());
     try {
-      return await opening;
+      return await mine;
     } finally {
-      opening = undefined;
+      if (opening === mine) opening = undefined;
     }
   }
 
@@ -127,9 +143,12 @@ export function createLiveVoice(deps: LiveVoiceDeps): VoicePort {
       const { context } = await open();
       if (context.state === 'suspended') await context.resume();
     } catch {
+      if (signal.aborted) return cancelled;
       // The microphone went away mid-session (#44): the screen offers to retry or continue in text.
       return { kind: 'interrupted' };
     }
+    // Opening can take a while, for example while the browser asks. A turn stopped by then hears nothing.
+    if (signal.aborted) return cancelled;
     const heard = await listen(signal);
     if (heard === 'stopped') return cancelled;
     onSent();
@@ -144,6 +163,7 @@ export function createLiveVoice(deps: LiveVoiceDeps): VoicePort {
     try {
       const context = capture?.context ?? (await open()).context;
       if (context.state === 'suspended') await context.resume();
+      if (signal.aborted) return 'unavailable';
       const samples = pcm16ToFloat32(pcm);
       const buffer = context.createBuffer(1, Math.max(1, samples.length), REPLY_SAMPLE_RATE);
       buffer.copyToChannel(samples, 0);
@@ -204,6 +224,8 @@ export function createLiveVoice(deps: LiveVoiceDeps): VoicePort {
       for (const track of capture?.stream.getTracks() ?? []) track.enabled = !next;
     },
     release() {
+      releases += 1;
+      opening = undefined;
       stopListening?.();
       stopPlayback?.();
       close();

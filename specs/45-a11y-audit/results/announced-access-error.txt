@@ -1,0 +1,4 @@
+focus: heading "We couldn't check your access"
+announced (live regions):
+[|polite] Signing in…
+[alert|assertive] Please try again. If it keeps happening, check your internet connection.

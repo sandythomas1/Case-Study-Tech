@@ -22,9 +22,9 @@ Cloud KMS, where the grader encrypts and the accounts service decrypts.
 ## Prerequisites
 
 - Terraform 1.9+, gcloud authenticated as a project Owner, Python 3.12 and `curl.exe`.
-- `infra/accounts` is applied, so `cst-gateway`, `cst-build` and the gateway
-  `https://accounts-7tnmor5w.uc.gateway.dev` exist. This module reads the two identities as data
-  sources and fails at plan time without them.
+- `infra/accounts` is applied, so `cst-gateway` and the gateway
+  `https://accounts-7tnmor5w.uc.gateway.dev` exist. This module reads `cst-gateway` as a data
+  source and fails at plan time without it.
 - The private state bucket `gs://casestudy-tech-dev-2e03d0-tfstate` exists (`infra/accounts/README.md` step 1).
 - No `.tfvars` file is needed. Every input has a safe default or goes on the command line, and no
   input is a secret.
@@ -61,7 +61,6 @@ terraform -chdir=infra/session-grading plan "-out=bootstrap.tfplan" "-var=sessio
   "-target=google_project_iam_custom_role.agent_platform_invoke" "-target=google_project_iam_custom_role.session" `
   "-target=google_project_iam_custom_role.grading" "-target=google_project_iam_member.agent_platform" `
   "-target=google_project_iam_member.runtime" "-target=google_artifact_registry_repository.practice" `
-  "-target=google_artifact_registry_repository_iam_member.build" `
   "-target=google_secret_manager_secret.state_signing" "-target=google_secret_manager_secret_iam_binding.session"
 terraform -chdir=infra/session-grading apply bootstrap.tfplan
 python infra/session-grading/bootstrap_signing_key.py
@@ -161,7 +160,8 @@ built image without the key. The session service refuses to start without
    calls run behind the gateway. On 2026-12-03 #20 O1 confirmed "CST Budget Monthly" at $25, with
    alerts at 50%, 90% and 100%.
 3. Make sure the key's newest version is base64url text. Step 2 says why: a raw-bytes version from
-   an earlier run stops startup. It prints only a version number.
+   an earlier run stops startup. It prints only a version number. If that number differs from the one in the
+   `CST_STATE_SIGNING_KEY` block of `infra/session-grading/main.tf`, change it there in a reviewed PR before step 6.
 
    ```powershell
    python infra/session-grading/bootstrap_signing_key.py
@@ -177,10 +177,11 @@ built image without the key. The session service refuses to start without
    if ($digest -cne $built.Split('@')[1]) { throw "the registry does not hold that digest" }
    ```
 
-5. Roll the image and the key together. This creates one revision, so the key never meets `hello`:
+5. Roll the image and the key together. This creates one revision, so the key never meets `hello`.
+   Use the version number that step 3 printed, not `latest`:
 
    ```powershell
-   gcloud.cmd run services update session --image=$built --update-secrets=CST_STATE_SIGNING_KEY=session-state-signing-key:latest --region=us-central1 --project=casestudy-tech-dev-2e03d0
+   gcloud.cmd run services update session --image=$built --update-secrets=CST_STATE_SIGNING_KEY=session-state-signing-key:VERSION_FROM_STEP_3 --region=us-central1 --project=casestudy-tech-dev-2e03d0
    ```
 
    If the revision fails to start, Cloud Run keeps serving the previous one. Read its logs for
@@ -427,12 +428,13 @@ plan without it turns live grading off again, which is also the way back (the da
   Terraform no longer changes the running image or the served gateway config. Rerun the checks
   afterwards.
 - **Signing key:** rotation invalidates every signed state in flight. Those sessions take the
-  lost-content path (ARCHITECTURE flow 8). To rotate, run `bootstrap_signing_key.py`, then roll a
-  new session revision, because Cloud Run resolves `latest` when an instance starts:
-  `gcloud.cmd run services update session --update-labels=key-rotation=YYYYMMDD --region=us-central1 --project=casestudy-tech-dev-2e03d0`.
-  A deploy will not do it, because it rolls only a changed image. The next `infra/session-grading`
-  plan shows that label's removal; apply it or leave it. Disable the old
-  version once the longest session time limit has passed.
+  lost-content path (ARCHITECTURE flow 8). To rotate, run `bootstrap_signing_key.py`, note the new
+  number with `gcloud.cmd secrets versions list session-state-signing-key --project=casestudy-tech-dev-2e03d0`,
+  change it in the `CST_STATE_SIGNING_KEY` block of `infra/session-grading/main.tf` in a reviewed PR
+  (#104), then plan and apply with the live values. A new version changes nothing until then, and a
+  deploy will not do it, because it rolls only a changed image. Check that the serving revision names the
+  new number, as in [the key rotation runbook](key-rotation.md), and disable the old version once the
+  longest session time limit has passed.
 - **Removing the services:** both services have `deletion_protection = true`. Set it to false in a
   reviewed change and apply that first, then destroy. A deleted custom role ID can't be reused for
   weeks, so leave the roles in place unless they are truly retired.

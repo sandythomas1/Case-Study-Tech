@@ -1,0 +1,29 @@
+{
+  "printed": 1,
+  "requestsDuringExport": 0,
+  "downloads": [],
+  "results": {
+    "Letter": {
+      "bytes": 42724,
+      "header": "%PDF-",
+      "pages": 2,
+      "fonts": {
+        "Segoe UI": 3123
+      },
+      "sectionBreakInside": [
+        "avoid"
+      ]
+    },
+    "A4": {
+      "bytes": 42684,
+      "header": "%PDF-",
+      "pages": 2,
+      "fonts": {
+        "Segoe UI": 3123
+      },
+      "sectionBreakInside": [
+        "avoid"
+      ]
+    }
+  }
+}

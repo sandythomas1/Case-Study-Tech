@@ -1,0 +1,29 @@
+# sign-in (desktop 1280x800)
+
+## Chromium accessibility tree (CDP; honours inert)
+- RootWebArea "CaseStudy Tech" [focusable, focused]
+  - main
+    - text: CaseStudy Tech
+    - heading "Sign in to CaseStudy Tech" [focusable, level=1]
+      - text: Sign in to CaseStudy Tech
+    - text: A space to practice counseling with simulated clients. Reflect on your skills before working with real people.
+    - button "Continue with Google (test stub)" [invalid=false, focusable]
+      - text: Continue with Google (test stub)
+    - text: Use your university Google account. Google confirms who you are.
+    - text: First time here? After you sign in, you'll request access. You can start once it's approved.
+    - text: For education and practice only.
+    - text: CaseStudy Tech doesn't serve real clients, diagnose, recommend treatment, or provide emergency services. It doesn't conduct a validated suicide-risk assessment, certify competence, or replace a licensed instructor 
+
+## Live regions
+(none)
+
+## Unnamed controls
+(none)
+
+## Playwright ariaSnapshot (does not honour inert)
+- main:
+  - text: CaseStudy Tech
+  - heading "Sign in to CaseStudy Tech" [level=1]
+  - text: A space to practice counseling with simulated clients. Reflect on your skills before working with real people.
+  - button "Continue with Google (test stub)"
+  - text: Use your university Google account. Google confirms who you are. First time here? After you sign in, you'll request access. You can start once it's approved. For education and practice only. CaseStudy Tech doesn't serve real clients, diagnose, recommend treatment, or provide emergency services. It doesn't conduct a validated suicide-risk assessment, certify competence, or replace a licensed instructor or supervisor.

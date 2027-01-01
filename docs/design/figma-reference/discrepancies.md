@@ -117,6 +117,7 @@ numbers come from the owning Issue.
 | Id | Where | Evidence | Decision owner | Status |
 |---|---|---|---|---|
 | D-39 | Voice session side panel, history, leave dialog | "Audio and conversation are temporary. Only scores are retained." "Review retained scores without transcripts…" "Only overall and category scores are kept." These match SDD v1.0 (RC-03, RC-04). The owner's transcript-storage decision (`docs/decisions/transcript-storage.md`) will change them when its SDD change note lands. Until then SDD v1.0 holds. The first-use notice about saved transcripts and any saved-transcript screen have no Issue | Owner (SDD change note); screens unowned — needs Issue | Open. Build the SDD v1.0 words for now |
+| D-40 | Grading in progress: body text | Capture `*-18` says "Your complete conversation is being reviewed against the six fixed categories. No score is shown until a complete report is ready." The app says "Your conversation is being reviewed against the six fixed categories. This can take a minute or two. Keep this page open." No score is still shown before the report (SES-7) | Owner | Decided 2026-12-19 (#228): the app's wording stands |
 
 ## (f) Approved differences and links from the fidelity audit (#60)
 
@@ -126,15 +127,15 @@ or owned by another Issue. Do not "fix" them back to the prototype.
 
 | Id | Where | Evidence | Decision owner | Status |
 |---|---|---|---|---|
-| D-40 | Grading failed: no "Retry grading" (F-5) | The prototype offers "Retry grading". The session service claims the session before grading, so a second end can't regrade, and the card offers "Start a new practice" instead. Capture `*-19` | #68 (R7) | Accepted, UX review 2026-12-14 |
-| D-41 | Failed report with `retry_grading` (F-6) | "Try again" would open the pending view with no request behind it. No service sends `retry_grading` in the MVP, so the state can't be reached | #38 follow-up, if a regrade route is ever added | Accepted for the MVP (unreachable), UX review 2026-12-14 |
-| D-42 | Conduct ended: "Return to scenarios" (F-9) | The button is the teal primary, not the prototype's rose. The danger tone is kept for destructive actions, such as Delete account. Capture `*-16` | Owner, 2026-12-14 | Approved difference |
-| D-43 | Session header (F-11) | The header shows the client's avatar and name, the timer and an outlined End session, where the prototype shows the brand, a centred timer and a quiet red link. Captures `*-08` to `*-11`, `*-17` | #43, #58; owner, 2026-12-14 | Approved difference |
-| D-44 | Library client names (F-12) | The client names follow the scenario configs (routine intake is Jordan), so they are swapped against the prototype. Capture `*-03` | #27; owner, 2026-12-14 | Approved difference |
-| D-45 | Text session turn labels (F-10) | Turns are counted per exchange ("You · turn 1", "Jordan · turn 1"), where the prototype counts messages. Capture `*-17` | #216 | Linked, open |
-| D-46 | Grading screen in the live flow (F-1) | After End session the session screen stays, with "Ending session…", until the report arrives. The grading screen shows only for a delivered `pending` report. Capture `*-18` | #228 | Linked, open |
-| D-47 | Educational boundary | The boundary shows only on sign-in (as a footer) and in the report. The prototype's "What this is not" card and the boundary on other screens are missing. This is a gap against policy ETH-1, not an accepted difference: #30 must close it before the release gate (#70). Captures `*-01`, `*-20` | #30 (ETH-1) | Linked, open |
-| D-48 | Crisis screens | Crisis preparation before and after the opt-in and the crisis report are switched off in the MVP (CD-6). Captures `*-05`, `*-06`, `*-22` | #34 (CD-6) | Linked, approved difference for the MVP |
+| D-41 | Grading failed: no "Retry grading" (F-5) | The prototype offers "Retry grading". The session service claims the session before grading, so a second end can't regrade, and the card offers "Start a new practice" instead. Capture `*-19` | #68 (R7) | Accepted, UX review 2026-12-14 |
+| D-42 | Failed report with `retry_grading` (F-6) | "Try again" would open the pending view with no request behind it. No service sends `retry_grading` in the MVP, so the state can't be reached | #38 follow-up, if a regrade route is ever added | Accepted for the MVP (unreachable), UX review 2026-12-14 |
+| D-43 | Conduct ended: "Return to scenarios" (F-9) | The button is the teal primary, not the prototype's rose. The danger tone is kept for destructive actions, such as Delete account. Capture `*-16` | Owner, 2026-12-14 | Approved difference |
+| D-44 | Session header (F-11) | The header shows the client's avatar and name, the timer and an outlined End session, where the prototype shows the brand, a centred timer and a quiet red link. Captures `*-08` to `*-11`, `*-17` | #43, #58; owner, 2026-12-14 | Approved difference |
+| D-45 | Library client names (F-12) | The client names follow the scenario configs (routine intake is Jordan), so they are swapped against the prototype. Capture `*-03` | #27; owner, 2026-12-14 | Approved difference |
+| D-46 | Text session turn labels (F-10) | Turns are counted per exchange ("You · turn 1", "Jordan · turn 1"), where the prototype counts messages. Capture `*-17` | #216 | Resolved by #216 (2026-12-19): the report now counts turns the same way, so the count per exchange stands |
+| D-47 | Grading screen in the live flow (F-1) | After End session the session screen stays, with "Ending session…", until the report arrives. The grading screen shows only for a delivered `pending` report. Capture `*-18` | #228 | Resolved by #228 (2026-12-19): the grading screen shows from End session until the report arrives |
+| D-48 | Educational boundary | The boundary shows only on sign-in (as a footer) and in the report. The prototype's "What this is not" card and the boundary on other screens are missing. This is a gap against policy ETH-1, not an accepted difference: #30 must close it before the release gate (#70). Captures `*-01`, `*-20` | #30 (ETH-1) | Linked, open |
+| D-49 | Crisis screens | Crisis preparation before and after the opt-in and the crisis report are switched off in the MVP (CD-6). Captures `*-05`, `*-06`, `*-22` | #34 (CD-6) | Linked, approved difference for the MVP |
 
 Fixed in #60: the Preview notice wording (F-2, owner wording, 2026-12-14), the Account layout with no
 identity (F-4, owner, 2026-12-14), the web header and the mobile tab icons (F-3), Export as the leave

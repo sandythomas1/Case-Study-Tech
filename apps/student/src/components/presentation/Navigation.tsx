@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Platform, Pressable, StyleSheet, Text, View, type ColorValue } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, View, type ColorValue, type GestureResponderEvent } from 'react-native';
 import { layout } from '../../theme/layout';
 import { palette } from '../../theme/palette';
 import { radii } from '../../theme/radii';
@@ -10,6 +10,8 @@ import { focusStyles } from '../foundation';
 export type HeaderTab = {
   key: string;
   label: string;
+  // The page's address. A browser follows Enter only on a link that has one.
+  href: string;
   // This tab's page is the one showing.
   current: boolean;
   onPress(): void;
@@ -31,15 +33,23 @@ export function HeaderTabs({ label, items }: HeaderTabsProps) {
   );
 }
 
-function HeaderTabLink({ label, current, onPress }: Omit<HeaderTab, 'key'>) {
+function HeaderTabLink({ label, href, current, onPress }: Omit<HeaderTab, 'key'>) {
   const [focused, setFocused] = useState(false);
   const web = Platform.OS === 'web';
+  // React Native's props omit href, but the web build passes it through. The press is always handled
+  // here: letting the browser follow the address would reload the app and sign out.
+  const address: object = web ? { href } : {};
+  const open = (event: GestureResponderEvent) => {
+    if (web) event.preventDefault();
+    onPress();
+  };
   return (
     <Pressable
       accessibilityRole={web ? 'link' : 'button'}
+      {...address}
       aria-current={web && current ? 'page' : undefined}
       accessibilityState={web ? undefined : { selected: current }}
-      onPress={onPress}
+      onPress={open}
       onFocus={() => setFocused(true)}
       onBlur={() => setFocused(false)}
       style={[styles.tab, current && styles.currentTab, focused && focusStyles.ring]}

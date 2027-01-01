@@ -1,0 +1,106 @@
+# Release builds of the student app (#69): a web production build and an UNSIGNED Android release
+# bundle (AAB). Nothing here deploys or publishes (AG-9). The owner signs the AAB later with a key
+# that never enters this repository or this workflow; see docs/release/release-checklist.md.
+# Both jobs run only for the protected staging branch, so an artifact can't come from unreviewed code.
+name: Release builds
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [staging]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-builds-${{ github.ref }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  # Public client configuration (not secrets): repository variables set by the owner.
+  EXPO_PUBLIC_API_URL: ${{ vars.EXPO_PUBLIC_API_URL }}
+  EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID: ${{ vars.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID }}
+  EXPO_NO_DOTENV: '1'
+  CI: '1'
+
+jobs:
+  web:
+    name: Web production build
+    if: github.ref == 'refs/heads/staging'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: apps/student
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # No dependency cache: a release build must not restore a cache another run could have written.
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+      - name: Require the public client configuration
+        run: python3 -I "$GITHUB_WORKSPACE/scripts/ci/release_build_checks.py" require-config
+      - run: npm ci
+      - run: npm run export:web
+      - name: No speech vendor host, SDK or public key in the client (#20 T1)
+        run: python3 -I "$GITHUB_WORKSPACE/scripts/ci/check_client_vendor_free.py"
+      - name: Install gitleaks
+        run: bash "$GITHUB_WORKSPACE/scripts/ci/install-gitleaks.sh"
+      - name: Secret scan of the web build
+        run: bash "$GITHUB_WORKSPACE/scripts/ci/run-gitleaks.sh" dir "$GITHUB_WORKSPACE/apps/student/dist/web"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: student-web-${{ github.sha }}
+          path: apps/student/dist/web
+          retention-days: 14
+          if-no-files-found: error
+
+  android:
+    name: Android release bundle (unsigned)
+    if: github.ref == 'refs/heads/staging'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: apps/student
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+      - name: Require the public client configuration
+        run: python3 -I "$GITHUB_WORKSPACE/scripts/ci/release_build_checks.py" require-config
+      - run: npm ci
+      - name: Generate the native Android project
+        run: npx expo prebuild --platform android --no-install
+      - name: Remove release signing (the bundle stays unsigned)
+        run: python3 -I "$GITHUB_WORKSPACE/scripts/ci/release_build_checks.py" unsign android/app/build.gradle
+      - name: Pin the Gradle distribution checksum
+        run: python3 -I "$GITHUB_WORKSPACE/scripts/ci/release_build_checks.py" pin-gradle android/gradle/wrapper/gradle-wrapper.properties
+      - name: Build the release bundle
+        working-directory: apps/student/android
+        run: |
+          export JAVA_HOME="$JAVA_HOME_21_X64"
+          ./gradlew --no-daemon bundleRelease
+      - name: Prove the bundle carries no signature
+        run: python3 -I "$GITHUB_WORKSPACE/scripts/ci/release_build_checks.py" assert-unsigned android/app/build/outputs/bundle/release/app-release.aab
+      - name: Install gitleaks
+        run: bash "$GITHUB_WORKSPACE/scripts/ci/install-gitleaks.sh"
+      - name: Secret scan of the generated native project
+        run: bash "$GITHUB_WORKSPACE/scripts/ci/run-gitleaks.sh" dir "$GITHUB_WORKSPACE/apps/student/android/app/src"
+      - name: Secret scan of the bundled JavaScript and assets
+        run: bash "$GITHUB_WORKSPACE/scripts/ci/run-gitleaks.sh" dir "$GITHUB_WORKSPACE/apps/student/android/app/build/generated/assets"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: student-android-unsigned-${{ github.sha }}
+          path: apps/student/android/app/build/outputs/bundle/release/app-release.aab
+          retention-days: 14
+          if-no-files-found: error

@@ -1,0 +1,28 @@
+# session-waiting (desktop 1280x800)
+
+## Chromium accessibility tree (CDP; honours inert)
+- RootWebArea "A moment for reflection. · CaseStudy Tech" [focusable, focused]
+  - main
+    - text: Preparing your feedback.
+    - region "A moment for reflection." [focusable]
+      - text: SESSION COMPLETE
+      - heading "A moment for reflection." [focusable, focused, level=1]
+        - text: A moment for reflection.
+      - text: Your conversation is being reviewed against the six fixed categories. This can take a minute or two. Keep this page open.
+      - status [live=polite]
+        - text: Preparing your feedback.
+
+## Live regions
+status live=polite
+
+## Unnamed controls
+(none)
+
+## Playwright ariaSnapshot (does not honour inert)
+- main:
+  - text: Preparing your feedback.
+  - region "A moment for reflection.":
+    - text: Session complete
+    - heading "A moment for reflection." [level=1]
+    - text: Your conversation is being reviewed against the six fixed categories. This can take a minute or two. Keep this page open.
+    - status: Preparing your feedback.

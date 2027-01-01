@@ -1,0 +1,60 @@
+{
+  "state": "account-delete-dialog",
+  "size": "desktop",
+  "violations": [
+    {
+      "id": "region",
+      "impact": "moderate",
+      "help": "All page content should be contained by landmarks",
+      "tags": [
+        "cat.keyboard",
+        "best-practice",
+        "RGAAv4",
+        "RGAA-9.2.1"
+      ],
+      "aa": false,
+      "nodes": [
+        {
+          "target": "#root > .r-13awgt0.css-g5y9jx > .r-13awgt0.css-g5y9jx > .r-13awgt0.css-g5y9jx > .r-1p0dtai.r-1d2f490.r-zchlnj > .r-13awgt0.css-g5y9jx > .r-13awgt0.css-g5y9jx > .r-13awgt0.css-g5y9jx > .r-1p0dtai.r-zchlnj.r-1d2f490",
+          "html": "<div class=\"css-g5y9jx r-1p0dtai r-zchlnj r-1d2f490\" style=\"pointer-events: auto; border-top-width: 1px; background-color: rgb(255, 255, 255); border-color: rgb",
+          "summary": "Fix any of the following: Some page content is not contained by landmarks"
+        }
+      ]
+    }
+  ],
+  "incomplete": [
+    {
+      "id": "color-contrast",
+      "impact": "serious",
+      "help": "Elements must meet minimum color contrast ratio thresholds",
+      "tags": [
+        "cat.color",
+        "wcag2aa",
+        "wcag143",
+        "TTv5",
+        "TT13.c",
+        "EN-301-549",
+        "EN-9.1.4.3",
+        "ACT",
+        "RGAAv4",
+        "RGAA-3.2.1"
+      ],
+      "aa": true,
+      "nodes": [
+        {
+          "target": ".r-vo4d95 > .r-vrz42v.r-10txa2i.r-1i10wst",
+          "html": "<div dir=\"auto\" class=\"css-146c3p1 r-10txa2i r-zmvnz r-1i10wst r-16dba41 r-vrz42v\">You are signed in with your Google account. You can sign out on this device o",
+          "summary": "Fix any of the following: Element's background color could not be determined because it partially overlaps other elements"
+        },
+        {
+          "target": ".r-y11fw4 > .r-vrz42v.r-10txa2i.r-1i10wst",
+          "html": "<div dir=\"auto\" class=\"css-146c3p1 r-10txa2i r-zmvnz r-1i10wst r-16dba41 r-vrz42v\">Your account and saved scores will be permanently deleted within 30 days. Thi",
+          "summary": "Fix any of the following: Element's background color could not be determined because it partially overlaps other elements"
+        }
+      ]
+    }
+  ],
+  "passes": 35,
+  "version": "4.11.0",
+  "small": []
+}

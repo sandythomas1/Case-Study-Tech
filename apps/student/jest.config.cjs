@@ -5,6 +5,9 @@
 // The globs are relative (no <rootDir>) because Jest keeps a backslash before a dot-folder on
 // Windows, so a <rootDir> glob matches nothing when the checkout sits under a folder like `.claude`.
 module.exports = {
+  // The first test to render the app's routes also compiles all of them. With a cold cache, as after
+  // `npm ci`, that took 8 to 9 seconds, over the default limit of 5 (#269).
+  testTimeout: 20000,
   projects: [
     {
       displayName: 'native',

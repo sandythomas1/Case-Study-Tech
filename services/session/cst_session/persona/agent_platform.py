@@ -86,10 +86,23 @@ class SystemInstruction(_Request):
     parts: list[Part] = Field(min_length=1, max_length=1)
 
 
+# Thought tokens count toward the output cap. At the old 400 with the default
+# thinking level, thinking used up the budget and replies stopped mid-sentence
+# (#265); the conduct probe on the same model saw default thinking use up to
+# 968 tokens. LOW thinking, as the conduct check uses, is faster and leaves the
+# rest of 1024 for a reply the prompts keep to one to three sentences.
+MAX_OUTPUT_TOKENS: Final = 1024
+
+
+class ThinkingConfig(_Request):
+    thinkingLevel: Literal["LOW"] = "LOW"
+
+
 class GenerationConfig(_Request):
     candidateCount: Literal[1] = 1
-    maxOutputTokens: Literal[400] = 400
+    maxOutputTokens: Literal[1024] = MAX_OUTPUT_TOKENS
     temperature: float = 0.8
+    thinkingConfig: ThinkingConfig = ThinkingConfig()
 
 
 class GenerateContentRequest(_Request):
@@ -270,6 +283,28 @@ def _parse_reply(raw: bytes) -> tuple[PersonaFailure | None, str]:
             return PersonaFailure.BAD_REPLY, ""
         texts.append(text)
     joined = "".join(texts).strip()
+    if candidate["finishReason"] == "MAX_TOKENS":
+        joined = complete_sentences(joined)
     if not joined:
         return PersonaFailure.BAD_REPLY, ""
     return None, joined
+
+
+# A sentence ends at . ! ? or …, then any closing quotes or brackets, then a
+# space or the end of the text. The period after a title ("Dr. Lee") is not an
+# end, so a cut reply never stops at "I saw Dr." (QA, #265).
+_TITLES: Final = ("Mr", "Mrs", "Ms", "Dr", "Prof", "St")
+_NOT_AFTER_TITLE = "".join(rf"(?<!\b{title})" for title in _TITLES)
+_SENTENCE_END = re.compile(
+    rf"(?:[!?\u2026]|{_NOT_AFTER_TITLE}\.)[\"'\u201d\u2019)\]]*(?=\s|$)"
+)
+
+
+def complete_sentences(text: str) -> str:
+    """``text`` up to its last complete sentence, or ``""`` if it has none (#265).
+
+    Used only on a reply cut off at the output cap, so the student never sees a
+    half sentence. An empty result becomes the retryable ``bad_reply`` failure.
+    """
+    ends = [match.end() for match in _SENTENCE_END.finditer(text)]
+    return text[: ends[-1]].rstrip() if ends else ""

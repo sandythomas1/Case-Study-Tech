@@ -2,6 +2,7 @@ import { useContext, useEffect, useRef, useState, useSyncExternalStore } from 'r
 import { ActivityIndicator, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AccountActions } from '../account/AccountActions';
+import { AdminEntry } from '../admin/AdminEntry';
 import { session } from '../auth/runtime';
 import type { AccessNotice, AccessState } from '../auth/session';
 import { Banner } from '../components/Banner';
@@ -114,7 +115,7 @@ export function AccessScreen() {
   const showNotice = notice && view !== 'checking' && view !== 'error';
 
   return (
-    <SafeAreaView style={pageStyles.safeArea} edges={['top', 'left', 'right', 'bottom']}>
+    <SafeAreaView role="main" style={pageStyles.safeArea} edges={['top', 'left', 'right', 'bottom']}>
       <ScrollView contentContainerStyle={pageStyles.scroll}>
         <View style={pageStyles.content}>
           <Brand name={productName} />
@@ -159,6 +160,8 @@ export function AccessScreen() {
               />
             </View>
           ) : null}
+          {/* The admin with no approved record reaches the queue from here (#76, O1). */}
+          {view !== 'checking' ? <AdminEntry /> : null}
           <View style={styles.account}>
             <Text role="heading" aria-level={2} style={[typeFor('h2', mode), styles.accountHeading]}>
               {accessCopy.accountHeading}

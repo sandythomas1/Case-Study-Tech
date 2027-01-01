@@ -126,6 +126,13 @@ describe("the export page", () => {
     for (const control of [copy.W59, copy.W60, copy.W61, copy.W62, copy.W63]) expect(page).not.toContain(control);
   });
 
+  it.each([
+    [1, "Based on 1 message in your conversation"],
+    [2, "Based on 2 messages in your conversation"],
+  ])("counts the conversation's messages: %i", (turn_count, line) => {
+    expect(pageText(reportDocumentHtml({ ...report, turn_count }, names)).split("\n")).toContain(line);
+  });
+
   it("escapes every value from the report, so report text can't become markup", () => {
     const hostile = '<script>alert("x")</script><img src=x onerror=alert(1)>';
     const tampered: NarrativeReport = {

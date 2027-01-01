@@ -80,6 +80,9 @@ export function VoiceSession(props: VoiceSessionProps) {
     };
   }, []);
 
+  // Each session starts unmuted, as its button says. The adapter outlives a session that ended muted.
+  useEffect(() => voice.setMuted(false), [voice]);
+
   // The device's connection, as text mode reads it (#32). Offline holds listening as Mute does.
   const offline = useConnectivity().online === false;
 
@@ -294,9 +297,7 @@ export function VoiceSession(props: VoiceSessionProps) {
                 {showsEnd ? (
                   <Button
                     ref={endButton}
-                    label={phase === 'ending' ? sessionCopy.end.busy : sessionCopy.end.label}
-                    busy={phase === 'ending'}
-                    announceLabel
+                    label={sessionCopy.end.label}
                     fill={mode !== 'wide'}
                     disabled={phase === 'sending'}
                     onPress={() => props.onEnd(endButton)}
@@ -422,7 +423,9 @@ function SideCard({ request }: { request: StartRequest }) {
 }
 
 const styles = StyleSheet.create({
-  body: { flex: 1, width: '100%' },
+  // Fills the space under the header from a fixed 0 px basis, so inside the web session screen,
+  // which scrolls when short (#45), the stage keeps scrolling on its own and the controls stay put.
+  body: { flexGrow: 1, flexShrink: 1, flexBasis: 0, width: '100%' },
   columns: { flex: 1, width: '100%' },
   columnsWide: {
     flexDirection: 'row',

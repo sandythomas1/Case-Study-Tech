@@ -19,6 +19,7 @@ from .domain import (
     Tokens,
     Unavailable,
 )
+from .google_credential import check_nonce
 
 # RFC 5321 path limit and a generous display-name bound. Longer claims are
 # rejected rather than truncated, so a stored value is always the real one.
@@ -148,13 +149,16 @@ class FirebaseIdentity:
         except (httpx.HTTPError, ValueError, TypeError):
             raise Unavailable() from None
 
-    def exchange(self, credential: str) -> Tokens:
+    def exchange(self, credential: str, nonce: str | None = None) -> Tokens:
+        # Checked on the same string that is sent on, so Google's signature covers what was read.
+        check_nonce(credential, nonce)
+        post_body = {"id_token": credential, "providerId": "google.com"}
+        if nonce is not None:
+            post_body["nonce"] = nonce
         data = self._tokens(
             "https://identitytoolkit.googleapis.com/v1/accounts:signInWithIdp",
             json={
-                "postBody": urlencode(
-                    {"id_token": credential, "providerId": "google.com"}
-                ),
+                "postBody": urlencode(post_body),
                 "requestUri": self.request_uri,
                 "returnSecureToken": True,
             },
@@ -181,6 +185,13 @@ class FirebaseIdentity:
             )
         except (KeyError, ValueError, TypeError, ValidationError):
             raise Unavailable() from None
+
+
+class FirebaseUsers:
+    """Disables and deletes users, for the deletion job only (#104). It needs no API key."""
+
+    def __init__(self, app: App) -> None:
+        self.app = app
 
     def disable(self, uid: str) -> None:
         try:

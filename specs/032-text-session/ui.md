@@ -60,8 +60,8 @@ recommendations the sources leave open.
 | Turn limit reached | The composer is replaced by a warning `Banner`: "This conversation has reached its message limit." Body: "Your last message wasn't sent. End the session when you're ready." | End session only | End session |
 | Lost (persona failure, invalid state) | The thread and timer go, and End session is removed (D-5). An amber card (`*-13`). Eyebrow: "Attempt interrupted". h2: "This attempt can't continue and won't be scored." Body: "Something went wrong and the conversation was lost. Nothing from it was scored or saved. You can start again with a new conversation." It never names a cause | "Start a new text session" (primary), "Back to library" (quiet) | h2 |
 | New session after a loss | Starting, then Active as above, for the same scenario with this visit's opt-in. A `Notice` (kind `neutral`) at the top of the thread for the whole session: "This is a new conversation. The incomplete attempt was not scored." The capture draws it in amber, but `content` is reserved for scenario content notices. If this start fails or is refused, use the start rows above | As Active | The message box. The notice is announced politely |
-| Ending (student) | Composer read-only, timer still running | End session busy, label "Ending session…" (`announceLabel`) | Stays on End session |
-| Ending (time limit) | Timer reads 00:00. The composer is replaced by "Time's up. You can't send more messages." | none | The time-up announcement below |
+| Ending (student) | Since #228: the waiting screen (W5 to W7 and W10 in `specs/38-report-screen/ui.md`) covers everything. The conversation is kept out of sight, and the timer is removed | none. On web a reload asks first | The waiting heading |
+| Ending (time limit) | As above (#228) | none. On web a reload asks first | The waiting heading, with the time-up announcement below |
 | Ended by the student | The header keeps the name, with no timer and no End session. Card: h2 "Session ended". Body: "You ended your practice with {name}." Then the paragraph for the end reason the service returned (see "Why the session wasn't scored" below). | "Back to library" (primary), "Practice this scenario again", which goes to Preparation so the notice and any opt-in are shown again | h2 |
 | Ended at the time limit | As above. h2 "Time's up". Body: "Your practice time with {name} is over, and the session has ended." Then the same reason paragraph | As above | h2 |
 | End failed | Error `Banner` above the composer: "We couldn't end the session." Body: "Your conversation is still here. Check your internet connection, then try again." After a time-limit end the composer stays closed. After a student end it stays usable | "Try again". After a student end, End session is enabled again | "Try again" on web. The alert is announced |
@@ -127,10 +127,10 @@ the browser's page cache. The student sees the Lost card ("Attempt interrupted")
 |---|---|---|
 | New client turn | "{name}: {reply}", the full reply, once per turn | Polite. On web this is a hidden live region next to the thread, and on native `announceForAccessibility` queued. The thread itself is named "Practice conversation" (log role) and doesn't announce: the student's own turns, the "replying" row and the empty-state line are never spoken (D-18) |
 | 5 and 2 minutes left | "5 minutes remaining." and "2 minutes remaining." (`SessionTimer` defaults `[300, 120]`, now owned by #32, D-17) | Polite. No change to the clock's look |
-| Time limit | "Time is up. The session has ended." (`SessionTimer` at zero) | Assertive. Then focus moves to "Time's up", which repeats the meaning if a focus change cuts the live region off. Keep the timer mounted showing 00:00 until the ended card renders |
+| Time limit | "Time is up. The session has ended." (`SessionTimer` at zero) | Assertive. Then focus moves to "Time's up", which repeats the meaning if a focus change cuts the live region off. Since #228 the waiting screen replaces the timer at that moment, and on web its own live region says the same words |
 | Lost attempt | The heading, through the focus move | Focus only, with no extra live region |
 | Turn, end or start failures | The banner text (`AlertText`) | Assertive |
-| Starting, "Ending session…", the row-14 note, 200 characters left | The status text | Polite |
+| Starting, "Preparing your feedback." (#228), the row-14 note, 200 characters left | The status text | Polite |
 
 ## Accessibility checklist (WCAG 2.2 AA, ETH-4)
 

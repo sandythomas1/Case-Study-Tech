@@ -56,7 +56,32 @@ export function toSessionCode(
   return allowed.find((code) => code === value);
 }
 
-export type ApiErrorCode = RefusalCode | SessionCode;
+// The admin routes' stable error codes (#73), listed under the one status that carries each. Read
+// only from an admin route (transport.ts). `not_authorized` means "not the admin" and is never an
+// access refusal: a student's access is unchanged by it.
+export const NOT_AUTHORIZED = "not_authorized";
+const adminCodesByStatus = {
+  403: [NOT_AUTHORIZED],
+  404: ["access_request_not_found"],
+  // `account_deletion_pending` here is the target's deletion, not the admin's own (that one is 403).
+  409: ["version_conflict", "invalid_transition", DELETION_PENDING],
+} as const;
+
+type AdminStatus = keyof typeof adminCodesByStatus;
+export type AdminCode = (typeof adminCodesByStatus)[AdminStatus][number];
+
+// Whether an admin route's `status` can carry a code, so the transport reads no other body.
+export const carriesAdminCode = (status: number): status is AdminStatus =>
+  Object.prototype.hasOwnProperty.call(adminCodesByStatus, status);
+
+// The admin code strictly equal to `value` and allowed for `status`, or undefined.
+export function toAdminCode(status: number, value: unknown): AdminCode | undefined {
+  if (!carriesAdminCode(status)) return undefined;
+  const allowed: readonly AdminCode[] = adminCodesByStatus[status];
+  return allowed.find((code) => code === value);
+}
+
+export type ApiErrorCode = RefusalCode | SessionCode | AdminCode;
 
 // An HTTP failure from the accounts or session service. Carries the status and, at most,
 // one allowlisted code; never the response body.
@@ -89,3 +114,8 @@ export const isAccessDenied = (error: unknown) =>
 
 export const isProfileUnusable = (error: unknown) =>
   refusedWith(error, PROFILE_UNUSABLE);
+
+// An admin route refused because the caller is not the admin (#73). Deliberately not part of
+// `isAccessRefused`: it never touches the caller's student access.
+export const isNotAuthorized = (error: unknown) =>
+  error instanceof ApiError && error.status === 403 && error.code === NOT_AUTHORIZED;

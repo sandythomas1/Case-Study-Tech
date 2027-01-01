@@ -1,0 +1,33 @@
+# access-pending (desktop 1280x800)
+
+## Chromium accessibility tree (CDP; honours inert)
+- RootWebArea "Waiting for approval · CaseStudy Tech" [focusable, focused]
+  - main
+    - text: CaseStudy Tech
+    - heading "Waiting for approval" [focusable, focused, level=1]
+      - text: Waiting for approval
+    - text: Your request is waiting for approval. You can close the app and come back later.
+    - button "Check again" [invalid=false, focusable]
+      - text: Check again
+    - heading "Your account" [level=2]
+      - text: Your account
+    - button "Sign out" [invalid=false, focusable]
+      - text: Sign out
+    - button "Delete account" [invalid=false, focusable]
+      - text: Delete account
+
+## Live regions
+(none)
+
+## Unnamed controls
+(none)
+
+## Playwright ariaSnapshot (does not honour inert)
+- main:
+  - text: CaseStudy Tech
+  - heading "Waiting for approval" [level=1]
+  - text: Your request is waiting for approval. You can close the app and come back later.
+  - button "Check again"
+  - heading "Your account" [level=2]
+  - button "Sign out"
+  - button "Delete account"

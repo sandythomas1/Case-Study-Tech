@@ -1,0 +1,30 @@
+# access-denied (desktop 1280x800)
+
+## Chromium accessibility tree (CDP; honours inert)
+- RootWebArea "Access not granted · CaseStudy Tech" [focusable, focused]
+  - main
+    - text: CaseStudy Tech
+    - heading "Access not granted" [focusable, focused, level=1]
+      - text: Access not granted
+    - text: This account doesn't have access to practice sessions. If you think this is a mistake, contact your program administrator.
+    - heading "Your account" [level=2]
+      - text: Your account
+    - button "Sign out" [invalid=false, focusable]
+      - text: Sign out
+    - button "Delete account" [invalid=false, focusable]
+      - text: Delete account
+
+## Live regions
+(none)
+
+## Unnamed controls
+(none)
+
+## Playwright ariaSnapshot (does not honour inert)
+- main:
+  - text: CaseStudy Tech
+  - heading "Access not granted" [level=1]
+  - text: This account doesn't have access to practice sessions. If you think this is a mistake, contact your program administrator.
+  - heading "Your account" [level=2]
+  - button "Sign out"
+  - button "Delete account"

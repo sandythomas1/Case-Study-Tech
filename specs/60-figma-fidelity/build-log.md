@@ -27,7 +27,7 @@
 
 ## Implementation (~15:45)
 - implementer: T1 F-2 copy, T2 F-4 AccountScreen (rows, no identity), T3 F-3 wide-web header (HeaderTabs, nav
-  "Main", 700 px breakpoint `useLayoutMode`), T4 F-7, T5 F-8 amber cards, T6 discrepancies D-40..D-48. App 2297
+  "Main", 700 px breakpoint `useLayoutMode`), T4 F-7, T5 F-8 amber cards, T6 discrepancies D-41..D-49. App 2297
   tests pass, lint/typecheck clean; harness 25 + 24 pass, 81 captures refreshed. Hit turn limit once (continued).
 - Lead: added role="main" to AccountScreen (it left PageFrame; #45 PR #230 puts main on PageFrame, so without this
   Account would lose its landmark after both merge). PageFrame is now unused on this branch: left in place to

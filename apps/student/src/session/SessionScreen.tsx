@@ -41,7 +41,7 @@ function Message({ title, body, action, other }: { title: string; body: string; 
   useDocumentTitle(documentTitle(title));
   useEffect(() => moveFocus(heading.current), []);
   return (
-    <SafeAreaView style={pageStyles.safeArea} edges={['top', 'left', 'right', 'bottom']}>
+    <SafeAreaView role="main" style={pageStyles.safeArea} edges={['top', 'left', 'right', 'bottom']}>
       <ScrollView contentContainerStyle={pageStyles.scroll}>
         <SessionCard title={title} level={1} body={[body]} headingRef={heading}>
           <Button label={action.label} onPress={action.onPress} />

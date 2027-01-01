@@ -61,6 +61,11 @@ before a model or region changes.
     unchecked.
   - Settings 4–6 are covered by the adapter's request-shape tests. The persona request keeps the
     default filters.
+- **Persona request, implementation choices (#265, Lead, not owner decisions).** Thinking is capped
+  at `thinkingLevel: LOW` and the output cap is 1024 tokens (was 400 with the default level, which
+  let thinking use up the cap and cut replies mid-sentence). A reply that still stops at the cap is
+  shown up to its last complete sentence, or fails as a retryable `bad_reply` if it has none. Same
+  model, pin, region, prompts and filters.
 
 The pins are Terraform `locals`, not variables. No tfvars file or `-var` flag can swap a model or the
 region at apply time. A change needs a reviewed diff, a new owner decision and an update to this

@@ -3,20 +3,20 @@
 from contextlib import suppress
 from datetime import datetime
 
-from .domain import AccountStore, IdentityProvider, Unavailable
+from .domain import AccountStore, Unavailable, UserRemover
 
 
 def process_deletions(
-    auth: IdentityProvider, store: AccountStore, now: datetime
+    users: UserRemover, store: AccountStore, now: datetime
 ) -> dict[str, int]:
     """Delete queued owners only; keep failures for the next run."""
     completed, failed, overdue = 0, 0, 0
     for request in store.due_deletions(now):
         overdue += int(now >= request.deadline)
         try:
-            auth.disable(request.uid)
+            users.disable(request.uid)
             store.erase_student_data(request.uid)
-            auth.delete(request.uid)
+            users.delete(request.uid)
             store.complete_deletion(request.uid, now)
             completed += 1
         except Unavailable:

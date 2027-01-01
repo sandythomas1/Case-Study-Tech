@@ -26,17 +26,32 @@ evidence: the field value or the blocker's number and state. Never fix a failed 
    may not pick up changed instructions, Skills or agents. Gitignored files such as
    `.claude/settings.local.json` don't count.
 1. Read the Issue body, then its gates with "Check an Issue's gates" in `docs/PROJECT_BOARD.md`.
-2. **Human Review is Reviewed.** If it is Pending, refuse. Only the owner decides Reviewed. Set it
-   yourself only on the owner's explicit instruction naming the Issue, and quote that instruction in
-   a comment on the Issue (POLICY AGT-4).
-3. **Status is Ready.** Backlog means it is not refined. In Progress or later means someone else may
+2. **Status is Ready.** Backlog means it is not refined. In Progress or later means someone else may
    own it.
-4. **Every blocker is clear.** Each blocked-by Issue is closed or has Status Agent Review or later.
+3. **Every blocker is clear.** Each blocked-by Issue is closed or has Status Agent Review or later.
    Run the same query on each open blocker to read its Status. Name each blocker that fails, for
    example "#17 is open and In Progress".
-5. **No open decision applies.** The Issue's open decisions (OD-n) are settled, and nothing in it
+4. **No open decision applies.** The Issue's open decisions (OD-n) are settled, and nothing in it
    conflicts with `docs/POLICY.md` or `docs/ARCHITECTURE.md`. On a conflict, stop and ask
    (POLICY AGT-1).
+5. **Cost and approval gates are stated.** This applies when the Issue adds, chooses or benchmarks a
+   paid service, model, vendor or always-on resource. Otherwise write "Cost and approval: not
+   applicable" in the progress comment and go on. Write this section before any code. Post it on the
+   Issue once checks 0–4 pass; if one failed, put it in your report to the owner instead:
+
+   ```markdown
+   **Cost and approval — YYYY-MM-DD**
+   - **Monthly cost, MVP usage:** <amount, the usage it assumes, the price source and the date read>
+   - **Monthly cost, growth case:** <amount and the stated growth, including any idle or minimum-instance cost>
+   - **Approval gate:** <the vendor approval, terms or acceptable-use rule the planned content triggers, or "none found" with the terms checked>
+   - **Lead time:** <how long the approval takes, against the date the work is needed>
+   - **Scope impact:** <none, or what would have to change>
+   ```
+
+   Write "unknown" for a figure you can't source, and never guess one. If the cost, the gate or an
+   unknown could change scope, stop and ask the owner before step 6. The reason is #20: the approval
+   needed for crisis-persona speech and the always-on GPU for an open model (roughly $690 a month)
+   both surfaced after the build had started, too late to scope crisis out of the MVP early (CD-6).
 6. Run `git fetch origin` and branch from `origin/dev` as `feature/<n>-<short-slug>`.
 7. Set Status to In Progress, then post a progress comment that says what you will do first.
 
@@ -50,9 +65,9 @@ evidence: the field value or the blocker's number and state. Never fix a failed 
    The body lists each criterion with its evidence, the checks you ran with pass and fail counts,
    and any decision a reviewer should look at.
 4. Set Status to Agent Review.
-5. Route review by the Issue's Review Depth field. Run the reviewers that the `CLAUDE.md` "Agents"
-   table names for this diff. Who may merge is set in `CLAUDE.md` "Git and PRs", and any change
-   to `CLAUDE.md`, `.claude/` or `.github/` always waits for the owner.
+5. Run the reviewers that the `CLAUDE.md` "Agents" table names for this diff. The diff decides
+   which reviewers run; there are no review levels. Who may merge is set in `CLAUDE.md`
+   "Git and PRs", and any change to `CLAUDE.md`, `.claude/` or `.github/` always waits for the owner.
 6. Post a progress comment with the evidence. Tick only the criteria you verified.
 7. After the merge into `dev`, the board-sync workflow sets Done in Dev for each `Refs #<n>` and
    comments (`docs/PROJECT_BOARD.md` §6). Check that it did; if its run failed, fix the cause and
