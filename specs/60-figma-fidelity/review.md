@@ -14,7 +14,7 @@ change touches no auth, access rules, secrets or data.
 | 6 | Policy | NON-BLOCKING | D-48 (educational boundary) read as an accepted difference, not as an ETH-1 gap | **Fixed**: D-48 now names ETH-1 and says #30 must close it before #70 |
 | 7 | Policy | NON-BLOCKING | D-41 and D-42 said "Approved" without naming an approver | **Fixed**: "Accepted, UX review 2026-12-14" |
 | 8 | Policy | NON-BLOCKING | The deletion copy names "saved scores" but not saved transcripts (DAT-3) | Deferred. It is accurate today, because no transcripts are stored. The copy must add "saved transcripts" when transcript storage lands (see the transcript-retention decision) |
-| 9 | Lead | NIT | `PageFrame` in `src/components/Page.tsx` is unused on this branch | Deferred: removing it now would conflict with PR #230 (#45). Delete it once both have merged |
+| 9 | Lead | NIT | `PageFrame` in `src/components/Page.tsx` is unused on this branch | **Done** 2027-01-01: deleted after this branch took #45 |
 
 No blocking finding remains open.
 

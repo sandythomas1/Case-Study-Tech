@@ -184,6 +184,8 @@ for (const size of Object.keys(sizes) as Size[]) {
       flow.end = graded(liveReport('pending'));
       await confirmEnd(page);
       await expect(page.getByTestId('report-pending')).toBeVisible();
+      // The switch to the report shows an empty screen for a moment; wait until the card is on top.
+      await page.getByTestId('report-pending').click({ trial: true });
       await shot(page, '18b-grading-pending-view', size, false);
       await page.goto('/library');
       await signInTo(page, flow, false);

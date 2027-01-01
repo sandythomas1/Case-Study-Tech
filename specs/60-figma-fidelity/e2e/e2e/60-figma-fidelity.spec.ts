@@ -126,7 +126,7 @@ test('AC3 · ring centred with one decimal; failed grading shows no score', asyn
 test('AC4 · each mismatch is fixed, accepted with a reason, or linked to its owner', async ({ page }) => {
   const matrix = readFileSync(join(SPEC, 'matrix.md'), 'utf8');
   expect(matrix).toContain('F-1');
-  await sideBySide(page, '#60 AC4 · F-1 mismatch: no grading screen in the live flow (row 18)', join(REF, 'web-18-grading.png'), join(SHOTS, 'impl-web-18-grading.png'));
+  await sideBySide(page, '#60 AC4 · F-1 resolved by #228: the grading screen in the live flow (row 18)', join(REF, 'web-18-grading.png'), join(SHOTS, 'impl-web-18-grading.png'));
   await caption(page, 'AC4 · Mismatches ranked in verification.md, each with a disposition', 1500);
 });
 

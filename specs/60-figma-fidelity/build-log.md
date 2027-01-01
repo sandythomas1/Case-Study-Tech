@@ -43,3 +43,11 @@
 - ux-language-advocate: review of the mismatch dispositions (accept vs fix) once captures exist, because
   "accepted difference" is a UX judgement.
 - No architect/security: presentation and tests only.
+
+## 2027-01-01: Landing the PR (Lead)
+- The hold is over (#227 merged 2026-12-15). Took `dev` and the #45 branch. Conflicts: `account.tsx` (kept the new
+  Account screen and moved the #76 admin link onto it) and `discrepancies.md` (this Issue's rows became D-41 to D-49).
+- Re-ran this suite and the #45 accessibility audit on the merged code.
+- qa-tester not sent again: its harness is the evidence and was re-run in full.
+- policy-reviewer: "Is the copy approved on 2026-12-14 still true now that live grading has shipped?"
+- pr-reviewer before the merge: "Was anything from `dev` lost in the merge, and does the PR claim only what it proves?"
