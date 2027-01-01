@@ -51,3 +51,6 @@
 - Added the `main` landmark to the admin queue (#76), which came after B2.
 - qa-tester not sent again: its own harness is the evidence and was re-run in full.
 - pr-reviewer before the merge: "Is the conflict resolution right, and does the PR claim only what it proves?"
+- pr-reviewer on 5fa5f14: FAIL. P1: the voice stage was 0 px at 320x256 (now D3). P2: the record claimed TalkBack
+  evidence that doesn't exist. Both fixed; live voice added to the audit, which then passed 112 of 112.
+- Filed #271 (blank flash before the report) and added the web's double "Time is up" to #253.

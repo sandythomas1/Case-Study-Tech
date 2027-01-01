@@ -1,0 +1,1 @@
+viewport 320x256: voice stage 160 px tall

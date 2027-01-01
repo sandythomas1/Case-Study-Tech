@@ -1,0 +1,56 @@
+# voice-interrupted (desktop 1280x800)
+
+## Chromium accessibility tree (CDP; honours inert)
+- RootWebArea "Practice with Jordan · CaseStudy Tech" [focusable, focused]
+  - main
+    - heading "Jordan" [focusable, level=1]
+      - text: Jordan
+    - text: Simulated client
+    - timer "9 minutes 40 seconds remaining"
+      - text: 09:40
+      - text: remaining
+    - button "End session" [invalid=false, focusable]
+      - text: End session
+    - region "Your session" [focusable]
+      - alert [live=assertive]
+        - text: CONNECTION INTERRUPTED
+        - heading "Voice connection dropped. Your conversation is safe." [focusable, focused, level=2]
+          - text: Voice connection dropped. Your conversation is safe.
+        - text: Everything said so far is still here. No score has been saved.
+      - button "Retry voice" [invalid=false, focusable]
+        - text: Retry voice
+      - button "Continue in text" [invalid=false, focusable]
+        - text: Continue in text
+    - text: YOUR SESSION
+    - heading "Routine intake" [level=2]
+      - text: Routine intake
+    - text: 10-minute practice
+    - text: Voice and text are available
+    - text: After completion
+    - text: Audio and conversation are temporary. Only scores are retained.
+    - text: Jordan: Mostly school, I guess. Exams have been a lot.
+    - text: Listening to you.
+
+## Live regions
+timer "9 minutes 40 seconds remaining" live=implicit
+alert live=assertive
+
+## Unnamed controls
+(none)
+
+## Playwright ariaSnapshot (does not honour inert)
+- main:
+  - heading "Jordan" [level=1]
+  - text: Simulated client
+  - timer "9 minutes 40 seconds remaining": 09:40 remaining
+  - button "End session"
+  - region "Your session":
+    - alert:
+      - text: Connection interrupted
+      - heading "Voice connection dropped. Your conversation is safe." [level=2]
+      - text: Everything said so far is still here. No score has been saved.
+    - button "Retry voice"
+    - button "Continue in text"
+  - text: Your session
+  - heading "Routine intake" [level=2]
+  - text: "10-minute practice Voice and text are available After completion Audio and conversation are temporary. Only scores are retained. Jordan: Mostly school, I guess. Exams have been a lot. Listening to you."
