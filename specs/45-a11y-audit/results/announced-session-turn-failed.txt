@@ -1,0 +1,5 @@
+focus: textarea "Your response"
+announced (live regions):
+[|polite] Signing in…
+[|polite] Jordan: Mostly school, I guess. Exams have been a lot.
+[alert|assertive] Your message wasn't sent. Your conversation is still here. Check your internet connection, then try again.

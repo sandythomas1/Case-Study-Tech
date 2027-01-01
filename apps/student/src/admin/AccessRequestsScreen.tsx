@@ -322,7 +322,7 @@ function Queue() {
   const failure = opened ? copy.loadError : checkFailed;
 
   return (
-    <SafeAreaView style={pageStyles.safeArea} edges={['top', 'left', 'right', 'bottom']}>
+    <SafeAreaView role="main" style={pageStyles.safeArea} edges={['top', 'left', 'right', 'bottom']}>
       <ScrollView contentContainerStyle={pageStyles.scroll}>
         <View style={styles.content}>
           <AdminBackLink />

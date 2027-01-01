@@ -1,5 +1,5 @@
 import type { RefObject } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Platform, StyleSheet, Text, View } from 'react-native';
 import { Banner } from '../components/Banner';
 import { Button } from '../components/Button';
 import type { FocusTarget } from '../components/foundation';
@@ -9,6 +9,12 @@ import { typography } from '../theme/typography';
 import { sessionCopy as copy } from './copy';
 
 // Pieces both the voice and the text views of a practice session show (#32, #43).
+
+// The part of a session that scrolls on its own, the conversation log or the voice stage, never gets
+// shorter than this on the web. At 400% zoom (320 x 256 CSS px) it stays readable and the screen scrolls
+// instead (WCAG 1.4.10, #45). Phones keep the plain fill: their screen doesn't scroll, so the message box
+// must stay in view above the keyboard.
+export const scrollerMinHeight = Platform.OS === 'web' ? 160 : 0;
 
 // Covers the conversation while the app is out of sight, so the picture iOS and Android keep for the
 // app switcher shows none of it (DAT-1). It is only on screen while the app is out of sight, so it is

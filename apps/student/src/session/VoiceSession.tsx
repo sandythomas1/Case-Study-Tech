@@ -15,7 +15,7 @@ import { typography } from '../theme/typography';
 import type { VoicePort, VoiceReplyAudio } from '../voice/port';
 import { sessionCopy } from './copy';
 import { SessionCard } from './SessionCard';
-import { EndFailed, PrivacyCover } from './SessionParts';
+import { EndFailed, PrivacyCover, scrollerMinHeight } from './SessionParts';
 import type { StartRequest } from './startRequest';
 import { holdsConversation, outOfTime, type ConversationController } from './useConversation';
 import { pillWords, voiceAnnouncement, voicePill, type VoiceMoment } from './voiceState';
@@ -423,7 +423,9 @@ function SideCard({ request }: { request: StartRequest }) {
 }
 
 const styles = StyleSheet.create({
-  body: { flex: 1, width: '100%' },
+  // Fills the space under the header from a fixed 0 px basis, so inside the web session screen,
+  // which scrolls when short (#45), the stage keeps scrolling on its own and the controls stay put.
+  body: { flexGrow: 1, flexShrink: 1, flexBasis: 0, width: '100%' },
   columns: { flex: 1, width: '100%' },
   columnsWide: {
     flexDirection: 'row',
@@ -433,7 +435,7 @@ const styles = StyleSheet.create({
     padding: spacing[6],
   },
   main: { flex: 1 },
-  scroll: { flex: 1 },
+  scroll: { flex: 1, minHeight: scrollerMinHeight },
   stage: { alignItems: 'center', gap: spacing[5], padding: spacing[4] },
   client: { width: 220, height: 220, alignItems: 'center', justifyContent: 'center' },
   rings: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { AccessibilityInfo, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { focusStyles } from '../components/foundation';
 import { Notice } from '../components/presentation/Notice';
 import { palette } from '../theme/palette';
 import { radii } from '../theme/radii';
@@ -7,6 +8,7 @@ import { spacing } from '../theme/spacing';
 import { typography } from '../theme/typography';
 import type { Turn } from './conversation';
 import { sessionCopy as copy } from './copy';
+import { scrollerMinHeight } from './SessionParts';
 
 type ThreadProps = {
   clientName: string;
@@ -54,6 +56,8 @@ export function Thread({ clientName, turns, pending, replying, afterLostAttempt,
     scroll.current?.scrollToEnd({ animated: false });
   }
   const studentTurns = turns.filter((turn) => turn.role === 'student').length;
+  // The keyboard focus ring, drawn inside: the log is flush with its card's edges, which clip.
+  const [focused, setFocused] = useState(false);
   return (
     <View style={styles.frame}>
       <ScrollView
@@ -62,7 +66,9 @@ export function Thread({ clientName, turns, pending, replying, afterLostAttempt,
         aria-label={copy.thread.name}
         accessibilityLiveRegion="none"
         {...scrollableByKeyboard}
-        style={styles.scroll}
+        onFocus={() => setFocused(true)}
+        onBlur={() => setFocused(false)}
+        style={[styles.scroll, focused && focusStyles.insetRing]}
         contentContainerStyle={styles.content}
         onContentSizeChange={toNewestTurn}
       >
@@ -126,7 +132,9 @@ function ClientTurnAnnouncer({ clientName, turns }: { clientName: string; turns:
 }
 
 const styles = StyleSheet.create({
-  frame: { flex: 1 },
+  // Fills the space under the header, from a fixed 0 px basis: a percentage basis would size the log
+  // to the whole conversation inside the scrolling screen, so it would stop scrolling on its own.
+  frame: { flexGrow: 1, flexShrink: 1, flexBasis: 0, minHeight: scrollerMinHeight },
   scroll: { flex: 1 },
   content: { gap: spacing[4], padding: spacing[4], flexGrow: 1 },
   ready: { ...typography.body, color: palette.muted, textAlign: 'center' },

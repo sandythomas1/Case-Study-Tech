@@ -1,0 +1,50 @@
+# voice-active (desktop 1280x800)
+
+## Chromium accessibility tree (CDP; honours inert)
+- RootWebArea "Practice with Jordan · CaseStudy Tech" [focusable, focused]
+  - main
+    - heading "Jordan" [focusable, focused, level=1]
+      - text: Jordan
+    - text: Simulated client
+    - timer "10 minutes remaining"
+      - text: 10:00
+      - text: remaining
+    - button "End session" [invalid=false, focusable]
+      - text: End session
+    - region "Your session" [focusable]
+      - text: Listening to you
+      - text: Jordan is ready. You start the conversation.
+    - button "Mute microphone" [invalid=false, focusable]
+      - text: Mute microphone
+    - button "Use text instead" [invalid=false, focusable]
+      - text: Use text instead
+    - button "End session" [invalid=false, focusable]
+      - text: End session
+    - text: YOUR SESSION
+    - heading "Routine intake" [level=2]
+      - text: Routine intake
+    - text: 10-minute practice
+    - text: Voice and text are available
+    - text: After completion
+    - text: Audio and conversation are temporary. Only scores are retained.
+    - text: Jordan is ready. You start the conversation.
+
+## Live regions
+timer "10 minutes remaining" live=implicit
+
+## Unnamed controls
+(none)
+
+## Playwright ariaSnapshot (does not honour inert)
+- main:
+  - heading "Jordan" [level=1]
+  - text: Simulated client
+  - timer "10 minutes remaining": 10:00 remaining
+  - button "End session"
+  - region "Your session": Listening to you Jordan is ready. You start the conversation.
+  - button "Mute microphone"
+  - button "Use text instead"
+  - button "End session"
+  - text: Your session
+  - heading "Routine intake" [level=2]
+  - text: 10-minute practice Voice and text are available After completion Audio and conversation are temporary. Only scores are retained. Jordan is ready. You start the conversation.

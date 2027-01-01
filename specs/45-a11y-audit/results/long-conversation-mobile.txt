@@ -1,0 +1,11 @@
+{
+  "logScrolls": true,
+  "logScrollHeight": 2608,
+  "logClientHeight": 588,
+  "pageScrolls": false,
+  "outerScrollers": 0,
+  "composerInView": true,
+  "lastReplyInView": true,
+  "logHeightBefore": 588,
+  "logHeightAfter": 588
+}

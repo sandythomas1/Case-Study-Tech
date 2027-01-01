@@ -1,0 +1,52 @@
+# history-empty (desktop 1280x800)
+
+## Chromium accessibility tree (CDP; honours inert)
+- RootWebArea "Score history · CaseStudy Tech" [focusable, focused]
+  - main
+    - text: SCORE HISTORY
+    - heading "Your practice over time" [focusable, level=1]
+      - text: Your practice over time
+    - text: Review retained scores without transcripts, dates, or replay.
+    - text: WHEN YOU'RE JUST STARTING
+    - heading "Your score history will appear here" [level=2]
+      - text: Your score history will appear here
+    - text: Complete a practice session to see your scores here.
+    - button "Browse scenarios" [invalid=false, focusable]
+      - text: Browse scenarios
+  - tablist
+    - tab "Library" [focusable]
+      - text: Library
+    - tab "Score history" [focusable, focused, selected]
+      - text: Score history
+    - tab "Account" [focusable]
+      - text: Account
+
+## Live regions
+(none)
+
+## Unnamed controls
+(none)
+
+## Playwright ariaSnapshot (does not honour inert)
+- main:
+  - text: Scenario library
+  - heading "What would you like to practice?" [level=1]
+  - text: Two guided scenarios, designed for rehearsal. Scenarios cannot be created or edited. A supportive place to begin Routine intake
+  - heading "Jordan" [level=2]
+  - text: Build trust through listening
+  - 'button "View scenario: Jordan, Routine intake"': View scenario
+  - text: Practice collaboration Resistant client
+  - heading "Alex" [level=2]
+  - text: Meet hesitation with curiosity
+  - 'button "View scenario: Alex, Resistant client"': View scenario
+- main:
+  - text: Score history
+  - heading "Your practice over time" [level=1]
+  - text: Review retained scores without transcripts, dates, or replay. When you're just starting
+  - heading "Your score history will appear here" [level=2]
+  - text: Complete a practice session to see your scores here.
+  - button "Browse scenarios"
+- tablist:
+  - tab "Library"
+  - tab "Score history" [selected]
+  - tab "Account"

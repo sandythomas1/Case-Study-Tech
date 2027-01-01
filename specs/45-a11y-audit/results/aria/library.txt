@@ -1,0 +1,53 @@
+# library (desktop 1280x800)
+
+## Chromium accessibility tree (CDP; honours inert)
+- RootWebArea "What would you like to practice? · CaseStudy Tech" [focusable, focused]
+  - main
+    - text: SCENARIO LIBRARY
+    - heading "What would you like to practice?" [focusable, level=1]
+      - text: What would you like to practice?
+    - text: Two guided scenarios, designed for rehearsal. Scenarios cannot be created or edited.
+    - text: A supportive place to begin
+    - text: ROUTINE INTAKE
+    - heading "Jordan" [level=2]
+      - text: Jordan
+    - text: Build trust through listening
+    - button "View scenario: Jordan, Routine intake" [invalid=false, focusable]
+      - text: View scenario
+    - text: Practice collaboration
+    - text: RESISTANT CLIENT
+    - heading "Alex" [level=2]
+      - text: Alex
+    - text: Meet hesitation with curiosity
+    - button "View scenario: Alex, Resistant client" [invalid=false, focusable]
+      - text: View scenario
+  - tablist
+    - tab "Library" [focusable, selected]
+      - text: Library
+    - tab "Score history" [focusable]
+      - text: Score history
+    - tab "Account" [focusable]
+      - text: Account
+
+## Live regions
+(none)
+
+## Unnamed controls
+(none)
+
+## Playwright ariaSnapshot (does not honour inert)
+- main:
+  - text: Scenario library
+  - heading "What would you like to practice?" [level=1]
+  - text: Two guided scenarios, designed for rehearsal. Scenarios cannot be created or edited. A supportive place to begin Routine intake
+  - heading "Jordan" [level=2]
+  - text: Build trust through listening
+  - 'button "View scenario: Jordan, Routine intake"': View scenario
+  - text: Practice collaboration Resistant client
+  - heading "Alex" [level=2]
+  - text: Meet hesitation with curiosity
+  - 'button "View scenario: Alex, Resistant client"': View scenario
+- tablist:
+  - tab "Library" [selected]
+  - tab "Score history"
+  - tab "Account"

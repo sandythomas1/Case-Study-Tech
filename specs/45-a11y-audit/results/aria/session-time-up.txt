@@ -1,0 +1,31 @@
+# session-time-up (desktop 1280x800)
+
+## Chromium accessibility tree (CDP; honours inert)
+- RootWebArea "Session ended · CaseStudy Tech" [focusable, focused]
+  - main
+    - heading "Jordan" [focusable, level=1]
+      - text: Jordan
+    - text: Simulated client
+    - heading "Time's up" [focusable, focused, level=2]
+      - text: Time's up
+    - text: Your practice time with Jordan is over, and the session has ended.
+    - text: Feedback reports aren't available in this version yet, so this session wasn't scored. Your conversation has been cleared and wasn't saved.
+    - button "Back to library" [invalid=false, focusable]
+      - text: Back to library
+    - button "Practice this scenario again" [invalid=false, focusable]
+      - text: Practice this scenario again
+
+## Live regions
+(none)
+
+## Unnamed controls
+(none)
+
+## Playwright ariaSnapshot (does not honour inert)
+- main:
+  - heading "Jordan" [level=1]
+  - text: Simulated client
+  - heading "Time's up" [level=2]
+  - text: Your practice time with Jordan is over, and the session has ended. Feedback reports aren't available in this version yet, so this session wasn't scored. Your conversation has been cleared and wasn't saved.
+  - button "Back to library"
+  - button "Practice this scenario again"

@@ -1,0 +1,27 @@
+# report-grading-failed (desktop 1280x800)
+
+## Chromium accessibility tree (CDP; honours inert)
+- RootWebArea "We couldn't prepare your feedback. · CaseStudy Tech" [focusable, focused]
+  - main
+    - alert [live=assertive]
+      - text: FEEDBACK UNAVAILABLE
+      - heading "We couldn't prepare your feedback." [focusable, focused, level=1]
+        - text: We couldn't prepare your feedback.
+      - text: No score was saved.
+      - text: Your conversation has been cleared and wasn't saved.
+    - button "Start a new practice" [invalid=false, focusable]
+      - text: Start a new practice
+
+## Live regions
+alert live=assertive
+
+## Unnamed controls
+(none)
+
+## Playwright ariaSnapshot (does not honour inert)
+- main:
+  - alert:
+    - text: Feedback unavailable
+    - heading "We couldn't prepare your feedback." [level=1]
+    - text: No score was saved. Your conversation has been cleared and wasn't saved.
+  - button "Start a new practice"

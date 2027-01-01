@@ -1,0 +1,5 @@
+focus: textarea "Your response"
+announced (live regions):
+[|polite] Signing in…
+[|polite] Jordan: Mostly school, I guess. Exams have been a lot.
+[alert|assertive] You're offline. Practice requires an internet connection. Your conversation is still here, and the time keeps running. You can send again when you're back online.

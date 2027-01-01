@@ -1,11 +1,12 @@
 import { useRouter } from 'expo-router';
-import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { AccessibilityInfo, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { documentTitle } from '../access/copy';
 import { Banner } from '../components/Banner';
 import { Button } from '../components/Button';
 import { Dialog } from '../components/Dialog';
+import { focusStyles } from '../components/foundation';
 import { BodyText, moveFocus, StatusText, styles as pageStyles, type FocusTarget } from '../components/Page';
 import { SessionHeader } from '../components/presentation/SessionHeader';
 import { SessionTimer, timeIsUp } from '../components/SessionTimer';
@@ -231,7 +232,7 @@ function ConversationScreen(props: ConversationScreenProps) {
   );
 
   return (
-    <SafeAreaView style={pageStyles.safeArea} edges={['top', 'left', 'right', 'bottom']}>
+    <SafeAreaView role="main" style={pageStyles.safeArea} edges={['top', 'left', 'right', 'bottom']}>
       <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         {Platform.OS === 'web' ? (
           // A live region is read only when its text changes, so this one is here from the start (D-15).
@@ -242,53 +243,55 @@ function ConversationScreen(props: ConversationScreenProps) {
         {ending ? <Waiting crisis={request.scenarioId === 'crisis_risk'} headingRef={waitingHeading} /> : null}
         {/* Kept, out of sight, while the session ends: a failed end brings it back as it was. */}
         <View testID="session-body" style={[styles.fill, ending && styles.hidden]}>
-          {header}
-          {warned ? (
-            // Above the voice or text body, so a switch to text keeps it without saying it again.
-            <View testID="conduct-warning" style={[styles.warning, mode === 'wide' && styles.warningWide]}>
-              <Banner tone="warning" title={copy.conductWarning.title}>{copy.conductWarning.body}</Banner>
-            </View>
-          ) : null}
-          {holdsConversation(conversation) ? (
-            inVoice ? (
-              <VoiceSession
-                request={request}
-                name={name}
-                voice={voice}
-                controller={controller}
-                paused={controller.endDialog.open || controller.leaveDialog.open}
-                endAgainButton={endAgainButton}
-                onSpeakingChange={setSpeaking}
-                onEnd={(opener) => askToEnd(opener)}
-                onUseText={props.onUseText}
-              />
+          <ScrollsWhenShort>
+            {header}
+            {warned ? (
+              // Above the voice or text body, so a switch to text keeps it without saying it again.
+              <View testID="conduct-warning" style={[styles.warning, mode === 'wide' && styles.warningWide]}>
+                <Banner tone="warning" title={copy.conductWarning.title}>{copy.conductWarning.body}</Banner>
+              </View>
+            ) : null}
+            {holdsConversation(conversation) ? (
+              inVoice ? (
+                <VoiceSession
+                  request={request}
+                  name={name}
+                  voice={voice}
+                  controller={controller}
+                  paused={controller.endDialog.open || controller.leaveDialog.open}
+                  endAgainButton={endAgainButton}
+                  onSpeakingChange={setSpeaking}
+                  onEnd={(opener) => askToEnd(opener)}
+                  onUseText={props.onUseText}
+                />
+              ) : (
+                <TextSession
+                  controller={controller}
+                  name={name}
+                  input={input}
+                  endAgainButton={endAgainButton}
+                  continuedFromVoice={continuedFromVoice}
+                />
+              )
             ) : (
-              <TextSession
-                controller={controller}
-                name={name}
-                input={input}
-                endAgainButton={endAgainButton}
-                continuedFromVoice={continuedFromVoice}
-              />
-            )
-          ) : (
-            <ScrollView contentContainerStyle={pageStyles.scroll}>
-              <Outside
-                conversation={conversation}
-                name={name}
-                retryingStart={controller.retryingStart}
-                failedStarts={controller.failedStarts}
-                cardHeading={cardHeading}
-                startAgainButton={startAgainButton}
-                onStartAgain={(fromFailure) => {
-                  if (!fromFailure) props.onNewTextSession();
-                  controller.startAgain(fromFailure);
-                }}
-                onBackToLibrary={() => router.dismissTo('/library')}
-                onBackToPreparation={props.onBackToPreparation}
-              />
-            </ScrollView>
-          )}
+              <ScrollView contentContainerStyle={pageStyles.scroll}>
+                <Outside
+                  conversation={conversation}
+                  name={name}
+                  retryingStart={controller.retryingStart}
+                  failedStarts={controller.failedStarts}
+                  cardHeading={cardHeading}
+                  startAgainButton={startAgainButton}
+                  onStartAgain={(fromFailure) => {
+                    if (!fromFailure) props.onNewTextSession();
+                    controller.startAgain(fromFailure);
+                  }}
+                  onBackToLibrary={() => router.dismissTo('/library')}
+                  onBackToPreparation={props.onBackToPreparation}
+                />
+              </ScrollView>
+            )}
+          </ScrollsWhenShort>
         </View>
       </KeyboardAvoidingView>
       <Dialog
@@ -322,15 +325,42 @@ function ConversationScreen(props: ConversationScreenProps) {
   );
 }
 
+// At 400% zoom the waiting screen doesn't fit, and it holds no control a keyboard could reach to scroll
+// it, so on the web the area itself takes focus (WCAG 2.1.1, #45). React Native's ScrollView props omit
+// tabIndex, but the web build passes it through.
+const waitingScrollsByKeyboard: object = Platform.OS === 'web' ? { tabIndex: 0, role: 'region', 'aria-label': reportCopy.W6 } : {};
+
 // The whole screen while the session is graded (Figma state 18, Issue 228): no header, timer or
 // actions. A crisis attempt keeps the 988 resources, as the report's own waiting state does.
 function Waiting({ crisis, headingRef }: { crisis: boolean; headingRef: RefObject<FocusTarget | null> }) {
+  const [focused, setFocused] = useState(false);
   return (
-    <ScrollView contentContainerStyle={pageStyles.scroll}>
+    <ScrollView
+      testID="session-waiting"
+      {...waitingScrollsByKeyboard}
+      // The heading inside takes focus first, and its focus event arrives here too: no ring for that.
+      onFocus={(event) => setFocused(event.target === event.currentTarget)}
+      onBlur={() => setFocused(false)}
+      style={focused && focusStyles.insetRing}
+      contentContainerStyle={pageStyles.scroll}
+    >
       <View style={styles.waiting}>
         <PendingView headingRef={headingRef} />
         {crisis && reportDecisions.crisisResourcesOnCards ? <SupportResources /> : null}
       </View>
+    </ScrollView>
+  );
+}
+
+// On the web the whole screen scrolls when the header, the conversation and the message box don't
+// fit, as at 400% zoom (320 x 256 CSS px), so nothing is cut off and the conversation keeps its
+// minimum height (WCAG 1.4.10, #45). When they fit, it fills the screen exactly as before. Phones keep
+// the fixed layout: keyboard avoidance there needs the message box pinned above the keyboard.
+function ScrollsWhenShort({ children }: { children: ReactNode }) {
+  if (Platform.OS !== 'web') return children;
+  return (
+    <ScrollView style={styles.fill} contentContainerStyle={styles.screen}>
+      {children}
     </ScrollView>
   );
 }
@@ -452,6 +482,7 @@ const styles = StyleSheet.create({
   hidden: { display: 'none' },
   visuallyHidden: { position: 'absolute', width: 1, height: 1, margin: -1, overflow: 'hidden', opacity: 0 },
   waiting: { flexGrow: 1, justifyContent: 'center', width: '100%', maxWidth: layout.pageMaxWidth, alignSelf: 'center', gap: spacing[6] },
+  screen: { flexGrow: 1 },
   starting: { width: '100%', maxWidth: 680, alignSelf: 'center' },
   warning: { width: '100%', maxWidth: 820, alignSelf: 'center', paddingHorizontal: spacing[4], paddingTop: spacing[3] },
   // Flush with the 820 px conversation card on wide screens (web-17).

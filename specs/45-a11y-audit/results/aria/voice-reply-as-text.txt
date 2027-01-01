@@ -1,0 +1,58 @@
+# voice-reply-as-text (desktop 1280x800)
+
+## Chromium accessibility tree (CDP; honours inert)
+- RootWebArea "Practice with Jordan · CaseStudy Tech" [focusable, focused]
+  - main
+    - heading "Jordan" [focusable, focused, level=1]
+      - text: Jordan
+    - text: Simulated client
+    - timer "9 minutes 40 seconds remaining"
+      - text: 09:40
+      - text: remaining
+    - button "End session" [invalid=false, focusable]
+      - text: End session
+    - region "Your session" [focusable]
+      - status [live=polite]
+        - text: You can't hear Jordan right now.
+        - text: Jordan's replies will show here as text. You can keep talking, or use text instead.
+      - text: Jordan's reply
+      - text: Mostly school, I guess. Exams have been a lot.
+      - text: Listening to you
+    - button "Mute microphone" [invalid=false, focusable]
+      - text: Mute microphone
+    - button "Use text instead" [invalid=false, focusable]
+      - text: Use text instead
+    - button "End session" [invalid=false, focusable]
+      - text: End session
+    - text: YOUR SESSION
+    - heading "Routine intake" [level=2]
+      - text: Routine intake
+    - text: 10-minute practice
+    - text: Voice and text are available
+    - text: After completion
+    - text: Audio and conversation are temporary. Only scores are retained.
+    - text: Jordan: Mostly school, I guess. Exams have been a lot.
+    - text: Listening to you.
+
+## Live regions
+timer "9 minutes 40 seconds remaining" live=implicit
+status live=polite
+
+## Unnamed controls
+(none)
+
+## Playwright ariaSnapshot (does not honour inert)
+- main:
+  - heading "Jordan" [level=1]
+  - text: Simulated client
+  - timer "9 minutes 40 seconds remaining": 09:40 remaining
+  - button "End session"
+  - region "Your session":
+    - status: You can't hear Jordan right now. Jordan's replies will show here as text. You can keep talking, or use text instead.
+    - text: Jordan's reply Mostly school, I guess. Exams have been a lot. Listening to you
+  - button "Mute microphone"
+  - button "Use text instead"
+  - button "End session"
+  - text: Your session
+  - heading "Routine intake" [level=2]
+  - text: "10-minute practice Voice and text are available After completion Audio and conversation are temporary. Only scores are retained. Jordan: Mostly school, I guess. Exams have been a lot. Listening to you."

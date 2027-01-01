@@ -1,0 +1,27 @@
+# voice-mic-denied (desktop 1280x800)
+
+## Chromium accessibility tree (CDP; honours inert)
+- RootWebArea "Microphone access is off. · CaseStudy Tech" [focusable, focused]
+  - main
+    - text: MICROPHONE UNAVAILABLE
+    - heading "Microphone access is off." [focusable, focused, level=1]
+      - text: Microphone access is off.
+    - text: No audio was captured. You can continue this practice by typing instead.
+    - button "Continue in text" [invalid=false, focusable]
+      - text: Continue in text
+    - button "Retry microphone permission" [invalid=false, focusable]
+      - text: Retry microphone permission
+
+## Live regions
+(none)
+
+## Unnamed controls
+(none)
+
+## Playwright ariaSnapshot (does not honour inert)
+- main:
+  - text: Microphone unavailable
+  - heading "Microphone access is off." [level=1]
+  - text: No audio was captured. You can continue this practice by typing instead.
+  - button "Continue in text"
+  - button "Retry microphone permission"

@@ -1,0 +1,4 @@
+focus: div "We couldn't sign you in. Please try again in a moment."
+announced (live regions):
+[|polite] Signing in…
+[alert|assertive] We couldn't sign you in. Please try again in a moment.

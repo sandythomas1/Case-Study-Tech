@@ -1,0 +1,55 @@
+# session-end-dialog (desktop 1280x800)
+
+## Chromium accessibility tree (CDP; honours inert)
+- RootWebArea "Practice with Jordan · CaseStudy Tech" [focusable, focused]
+  - main
+    - heading "Jordan" [focusable, level=1]
+      - text: Jordan
+    - text: Simulated client
+    - timer "9 minutes 40 seconds remaining"
+      - text: 09:40
+      - text: remaining
+    - button "End session" [invalid=false, focusable]
+      - text: End session
+    - log "Practice conversation" [focusable]
+      - text: You · turn 1
+      - text: What brings you in today?
+      - text: Jordan · turn 1
+      - text: Mostly school, I guess. Exams have been a lot.
+    - text: Jordan: Mostly school, I guess. Exams have been a lot.
+    - text: Your response
+    - textbox "Your response" [invalid=false, focusable]
+    - button "Send message" [disabled, invalid=false]
+      - text: Send
+  - dialog "End this session?" [modal]
+    - heading "End this session?" [level=1]
+      - text: End this session?
+    - text: You won't be able to continue this conversation, and anything you haven't sent will be cleared.
+    - button "End session" [invalid=false, focusable]
+      - text: End session
+    - button "Keep practicing" [invalid=false, focusable, focused]
+      - text: Keep practicing
+
+## Live regions
+timer "9 minutes 40 seconds remaining" live=implicit
+log "Practice conversation" live=implicit
+
+## Unnamed controls
+(none)
+
+## Playwright ariaSnapshot (does not honour inert)
+- main:
+  - heading "Jordan" [level=1]
+  - text: Simulated client
+  - timer "9 minutes 40 seconds remaining": 09:40 remaining
+  - button "End session"
+  - log "Practice conversation": You · turn 1 What brings you in today? Jordan · turn 1 Mostly school, I guess. Exams have been a lot.
+  - text: "Jordan: Mostly school, I guess. Exams have been a lot. Your response"
+  - textbox "Your response":
+    - /placeholder: Write a response to Jordan…
+  - button "Send message" [disabled]: Send
+- dialog "End this session?":
+  - heading "End this session?" [level=1]
+  - text: You won't be able to continue this conversation, and anything you haven't sent will be cleared.
+  - button "End session"
+  - button "Keep practicing"

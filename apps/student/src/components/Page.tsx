@@ -20,7 +20,7 @@ export function PageFrame({ title, children }: { title: string; children: ReactN
     if (takeArrivalFocus()) moveFocus(heading.current);
   }, [takeArrivalFocus]);
   return (
-    <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right', 'bottom']}>
+    <SafeAreaView role="main" style={styles.safeArea} edges={['top', 'left', 'right', 'bottom']}>
       <ScrollView contentContainerStyle={styles.scroll}>
         <View style={styles.content}>
           <Text style={styles.brand}>{productName}</Text>
