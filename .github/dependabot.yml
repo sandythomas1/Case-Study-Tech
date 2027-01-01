@@ -19,3 +19,22 @@ updates:
           - '*'
     commit-message:
       prefix: ci
+  # The python:3.12-slim base of each service image, pinned by tag and digest (#120). Dependabot
+  # moves both together; the deploy's Trivy scan checks the result before it ships.
+  - package-ecosystem: docker
+    directories:
+      - /services/accounts
+      - /services/session
+      - /services/grading
+    target-branch: dev
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 7
+    groups:
+      docker-base-images:
+        patterns:
+          - '*'
+    commit-message:
+      prefix: build

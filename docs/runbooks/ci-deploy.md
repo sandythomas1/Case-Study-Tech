@@ -28,17 +28,24 @@ Pushes to the same branch queue. A deploy that has started is never cancelled ha
    A malformed project, provider, URL or image stops the run before it signs in. `sessionImage`
    and `gradingImage` are each `"built"` (the image this run builds) or the digest-pinned Cloud Run
    `hello` placeholder. Nothing else is accepted (#171, #204, see below).
-2. **Signs in** as `cst-deploy` with a short-lived token. The provider accepts only the first
-   attempt of a `push` to `refs/heads/staging` in this repository (by numeric ID), running
-   `.github/workflows/deploy.yml` in the `development` environment.
-3. **Builds the accounts, session and grading images.** `services/accounts` is pushed as
-   `…/accounts/accounts:src-<git tree>`, and `services/session` as
+2. **Builds and scans the accounts, session and grading images** in the `scan` job (#120). That
+   job has no `id-token` permission and no environment, so nothing in it can reach Google Cloud.
+   `services/accounts` is tagged `…/accounts/accounts:src-<git tree>`, and `services/session`
    `…/practice/session:src-<git tree>`. Grading builds from the repository root with
    `services/grading/Dockerfile` (#204). Its tag is `…/practice/grading:src-<sha256>`, a hash of the
-   Dockerfile, its `Dockerfile.dockerignore` allowlist and every path the Dockerfile copies. If a
-   tag already exists, the run reuses that image, so unchanged source is never rebuilt. The CI gate
-   already ran each service's tests on the pull request that reached `staging`. Grading rolls the
-   built image only when `gradingImage` is `"built"`; otherwise it stays on the placeholder.
+   Dockerfile, its `Dockerfile.dockerignore` allowlist and every path the Dockerfile copies. Trivy
+   (`scripts/ci/scan-image.sh`, [ci-tool-trivy.md](../decisions/ci-tool-trivy.md)) fails the run on
+   any fixed HIGH or CRITICAL vulnerability or any secret, or if its database can't be downloaded.
+   The scanned images go to the deploy job as a one-day artifact.
+3. **Signs in and pushes** as `cst-deploy` with a short-lived token. The provider accepts only the
+   first attempt of a `push` to `refs/heads/staging` in this repository (by numeric ID), running
+   `.github/workflows/deploy.yml` in the `development` environment. Before signing in, the job
+   loads the scanned images and stops if any image ID differs from the one the scan job reported.
+   It pushes an image only when its tag is new. If the tag already exists (tags are immutable), the
+   run pulls that image by digest and scans it before reusing it, so unchanged source is never
+   rebuilt and every rolled image is scanned. The CI gate already ran each service's tests on the
+   pull request that reached `staging`. Grading rolls the published image only when `gradingImage`
+   is `"built"`; otherwise it stays on the placeholder.
 4. **Decides the session rollout** (`scripts/ci/deploy/session_rollout.py`, #171) from the live
    service's env names, never their values:
    - Target `built` and the state-signing key is mounted: roll the built image.
@@ -99,13 +106,15 @@ applied that change and check 10 passed (`docs/runbooks/session-grading-deploy.m
 ```powershell
 $env:GOOGLE_OAUTH_ACCESS_TOKEN = (gcloud.cmd auth print-access-token --project=casestudy-tech-dev-2e03d0 --quiet) -join ''
 terraform -chdir=infra/ci-deploy init -backend-config=bucket=casestudy-tech-dev-2e03d0-tfstate -backend-config=prefix=ci-deploy/development
-terraform -chdir=infra/ci-deploy plan "-out=ci-deploy.tfplan"
+terraform -chdir=infra/ci-deploy plan "-out=ci-deploy.tfplan" "-var=alert_email=OWNER_ALERT_EMAIL"
 terraform -chdir=infra/ci-deploy apply ci-deploy.tfplan
 terraform -chdir=infra/ci-deploy output
 ```
 
 The plan should create the STS API enablement, the `github` pool and its `case-study-tech`
-provider, the `cst-deploy` account, the `cstDeploy` custom role and these bindings:
+provider, the `cst-deploy` account, the `cstDeploy` and `cstDeployGateway` custom roles, the
+#120 alerts (one email channel, three log-based metrics, three alert policies) and these bindings.
+`alert_email` has no default and is never committed: type it on the command line.
 
 | Binding | Scope |
 |---|---|
@@ -279,6 +288,10 @@ makes the next accounts plan recreate it.
 
 | Symptom in the log | Cause | Fix |
 |---|---|---|
+| **Build and scan images** fails with a vulnerability or secret table | Trivy found a fixed HIGH or CRITICAL vulnerability, or a secret, in a built image (#120). Any finding in any image blocks the whole deploy (owner decision 2026-12-20). The table, with CVE IDs, package names and versions, is printed to the Actions log, which is public for this repository. These are public CVEs about public code; no student data is involved. | Upgrade the package or base image in a PR (Dependabot's `docker` PR moves the base). Only if that can't happen in time, the owner adds the finding to `.github/trivyignore` with an `exp:` date no more than 30 days out ([ci-tool-trivy.md](../decisions/ci-tool-trivy.md#exceptions)). |
+| Trivy fails to download its database | `mirror.gcr.io` unreachable or rate-limited | The scan fails closed by design. Retry by merging again (a re-run can't sign in). Never skip the scan. |
+| `The <name> image differs from the one the scan job built and scanned` | The artifact doesn't match the scan job's image ID | Treat as tampering until shown otherwise. Nothing was pushed. Merge again to rebuild. |
+| `already exists; scanning it before reuse`, then a finding | An image reused for unchanged source now has a newly published vulnerability. Tags are immutable, so the old image can't be replaced, and the deploy stays blocked until the source changes. | Bump the base image: merge Dependabot's `docker` PR, or move the `python:3.12-slim@sha256:…` pin in that service's Dockerfile to the current digest by hand. That changes the source tree, so a new tag builds and is scanned. For a library CVE, upgrade the package in its lock file instead. |
 | `Deploy config rejected: <field> is missing or malformed` | `development.json` changed | Fix the field in a pull request. Never weaken the validator to pass. |
 | Auth fails with `unauthorized_client` or an attribute condition error | The run is a re-run, not a push to `staging`, not from `deploy.yml`, not in the `development` environment, or the repository ID changed | Re-runs never deploy. To retry a failed deploy, merge a fix (or an empty change) into `staging` through a pull request. Re-read the ID with `gh api repos/sandythomas1/Case-Study-Tech --jq .id`. |
 | Auth passes, then the first `gcloud` call fails with `iam.serviceAccounts.getAccessToken` denied | The token's subject doesn't match the `workloadIdentityUser` binding on `cst-deploy` | Check the repository's OIDC subject format first: `gh api repos/sandythomas1/Case-Study-Tech/actions/oidc/customization/sub`. With `use_immutable_subject: true`, the subject is `repo:OWNER@OWNER_ID/REPO@REPO_ID:environment:development`. Fix `github_owner_id`, `github_repository` or `github_repository_id` in `infra/ci-deploy` in a reviewed change, and have the owner apply it. Never widen the binding to a `principalSet`. |
@@ -331,7 +344,9 @@ added in place on the `accounts` repository. Stop if it replaces the repository 
 committed: `terraform -chdir=infra/ci-deploy plan "-out=ci-deploy.tfplan" "-var=alert_email=<owner address>"`.
 Expect `cstDeployGateway` created and bound, `roles/apigateway.admin` removed, one email
 notification channel, three log-based metrics and three alert policies. Google emails the address
-to confirm the channel; confirm it.
+to confirm the channel; confirm it. A new log-based metric can take a few minutes to become
+visible to Cloud Monitoring, so the first apply may fail on an alert policy with a "metric not
+found" error. Wait a few minutes, plan again (only the alert policies remain) and apply that plan.
 
 **4. Project constraints** (`infra/org-policy`, new state prefix `org-policy/development`). This
 project has no Organization, so this apply may be refused. If it is, nothing else changes.

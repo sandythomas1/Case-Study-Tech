@@ -1,6 +1,8 @@
 # CI tool: Dependabot version updates
 
-**Status:** Approved by owner 2026-11-21, #110 (GitHub Actions only).
+**Status:** Approved by owner 2026-11-21, #110 (GitHub Actions). The `docker` ecosystem for the
+service base images was added by #120 (requirement R7, owner-approved Issue), and needs the owner's
+review of that PR.
 
 ## Purpose
 
@@ -18,12 +20,19 @@ Without it, nothing tells us when a pin falls behind a security fix.
 - A cooldown of 7 days, so a release is proposed only once it is a week old. This is the same rule
   as the other CI tool pins.
 - Commit messages start with `ci`.
+- Ecosystem `docker` (#120), directories `/services/accounts`, `/services/session` and
+  `/services/grading`. It moves the `python:3.12-slim@sha256:…` base pin in each Dockerfile, tag and
+  digest together. Same branch, schedule and 7-day cooldown; one grouped PR; commit messages start
+  with `build`. Review: the deploy's Trivy scan runs only on `staging`, so before approving, check
+  the new digest is the official image's (`docker buildx imagetools inspect python:3.12-slim`) and
+  that the CI gate passes.
 
 Dependabot reads this file **only from the default branch (`main`)**. A change to it takes effect
 after it is promoted, not when it merges into `dev`.
 
 Out of scope (owner decision, 2026-11-21): the `pip` ecosystem for `scripts/ci/*.requirements.txt`
-and the `npm` and `uv` ecosystems for the app and services. The pins Dependabot does not cover
+and the `npm` and `uv` ecosystems for the app and services. The `docker` ecosystem covers only the
+three service Dockerfiles. The pins Dependabot does not cover
 follow the monthly check in `docs/CI.md` "Keeping pins current".
 
 Dependabot **security updates** stay off (owner decision, 2026-11-22). They open against the

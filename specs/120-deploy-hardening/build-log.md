@@ -41,3 +41,30 @@
   gateway alert misses backendConfig), 6 LOW. All routed to devops round 3.
 - QA stopped at its turn limit mid-run; checked: no leftover mutations, invariant tests pass. Resume
   after devops round 3.
+- Outcome security re-check: CLEAR. Policy re-check: no blocking (spec R1 wording fixed).
+- Outcome QA: PASS offline criteria; found a hollow ignore_changes test + 3 coverage gaps → lead
+  fixed (25 invariants; probes 11/11 caught).
+- Shipped PR 1: c3786db pushed; demo pr-media 5d8410f; PR #261 (Part of #120); Agent Review;
+  progress comment posted.
+- Dispatch: pr-reviewer on #261 once CI finishes. Mandatory before merge.
+- pr-reviewer: PASS @ c3786db. Merged #261 into dev (9a0ab19). Merge brief on #120; AC3 ticked;
+  Status back to In Progress.
+- PR 3: #262 (.claude/settings.json deny rules, AC6), owner review; lead won't merge.
+- PR 2 branch feature/120-image-scan. Dispatch (continue devops): Dependabot docker x3 + Trivy scan
+  job without id-token, covering built and reused digests (threat model T5a/T6), + pr-reviewer runbook
+  notes 2/3. Owner review (.github).
+- Outcome devops PR 2: dependabot docker x3; deploy.yml scan job (contents: read, no id-token) builds,
+  scans and saves images; development loads them, checks IDs before auth, pushes new tags, and
+  pulls and scans reused digests (fail closed); Trivy 0.77.0 checksum-pinned binary; trivyignore with
+  expiry; 11 new invariants; zizmor clean. Cost $0 (public repo); artifact storage watch.
+- QA not dispatched for PR 2: no app code. Invariant tests (526 OK) plus zizmor are the evidence, and
+  security re-runs them.
+- Dispatch: security-reviewer (audit PR 2). Mandatory: OIDC token scope, supply chain, secrets in CI.
+- Dispatch: policy-reviewer (PR 2). New dependency (Trivy) and a contract change (deploy pipeline).
+- Outcome policy PR 2: ESCALATE (gate strictness; artifact handoff approval) + BLOCKING suspected
+  telemetry (lead confirmed the flags exist in 0.77.0 --help) + non-blocking items.
+- Outcome security PR 2: no blocking; LOW: strip creds + offline flags for the post-auth scan,
+  cosign verification, a download-artifact residual note, dependabot line endings, runbook base bump.
+- Owner decisions 2026-12-20 (verbatim): gate → "Block the whole deploy (Recommended)"; handoff →
+  "Approve both actions (Recommended)". Recorded on #120 with cost + DAT-5.
+- Dispatch (continue devops): PR 2 fix round.
