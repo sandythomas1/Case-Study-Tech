@@ -62,7 +62,7 @@ for (const size of ['desktop', 'mobile'] as const) {
 
 // 1.4.10 Reflow at 320 CSS px, 1.4.4 at 200% zoom (1280x800 at 200% is a 640x400 CSS viewport), and
 // 1.4.12 Text Spacing, on the two screens with the most content: the session and the report.
-const zoomStates: StateName[] = ['session-active', 'session-waiting', 'report', 'preparation-routine', 'history-populated'];
+const zoomStates: StateName[] = ['session-active', 'session-waiting', 'voice-active', 'voice-reply-as-text', 'voice-interrupted', 'report', 'preparation-routine', 'history-populated'];
 const zooms = { 'reflow-320': { width: 320, height: 256 }, 'zoom-200': { width: 640, height: 400 } } as const;
 
 for (const state of zoomStates) {
@@ -81,6 +81,16 @@ for (const state of zoomStates) {
         const height = Math.round(box?.height ?? 0);
         writeFileSync(join(RESULTS, `${label}-session-log-height.txt`), `viewport ${viewport.width}x${viewport.height}: conversation log ${height} px tall\n`);
         expect.soft(height, `${label}: the conversation log is still visible (1.4.10)`).toBeGreaterThanOrEqual(48);
+      }
+      if (state.startsWith('voice-')) {
+        // The voice stage holds the status, the warnings and a reply shown as text, so it must keep
+        // some height and be reachable by scrolling the screen.
+        const stage = page.getByTestId('voice-stage');
+        const height = Math.round((await stage.boundingBox())?.height ?? 0);
+        writeFileSync(join(RESULTS, `${label}-${state}-stage-height.txt`), `viewport ${viewport.width}x${viewport.height}: voice stage ${height} px tall\n`);
+        expect.soft(height, `${label} ${state}: the voice stage is still visible (1.4.10)`).toBeGreaterThanOrEqual(48);
+        await stage.scrollIntoViewIfNeeded();
+        await expect.soft(stage, `${label} ${state}: the voice stage can be scrolled into view`).toBeInViewport();
       }
       writeFileSync(join(RESULTS, `${label}-${state}.txt`), overflow.join('\n') || '(no horizontal overflow)');
       mkdirSync(join(SHOTS, 'zoom'), { recursive: true });

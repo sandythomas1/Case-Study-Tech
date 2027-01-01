@@ -8,6 +8,7 @@ import { spacing } from '../theme/spacing';
 import { typography } from '../theme/typography';
 import type { Turn } from './conversation';
 import { sessionCopy as copy } from './copy';
+import { scrollerMinHeight } from './SessionParts';
 
 type ThreadProps = {
   clientName: string;
@@ -25,11 +26,6 @@ type ThreadProps = {
 // Focusable on the web so the keyboard can scroll it (WCAG 2.1.1). React Native's ScrollView props
 // omit tabIndex, but the web build passes it through.
 const scrollableByKeyboard: object = Platform.OS === 'web' ? { tabIndex: 0 } : {};
-
-// The log never gets shorter than this on the web, so at 400% zoom (320 x 256 CSS px) the conversation
-// stays readable and the screen scrolls instead (WCAG 1.4.10, #45). Phones keep the plain fill: their
-// screen doesn't scroll, so the message box must stay in view above the keyboard.
-const LOG_MIN_HEIGHT = 160;
 
 type Labelled = Turn & { label: string };
 
@@ -138,7 +134,7 @@ function ClientTurnAnnouncer({ clientName, turns }: { clientName: string; turns:
 const styles = StyleSheet.create({
   // Fills the space under the header, from a fixed 0 px basis: a percentage basis would size the log
   // to the whole conversation inside the scrolling screen, so it would stop scrolling on its own.
-  frame: { flexGrow: 1, flexShrink: 1, flexBasis: 0, minHeight: Platform.OS === 'web' ? LOG_MIN_HEIGHT : 0 },
+  frame: { flexGrow: 1, flexShrink: 1, flexBasis: 0, minHeight: scrollerMinHeight },
   scroll: { flex: 1 },
   content: { gap: spacing[4], padding: spacing[4], flexGrow: 1 },
   ready: { ...typography.body, color: palette.muted, textAlign: 'center' },

@@ -15,7 +15,7 @@ import { typography } from '../theme/typography';
 import type { VoicePort, VoiceReplyAudio } from '../voice/port';
 import { sessionCopy } from './copy';
 import { SessionCard } from './SessionCard';
-import { EndFailed, PrivacyCover } from './SessionParts';
+import { EndFailed, PrivacyCover, scrollerMinHeight } from './SessionParts';
 import type { StartRequest } from './startRequest';
 import { holdsConversation, outOfTime, type ConversationController } from './useConversation';
 import { pillWords, voiceAnnouncement, voicePill, type VoiceMoment } from './voiceState';
@@ -435,7 +435,7 @@ const styles = StyleSheet.create({
     padding: spacing[6],
   },
   main: { flex: 1 },
-  scroll: { flex: 1 },
+  scroll: { flex: 1, minHeight: scrollerMinHeight },
   stage: { alignItems: 'center', gap: spacing[5], padding: spacing[4] },
   client: { width: 220, height: 220, alignItems: 'center', justifyContent: 'center' },
   rings: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
