@@ -154,9 +154,8 @@ for (const size of Object.keys(sizes) as Size[]) {
 
       const release = flow.hold('/v1/sessions/end');
       await confirmEnd(page);
-      // The live flow grades while the session screen shows "Ending session…" (#68); the report
-      // screen's pending view (18b) opens only for a delivered `pending` report.
-      await expect(page.getByRole('button', { name: 'Ending session…' })).toBeVisible();
+      // The waiting screen covers the session from End session until the report arrives (#228).
+      await expect(page.getByRole('heading', { level: 1, name: 'A moment for reflection.' })).toBeVisible();
       await shot(page, '18-grading', size, false);
       release(graded(liveReport('scored-standard')));
       await expect(page.getByRole('heading', { level: 1, name: REPORT_TITLE })).toBeVisible();

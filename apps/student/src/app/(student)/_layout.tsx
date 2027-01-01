@@ -46,6 +46,8 @@ function SectionHeader({ state, descriptors, emitter, navigateToTab }: BottomTab
   const items = state.routes.map((route, index) => ({
     key: route.key,
     label: descriptors[route.key].options.title ?? route.name,
+    // The group folder isn't part of the address, so a section's route name is its path.
+    href: `/${route.name}`,
     current: index === state.index,
     onPress: () => {
       const event = emitter.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });

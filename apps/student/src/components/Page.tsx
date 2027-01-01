@@ -1,36 +1,14 @@
-import { useContext, useEffect, useRef, type ReactNode } from 'react';
-import { AccessibilityInfo, ScrollView, StyleSheet, Text, View, type StyleProp, type TextStyle } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { productName } from '../access/copy';
+import { useEffect, useRef, type ReactNode } from 'react';
+import { AccessibilityInfo, StyleSheet, Text, View, type StyleProp, type TextStyle } from 'react-native';
 import { radii } from '../theme/radii';
 import { spacing } from '../theme/spacing';
 import { typography } from '../theme/typography';
-import { ArrivalFocus } from './arrivalFocus';
-import { colors, focusableFromCode, focusStyles, moveFocus, type FocusTarget } from './foundation';
+import { colors, focusStyles } from './foundation';
 
 // Page.tsx is the entry point for screens. The shared pieces and the button live in their own
 // modules so the primitives can use them; these re-exports keep one implementation of each.
 export { colors, moveFocus, type FocusTarget } from './foundation';
 export { Button as ActionButton } from './Button';
-
-export function PageFrame({ title, children }: { title: string; children: ReactNode }) {
-  const heading = useRef<FocusTarget>(null);
-  const takeArrivalFocus = useContext(ArrivalFocus);
-  useEffect(() => {
-    if (takeArrivalFocus()) moveFocus(heading.current);
-  }, [takeArrivalFocus]);
-  return (
-    <SafeAreaView role="main" style={styles.safeArea} edges={['top', 'left', 'right', 'bottom']}>
-      <ScrollView contentContainerStyle={styles.scroll}>
-        <View style={styles.content}>
-          <Text style={styles.brand}>{productName}</Text>
-          <Text ref={heading} accessibilityRole="header" {...focusableFromCode} style={styles.title}>{title}</Text>
-          {children}
-        </View>
-      </ScrollView>
-    </SafeAreaView>
-  );
-}
 
 export function BodyText({ children }: { children: ReactNode }) {
   return <Text style={styles.body}>{children}</Text>;
@@ -84,8 +62,6 @@ export const styles = StyleSheet.create({
   safeArea: { flex: 1, backgroundColor: colors.background },
   scroll: { flexGrow: 1, padding: spacing[6] },
   content: { width: '100%', maxWidth: 680, alignSelf: 'center', gap: spacing[6], paddingVertical: spacing[4] },
-  brand: { ...typography.brand, color: colors.body },
-  title: { ...typography.h1, color: colors.heading },
   body: { ...typography.lead, color: colors.body },
   alert: { ...typography.lead, color: colors.danger, fontWeight: '600' },
   notice: {

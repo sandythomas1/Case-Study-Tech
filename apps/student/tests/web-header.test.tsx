@@ -44,6 +44,8 @@ describe('the web header on the wide layout (#60 F-3)', () => {
     expect(nav).toHaveProp('role', 'navigation');
     expect(within(header()).getAllByRole('link')).toHaveLength(sections.length);
     for (const name of sections) expect(within(nav).getByRole('link', { name })).toBeVisible();
+    // A browser follows Enter only on a link with an address (#240).
+    expect(sections.map((name) => within(nav).getByRole('link', { name }).props.href)).toEqual(['/library', '/history', '/account']);
     for (const name of sections) expect(screen.queryByRole('button', { name })).toBeNull();
   });
 
