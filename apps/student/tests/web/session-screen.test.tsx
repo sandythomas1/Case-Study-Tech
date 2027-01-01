@@ -259,6 +259,22 @@ describe('the text session on the web', () => {
     expect(getComputedStyle(log()).outlineWidth).not.toBe('3px');
   });
 
+  it('lets the keyboard scroll the waiting screen, and rings only that area when it has focus (#45, WCAG 2.1.1)', async () => {
+    endAnswer = () => new Promise(() => undefined);
+    await openSession();
+    await endFromKeyboard();
+    expect(focusedName()).toBe(reportCopy.W6);
+    const area = () => document.querySelector('[data-testid="session-waiting"]') as HTMLElement;
+    expect(area().getAttribute('tabindex')).toBe('0');
+    expect(area().getAttribute('role')).toBe('region');
+    expect(area().getAttribute('aria-label')).toBe(reportCopy.W6);
+    // The heading inside takes focus as the wait begins; that must not ring the whole screen.
+    expect(getComputedStyle(area()).outlineWidth).not.toBe('3px');
+    await act(async () => area().focus());
+    expect(getComputedStyle(area()).outlineWidth).toBe('3px');
+    await expectNoAxeViolations();
+  });
+
   it('keeps the conversation readable at 400% zoom: the log keeps its height and the screen scrolls (#45 D1, WCAG 1.4.10)', async () => {
     await openSession();
     const frame = document.querySelector('[role="log"]')?.parentElement as HTMLElement;

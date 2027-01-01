@@ -62,7 +62,7 @@ for (const size of ['desktop', 'mobile'] as const) {
 
 // 1.4.10 Reflow at 320 CSS px, 1.4.4 at 200% zoom (1280x800 at 200% is a 640x400 CSS viewport), and
 // 1.4.12 Text Spacing, on the two screens with the most content: the session and the report.
-const zoomStates: StateName[] = ['session-active', 'report', 'preparation-routine', 'history-populated'];
+const zoomStates: StateName[] = ['session-active', 'session-waiting', 'report', 'preparation-routine', 'history-populated'];
 const zooms = { 'reflow-320': { width: 320, height: 256 }, 'zoom-200': { width: 640, height: 400 } } as const;
 
 for (const state of zoomStates) {

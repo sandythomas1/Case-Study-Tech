@@ -121,6 +121,9 @@ describe('AC4 · the wide table', () => {
     expect(document.querySelectorAll('[role="row"]')).toHaveLength(3);
     expect(document.querySelectorAll('[role="cell"]')).toHaveLength(10);
     expect(document.querySelectorAll('h1')).toHaveLength(1);
+    const mains = document.querySelectorAll('[role="main"]');
+    expect(mains).toHaveLength(1);
+    expect(mains[0].contains(table)).toBe(true);
     await expectNoAxeViolations();
   });
 

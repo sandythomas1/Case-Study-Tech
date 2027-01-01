@@ -6,6 +6,7 @@ import { documentTitle } from '../access/copy';
 import { Banner } from '../components/Banner';
 import { Button } from '../components/Button';
 import { Dialog } from '../components/Dialog';
+import { focusStyles } from '../components/foundation';
 import { BodyText, moveFocus, StatusText, styles as pageStyles, type FocusTarget } from '../components/Page';
 import { SessionHeader } from '../components/presentation/SessionHeader';
 import { SessionTimer, timeIsUp } from '../components/SessionTimer';
@@ -324,11 +325,25 @@ function ConversationScreen(props: ConversationScreenProps) {
   );
 }
 
+// At 400% zoom the waiting screen doesn't fit, and it holds no control a keyboard could reach to scroll
+// it, so on the web the area itself takes focus (WCAG 2.1.1, #45). React Native's ScrollView props omit
+// tabIndex, but the web build passes it through.
+const waitingScrollsByKeyboard: object = Platform.OS === 'web' ? { tabIndex: 0, role: 'region', 'aria-label': reportCopy.W6 } : {};
+
 // The whole screen while the session is graded (Figma state 18, Issue 228): no header, timer or
 // actions. A crisis attempt keeps the 988 resources, as the report's own waiting state does.
 function Waiting({ crisis, headingRef }: { crisis: boolean; headingRef: RefObject<FocusTarget | null> }) {
+  const [focused, setFocused] = useState(false);
   return (
-    <ScrollView contentContainerStyle={pageStyles.scroll}>
+    <ScrollView
+      testID="session-waiting"
+      {...waitingScrollsByKeyboard}
+      // The heading inside takes focus first, and its focus event arrives here too: no ring for that.
+      onFocus={(event) => setFocused(event.target === event.currentTarget)}
+      onBlur={() => setFocused(false)}
+      style={focused && focusStyles.insetRing}
+      contentContainerStyle={pageStyles.scroll}
+    >
       <View style={styles.waiting}>
         <PendingView headingRef={headingRef} />
         {crisis && reportDecisions.crisisResourcesOnCards ? <SupportResources /> : null}

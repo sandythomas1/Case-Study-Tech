@@ -94,6 +94,8 @@ export class FlowApi {
   warned = false;
   start: Reply = started();
   end: Reply = graded(liveNarrativeReport());
+  // The grader never answers, so the waiting screen stays up (#228).
+  endHeld = false;
   scores: () => Reply = () => ok(historyWith(false));
   scenarios: () => Reply = () => ok(library);
   turnOverride: Reply | undefined;
@@ -105,12 +107,12 @@ export class FlowApi {
     }
   }
 
-  private route(path: string, body: string | null): Reply {
+  private route(path: string, body: string | null): Reply | Promise<Reply> {
     if (path === '/v1/scenarios') return this.scenarios();
     if (path === '/v1/scores') return this.scores();
     if (path === '/v1/sessions') return this.start;
     if (path === '/v1/sessions/turns') return this.turnOverride ?? this.turnReply(JSON.parse(body ?? '{}').text as string);
-    if (path === '/v1/sessions/end') return this.end;
+    if (path === '/v1/sessions/end') return this.endHeld ? new Promise<Reply>(() => undefined) : this.end;
     return { status: 404, body: { detail: 'not_found' } };
   }
 

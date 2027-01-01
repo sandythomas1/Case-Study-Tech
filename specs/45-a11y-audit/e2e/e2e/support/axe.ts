@@ -74,6 +74,7 @@ export async function applyTextSpacing(page: Page) {
     const out: string[] = [];
     for (const el of document.querySelectorAll<HTMLElement>('div, button, textarea')) {
       if (el.closest('[inert]') || el.offsetParent === null) continue;
+      if (el.clientWidth <= 1 && el.clientHeight <= 1) continue; // words for screen readers only
       const style = getComputedStyle(el);
       const clipsY = style.overflowY === 'hidden' || style.overflow === 'hidden';
       const clipsX = style.overflowX === 'hidden' || style.overflow === 'hidden';

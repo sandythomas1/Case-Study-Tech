@@ -136,6 +136,7 @@ export type StateName =
   | 'session-end-dialog'
   | 'session-end-failed'
   | 'session-time-up'
+  | 'session-waiting'
   | 'report'
   | 'report-grading-failed'
   | 'report-leave-dialog'
@@ -151,7 +152,7 @@ export const STATES: StateName[] = [
   'preparation-routine', 'preparation-resistant', 'preparation-offline',
   'voice-mic-denied', 'voice-unavailable',
   'session-active', 'session-conduct-warning', 'session-conduct-ended', 'session-turn-failed', 'session-offline',
-  'session-end-dialog', 'session-end-failed', 'session-time-up',
+  'session-end-dialog', 'session-end-failed', 'session-time-up', 'session-waiting',
   'report', 'report-grading-failed', 'report-leave-dialog',
   'history-empty', 'history-populated',
   'account', 'account-delete-dialog',
@@ -257,6 +258,12 @@ export async function reach(page: Page, state: StateName): Promise<FlowApi> {
       flow.end = unscored('grading_unavailable', 'time_limit');
       await toSession(page, flow);
       await expect(page.getByRole('heading', { name: "Time's up" })).toBeVisible({ timeout: 20_000 });
+      return flow;
+    case 'session-waiting':
+      flow.endHeld = true;
+      await toEndDialog(page, flow);
+      await confirmEnd(page);
+      await expectScreen(page, 'A moment for reflection.');
       return flow;
     case 'report':
       return toReport(page, flow);
