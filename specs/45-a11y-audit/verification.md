@@ -1,5 +1,25 @@
 # Verification: #45 accessibility audit (web part)
 
+## Re-run on 2027-01-01, after taking `dev` 6de5350
+
+The lead merged `dev` and re-ran the whole harness against a fresh web export: **97 passed, 0 failed**. That is
+70 axe scans with 0 AA violations, 0 targets under 24 px, and 19/19 reflow, zoom, spacing and long-conversation
+checks.
+
+- **New state:** `session-waiting`, the screen shown while a session is graded (#228). Its first scan failed at
+  320x256 (D2, `scrollable-region-focusable`, 2.1.1). On web the area now takes focus. Regression test:
+  `tests/web/session-screen.test.tsx`.
+- **Conflict:** the web-only scroll wrapper now sits inside the session body that #228 hides during the wait.
+- **Landmark:** the admin request queue (#76) also has one `main`. Its jest test checks that.
+- **Harness:** the text-spacing check skips elements of 1 px or less, which hold words for screen readers only.
+- **Changed announcements:** the wait now says "Preparing your feedback." (#228). When the time runs out, "Time is
+  up" reaches two live regions, the timer's and the wait's. That comes from `dev` and is followed up in #253.
+- `results/` and `axe-results.md` are from this run. `screenshots/` are from 2026-12-14, except `*session-waiting*`.
+
+The rest of this file is the 2026-12-14 run.
+
+## Original run, 2026-12-14
+
 QA re-ran this on 2026-12-14, after the implementer's fixes for D1, B1, B2 and B3. Those fixes were uncommitted in
 the working tree of `feature/45-a11y-audit`, from dev `cb0ed0c`. The deploy-style web export of `apps/student` was
 rebuilt from that tree. Harness: `specs/45-a11y-audit/e2e/` (see its README). It runs from a copy outside the repo,

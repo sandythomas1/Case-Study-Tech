@@ -11,7 +11,7 @@ fixtures five folders up, so the copy keeps the repository's layout.
 - `e2e/45-announcements.spec.ts`: R3 and R4. Timer warnings, conduct warning and ending, client replies and every
   error state reach a live region or take focus (`results/announced-*.txt`); text practice works with no audio
   and with the microphone refused.
-- `e2e/45-wcag-axe.spec.ts`: R2 and R5. axe-core (wcag2a/2aa/21a/21aa/22aa + best practice) on 29 states at
+- `e2e/45-wcag-axe.spec.ts`: R2 and R5. axe-core (wcag2a/2aa/21a/21aa/22aa + best practice) on 30 states at
   1280x800 and 390x844, 2.5.8 target sizes, the Chromium accessibility tree per state (`results/aria/`), and
   320 px reflow, 200% zoom and text-spacing spot checks. Writes `AXE_MD` (the raw results summary).
 - `e2e/45-a11y-audit.spec.ts`: the PR demo, one test per AC (AC3 reads the axe spec's results, so run that first).

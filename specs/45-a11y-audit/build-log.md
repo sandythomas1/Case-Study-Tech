@@ -43,3 +43,11 @@
 - implementer: only if the audit finds AA failures (fix + tests).
 - Lead: Android build + TalkBack run (needs the OAuth client), docs record, board, PR.
 - No architect/security/product: no new contract, data or access change; scope is settled.
+
+## 2027-01-01 — Landing the PR (Lead)
+- The hold is over (#227 merged 2026-12-15). Took `dev` after #269 repaired CI. One conflict, in
+  `PracticeSession.tsx`, against the #228 waiting screen.
+- Re-ran the whole harness: 97 passed. Adding the waiting screen found D2 (2.1.1); fixed test-first.
+- Added the `main` landmark to the admin queue (#76), which came after B2.
+- qa-tester not sent again: its own harness is the evidence and was re-run in full.
+- pr-reviewer before the merge: "Is the conflict resolution right, and does the PR claim only what it proves?"

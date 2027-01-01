@@ -140,7 +140,7 @@ test('AC3 · WCAG 2.2 AA review: axe on every screen and state, plus reflow, zoo
   await caption(page, `AC3 · ${runs.length} axe scans: ${aa.length} AA violations · ${manual.length} reflow/zoom/spacing checks: ${failed.length} failures`, 0);
   await showTranscript(page, `#45 AC3 · WCAG 2.2 AA review (axe-core ${runs[0].run.version}, wcag2a/2aa/21a/21aa/22aa)`, [
     {
-      note: `${runs.length} scans: 29 states at 1280x800 and 390x844, 4 screens at 320 px reflow and 200% zoom`,
+      note: `${runs.length} scans: 30 states at 1280x800 and 390x844, 5 screens at 320 px reflow and 200% zoom`,
       label: 'WCAG A/AA violations · targets under 24 px · best-practice rules',
       body: `AA violations: ${aa.length ? aa.join('; ') : '0'}\ntargets < 24 px: ${small.length}\nbest-practice (not WCAG failures): ${bp.join(', ') || 'none'}`,
     },
