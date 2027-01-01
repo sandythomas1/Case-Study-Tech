@@ -29,7 +29,7 @@ called a live service.
 | Voice on the web (#219, PR #220; #43) | real integration | [#219 live check 2026-12-13](https://github.com/sandythomas1/Case-Study-Tech/issues/219#issuecomment-7683593564) (3 spoken turns, 6.3–8.2 s, report ~43 s after End; Chrome fake capture device, scripted synthetic lines); #43 PR #161 is fixture-based | Live STT → persona → TTS round trips and a report from a voice session | Microphone denial, Mute, Use text instead and every recovery card live; the heard-text AC1 of #219 is left for the owner |
 | Voice recovery (#44) | fixture-based only | PR #182; #186 step 7 ran only the "voice isn't available" fallback ([comment](https://github.com/sandythomas1/Case-Study-Tech/issues/186#issuecomment-7662647881)) | n/a | Interrupted, lost and Continue in text have never run against deployed services |
 | Conduct safeguards (#33, #48) | fixture-based + local labelled set | PR #196; #48 set run locally by the owner (#186 step 8) | Classifier behaviour on the labelled set | A live conduct ending in the app |
-| Score records and history (#40, #41, #224) | emulator + fixture-based | #40 [owner decisions 2026-12-13](https://github.com/sandythomas1/Case-Study-Tech/issues/40#issuecomment-7682763746): writer proven on the Firestore emulator, and **`score_records_enabled` defaults to false**; PR #222, PR #225, PR #226 (sample scores seeded by tool, emulator-proven) | Records are create-only and owner-scoped (emulator) | With the flag off, a live session writes no score record, so live history shows only seeded samples; promotion PR #227 is still open |
+| Score records and history (#40, #41, #224) | emulator + fixture-based | #40 [owner decisions 2026-12-13](https://github.com/sandythomas1/Case-Study-Tech/issues/40#issuecomment-7682763746): writer proven on the Firestore emulator, and **`score_records_enabled` defaults to false**; PR #222, PR #225, PR #226 (sample scores seeded by tool, emulator-proven) | Records are create-only and owner-scoped (emulator) | With the flag off, a live session writes no score record, so live history shows only seeded samples; promotion PR #227 merged on 2026-12-15 |
 | Report export (#42) | fixture-based | PR #221 (exported PDF text matches the screen, built in the browser, no request) | Web print path on fixtures | Native share sheet and a real PDF on device (#69) |
 
 ## Remaining gaps for #56
@@ -37,9 +37,9 @@ called a live service.
 | Gap | Owner | Status |
 |---|---|---|
 | iOS captures of every state (no Mac in this environment) | owner device check; #103, #50 | Open owner check |
-| VoiceOver walk-through of the core flow | #45 | In progress on `feature/45-a11y-audit` |
+| VoiceOver walk-through of the core flow | #45 | Open: an owner device check. The web audit merged in PR #230 |
 | Android emulator captures | Lead (#60) | Pending Lead |
 | Native parity and release builds | #69 | Open |
 | Live voice recovery (interrupted, lost, Continue in text) and live conduct ending | #44, #33, #219 | Fixture-only so far |
 | Live score records (flag off) and live history beyond seeded samples | #40, #47 | Re-decided at #47 |
-| Grading screen during a live end (F-1) and stale Preview notice (F-2) | see `verification.md` | Need dispositions |
+| Grading screen during a live end (F-1) and stale Preview notice (F-2) | see `verification.md` | Closed: F-1 by #228, F-2 here |
