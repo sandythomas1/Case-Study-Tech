@@ -1,6 +1,6 @@
 import { expect, type Page } from '@playwright/test';
 import { ok, outage } from './api';
-import { composer, DEMEANING, expectScreen, FlowApi, historyWith, screenTitle, install, LIBRARY_TITLE, REPLY, setAccount, started, unscored } from './flow';
+import { composer, DEMEANING, expectScreen, FlowApi, historyWith, screenTitle, install, installMicrophone, LIBRARY_TITLE, REPLY, setAccount, speak, started, unscored } from './flow';
 
 // #45: every screen and state of the core flow, reached the quickest way (mouse allowed here; the
 // keyboard spec drives the same flow with the keyboard only). Each `reach` leaves the page showing
@@ -113,6 +113,16 @@ export async function micDenied(page: Page) {
   });
 }
 
+// A voice conversation that is listening, with the stand-in microphone.
+export async function toVoiceSession(page: Page, flow = new FlowApi()) {
+  await installMicrophone(page);
+  await toPreparation(page, flow);
+  await page.getByRole('button', { name: 'Start voice practice' }).click();
+  await page.getByRole('button', { name: 'Begin session' }).click({ timeout: 15_000 });
+  await expect(page.getByTestId('voice-pill')).toHaveText('Listening to you', { timeout: 15_000 });
+  return flow;
+}
+
 export type StateName =
   | 'sign-in'
   | 'sign-in-failed'
@@ -128,6 +138,9 @@ export type StateName =
   | 'preparation-offline'
   | 'voice-mic-denied'
   | 'voice-unavailable'
+  | 'voice-active'
+  | 'voice-reply-as-text'
+  | 'voice-interrupted'
   | 'session-active'
   | 'session-conduct-warning'
   | 'session-conduct-ended'
@@ -150,7 +163,7 @@ export const STATES: StateName[] = [
   'access-missing', 'access-pending', 'access-denied', 'access-error',
   'library', 'library-error',
   'preparation-routine', 'preparation-resistant', 'preparation-offline',
-  'voice-mic-denied', 'voice-unavailable',
+  'voice-mic-denied', 'voice-unavailable', 'voice-active', 'voice-reply-as-text', 'voice-interrupted',
   'session-active', 'session-conduct-warning', 'session-conduct-ended', 'session-turn-failed', 'session-offline',
   'session-end-dialog', 'session-end-failed', 'session-time-up', 'session-waiting',
   'report', 'report-grading-failed', 'report-leave-dialog',
@@ -219,6 +232,19 @@ export async function reach(page: Page, state: StateName): Promise<FlowApi> {
       await toPreparation(page, flow);
       await page.getByRole('button', { name: 'Start voice practice' }).click();
       await expectScreen(page, "Voice practice isn't available yet.");
+      return flow;
+    case 'voice-active':
+      return toVoiceSession(page, flow);
+    case 'voice-reply-as-text':
+      await toVoiceSession(page, flow);
+      await speak(page);
+      await expect(page.getByTestId('voice-reply')).toContainText(REPLY, { timeout: 15_000 });
+      return flow;
+    case 'voice-interrupted':
+      await toVoiceSession(page, flow);
+      await page.evaluate(() => ((window as unknown as { __qa: { mic: string } }).__qa.mic = 'fail'));
+      await speak(page);
+      await expect(page.getByRole('button', { name: 'Retry voice' })).toBeVisible({ timeout: 15_000 });
       return flow;
     case 'session-active':
       return toSessionAfterTurn(page, flow);

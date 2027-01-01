@@ -2,19 +2,24 @@
 
 ## Re-run on 2027-01-01, after taking `dev` 6de5350
 
-The lead merged `dev` and re-ran the whole harness against a fresh web export: **97 passed, 0 failed**. That is
-70 axe scans with 0 AA violations, 0 targets under 24 px, and 19/19 reflow, zoom, spacing and long-conversation
+The lead merged `dev` and re-ran the whole harness against a fresh web export: **112 passed, 0 failed**. That is
+82 axe scans with 0 AA violations, 0 targets under 24 px, and 34/34 reflow, zoom, spacing and long-conversation
 checks.
 
 - **New state:** `session-waiting`, the screen shown while a session is graded (#228). Its first scan failed at
   320x256 (D2, `scrollable-region-focusable`, 2.1.1). On web the area now takes focus. Regression test:
   `tests/web/session-screen.test.tsx`.
+- **Live voice, added after the PR review:** `voice-active`, `voice-reply-as-text` and `voice-interrupted`, with a
+  synthetic tone in place of the microphone. The review measured the voice stage at 0 px at 320x256 (D3, 1.4.10),
+  which the audit had missed because it never opened live voice. The stage now keeps 160 px
+  (`results/*-stage-height.txt`). Regression test: `tests/web/voice-session.test.tsx`, which failed before the fix.
 - **Conflict:** the web-only scroll wrapper now sits inside the session body that #228 hides during the wait.
 - **Landmark:** the admin request queue (#76) also has one `main`. Its jest test checks that.
 - **Harness:** the text-spacing check skips elements of 1 px or less, which hold words for screen readers only.
 - **Changed announcements:** the wait now says "Preparing your feedback." (#228). When the time runs out, "Time is
   up" reaches two live regions, the timer's and the wait's. That comes from `dev` and is followed up in #253.
-- `results/` and `axe-results.md` are from this run. `screenshots/` are from 2026-12-14, except `*session-waiting*`.
+- `results/` and `axe-results.md` are from this run. `screenshots/` are from 2026-12-14, except
+  `*session-waiting*` and the three live voice states.
 
 The rest of this file is the 2026-12-14 run.
 
@@ -55,7 +60,7 @@ gives **92 passed, 0 failed**. `e2e/45-a11y-audit.spec.ts` (demo) gives **3 pass
 - VoiceOver (owner's device check) and TalkBack (the Lead's R6).
 - Real screen-reader speech. Announcements are proven from DOM and accessibility-tree live regions plus focus moves.
 - Google's own GSI iframe button. The harness replaces it with a stub.
-- Live voice with a granted microphone.
+- Live voice with a granted microphone. (Covered on 2027-01-01, with a synthetic tone.)
 - Forced colours or Windows high-contrast mode.
 - Arrow-key movement inside the tab bar's `tablist`. Each tab is reachable and operable with Tab and Enter.
 - The browser's print dialog (export is verified up to the hand-off).
@@ -63,11 +68,9 @@ gives **92 passed, 0 failed**. `e2e/45-a11y-audit.spec.ts` (demo) gives **3 pass
 
 ## Demo
 
-`demo/45-a11y-audit.gif` (27.6 s, 7.5 MB, 1280 px, 10 fps) and `demo/45-a11y-audit.webm`.
+`demo/45-a11y-audit.gif` (29.2 s, 8.1 MB, 1280 px, 10 fps) and `demo/45-a11y-audit.webm`, recorded again on
+2027-01-01 and published to `pr-media`.
 
 - AC1: the keyboard-only walk.
 - AC2: the 5-minute warning, the conduct alert, the ended card taking focus, and the live-region log.
-- AC3: the last frame reads "66 axe scans: 0 AA violations · 16 reflow/zoom/spacing checks: 0 failures", with
-  all 16 manual checks listed as PASS.
-
-It has not been published to `pr-media`.
+- AC3: the last frame reads "82 axe scans: 0 AA violations · 34 reflow/zoom/spacing checks: 0 failures".

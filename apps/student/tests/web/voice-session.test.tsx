@@ -221,6 +221,17 @@ describe('the controls stay in view (D1, S3)', () => {
     expect(Boolean(stage!.compareDocumentPosition(controls!) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
     await expectNoAxeViolations();
   });
+
+  it('keeps the session area readable at 400% zoom, also when voice is interrupted (#45 D3, WCAG 1.4.10)', async () => {
+    const stageHeight = () =>
+      Number.parseFloat(getComputedStyle(document.querySelector('[data-testid="voice-stage"]') as Element).minHeight);
+    const voice = await openVoiceSession({ turns: [{ heard: 'Dropped audio', outcome: 'interrupted' }] });
+    expect(stageHeight()).toBeGreaterThanOrEqual(160);
+    await act(async () => voice.hear());
+    await settle();
+    expect(document.body.textContent).toContain(copy.interrupted.title);
+    expect(stageHeight()).toBeGreaterThanOrEqual(160);
+  });
 });
 
 // Every text a live region gains, in the order the page wrote it.

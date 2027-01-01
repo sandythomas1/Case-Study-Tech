@@ -112,8 +112,15 @@ export class FlowApi {
     if (path === '/v1/scores') return this.scores();
     if (path === '/v1/sessions') return this.start;
     if (path === '/v1/sessions/turns') return this.turnOverride ?? this.turnReply(JSON.parse(body ?? '{}').text as string);
+    if (path === '/v1/sessions/voice-turns') return this.voiceReply();
     if (path === '/v1/sessions/end') return this.endHeld ? new Promise<Reply>(() => undefined) : this.end;
     return { status: 404, body: { detail: 'not_found' } };
+  }
+
+  // A spoken turn: a reply with no audio, which the app shows as text.
+  private voiceReply(): Reply {
+    const { body } = this.reply('none');
+    return ok({ heard: 'What brings you in today?', ...(body as object), audio: null });
   }
 
   // A turn containing DEMEANING draws a conduct warning the first time and ends the session the next (#33).
@@ -145,6 +152,65 @@ export async function expectScreen(page: Page, title: string | RegExp) {
   await expect(screenTitle(page, title)).toBeVisible({ timeout: 15_000 });
 }
 export const composer = (page: Page) => page.getByRole('textbox', { name: 'Your response' });
+
+// A stand-in microphone for the browser's live voice adapter (Issue 219), installed before the app
+// loads. getUserMedia answers per window.__qa.mic: 'granted' gives a synthetic tone stream that is
+// silent until __qa.speak() raises it for a moment (one spoken turn); 'denied' refuses as a browser
+// does; 'fail' makes the device go away (the app's AudioContext can no longer resume). The
+// permission query answers window.__qa.perm. No real microphone, speaker or audio is used.
+export async function installMicrophone(page: Page, options: { mic?: 'granted' | 'denied' | 'fail'; perm?: 'prompt' | 'granted' | 'denied' } = {}) {
+  await page.addInitScript(({ mic, perm }) => {
+    type QA = { mic: string; perm: string; gum: number; speak(ms?: number): void };
+    const qa = { mic, perm, gum: 0 } as QA;
+    (window as unknown as { __qa: QA }).__qa = qa;
+    const Native = window.AudioContext;
+    let source: { context: AudioContext; gain: GainNode; dest: MediaStreamAudioDestinationNode } | undefined;
+    const tone = () => {
+      if (!source) {
+        const context = new Native();
+        const osc = context.createOscillator();
+        osc.frequency.value = 220;
+        const gain = context.createGain();
+        gain.gain.value = 0;
+        const dest = context.createMediaStreamDestination();
+        osc.connect(gain).connect(dest);
+        osc.start();
+        source = { context, gain, dest };
+      }
+      void source.context.resume();
+      return source.dest.stream.clone();
+    };
+    qa.speak = (ms = 900) => {
+      tone();
+      source!.gain.gain.value = 0.5;
+      setTimeout(() => (source!.gain.gain.value = 0), ms);
+    };
+    // The app's own contexts: once the device is gone they report suspended and can't resume.
+    class AppContext extends Native {
+      get state() {
+        return qa.mic === 'fail' ? ('suspended' as AudioContextState) : super.state;
+      }
+      resume() {
+        return qa.mic === 'fail' ? Promise.reject(new DOMException('device gone', 'InvalidStateError')) : super.resume();
+      }
+    }
+    window.AudioContext = AppContext;
+    const media = navigator.mediaDevices;
+    media.getUserMedia = async () => {
+      qa.gum += 1;
+      if (qa.mic === 'denied') throw new DOMException('Permission denied', 'NotAllowedError');
+      if (qa.mic === 'fail') throw new DOMException('Device in use', 'NotReadableError');
+      return tone();
+    };
+    const query = navigator.permissions.query.bind(navigator.permissions);
+    navigator.permissions.query = (async (descriptor: PermissionDescriptor) =>
+      descriptor.name === ('microphone' as PermissionName) ? ({ state: qa.perm } as PermissionStatus) : query(descriptor)) as typeof navigator.permissions.query;
+  }, { mic: options.mic ?? 'granted', perm: options.perm ?? 'prompt' });
+}
+
+// Says one turn into the stand-in microphone.
+export const speak = (page: Page, ms = 900) =>
+  page.evaluate((d) => (window as unknown as { __qa: { speak(ms: number): void } }).__qa.speak(d), ms);
 
 // In-app navigation (a reload would sign the synthetic student out).
 export async function goInApp(page: Page, path: string) {
