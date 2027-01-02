@@ -70,3 +70,38 @@ test('AC2 · A reply without audio that lands in time still shows as text', asyn
   expect(await timesSeen(page)).toBeGreaterThan(0);
   await beat(page, 1800);
 });
+
+// The worst moment: the reply lands as soon as the page says the time is up, before anything else runs.
+test('AC1 · A reply that lands as the time runs out never appears either', async ({ page }) => {
+  await watchForReply(page);
+  await page.addInitScript(
+    ({ body, timeUp }) => {
+      const real = window.fetch;
+      let land: (() => void) | undefined;
+      window.fetch = (input, init) => {
+        const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+        if (!url.endsWith('/v1/sessions/voice-turns')) return real.call(window, input, init);
+        return new Promise<Response>((resolve) => {
+          land = () => resolve(new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+        });
+      };
+      new MutationObserver(() => {
+        if (!document.body?.textContent?.includes(timeUp)) return;
+        land?.();
+        land = undefined;
+      }).observe(document, { subtree: true, childList: true, characterData: true });
+    },
+    { body: answered(200).body, timeUp: "You can't send more messages." },
+  );
+  const flow = new FlowApi();
+  flow.start = started(5_500);
+  flow.end = failedEnd;
+  await toVoiceSession(page, flow);
+  await speak(page);
+  await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible({ timeout: 20_000 });
+  await page.waitForTimeout(500);
+  expect(await timesSeen(page)).toBe(0);
+  // The turn did land: the end carries the state that came with it.
+  const ends = flow.api.calls.filter((call) => call.path === '/v1/sessions/end').map((call) => JSON.parse(call.body ?? '{}').state);
+  expect(ends).toEqual(['synthetic-state-1']);
+});

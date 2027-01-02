@@ -369,6 +369,18 @@ describe('a spoken turn that lands after the time is up (#255)', () => {
     expect(screen.queryByText(copy.turnFailed.title, { exact: false })).toBeNull();
   });
 
+  it('never asks for it at the message limit either', async () => {
+    const { ApiError } = jest.requireActual('../src/auth/transport') as typeof import('../src/auth/transport');
+    replies = [new ApiError(400), new ApiError(409, 'turn_limit_reached')];
+    const port = await openVoiceSession();
+    await hear(port);
+    expect(await screen.findByText(copy.turnFailed.title, { exact: false })).toBeVisible();
+    await waitFor(() => expect(port.listening).toBe(true));
+    await hear(port);
+    expect(await screen.findByText(sessionCopy.turnLimit.title, { exact: false })).toBeVisible();
+    expect(screen.queryByText(copy.turnFailed.title, { exact: false })).toBeNull();
+  });
+
   it('keeps a reply that was shown as text in time', async () => {
     jest.useFakeTimers();
     replies = [reply('School has been a lot.', 1, 3000)];
