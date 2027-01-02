@@ -17,10 +17,11 @@ DAT-1, DAT-4, DAT-7.
   until the whole reply is spoken.
 - **Running the conduct check and the persona call at the same time** saves about 2 s with no new
   service, vendor or gateway. That is step 1.
-- **Streaming the reply** saves about another second. Google's API Gateway can now stream, in preview, so it
+- **Streaming the reply** saves another 0.5 to 1 s. Google's API Gateway can now stream, in preview, so it
   needs a second gateway, not a new kind of edge. That is step 2.
-- **PA-2's 2.0 s is out of reach on any of these paths** while the conduct check gates the reply. That check
-  alone has a median of 1.9 s. The target or the check has to change; see "What PA-2 would take".
+- **Both PA-2 targets are out of reach on any of these paths** while the conduct check gates the reply. In 42 timed
+  turns the check alone took a median of 2.1 s, against a target of 2.0 s for the whole turn, and 3.7 s at p90, against
+  a p95 target of 3.5 s. The targets or the check have to change; see "What PA-2 would take".
 
 ## Where the time goes
 
@@ -28,7 +29,7 @@ DAT-1, DAT-4, DAT-7.
 |---|---|---|---|
 | Network and gateway | 0.36 s | not split out | |
 | Speech to text | 0.60 s | 0.7 s | Starts after the whole recording is uploaded |
-| Conduct check | not in the bench | inside the 3.7 s | Own probe (#33): median 1.88 s, p90 2.90 s |
+| Conduct check | not in the bench | inside the 3.7 s | 42-turn probe (#33): median 2.1 s, p90 3.7 s, and 2.4% of turns passed the 8 s limit and failed. An earlier 14-turn probe: median 1.88 s, p90 2.90 s |
 | Persona reply | 3.22 s | 3.7 s with the check | Default thinking, on both dates |
 | Text to speech | 1.26 s | 1.7 s | One call for the whole reply |
 | **Request total** | **5.75 s** (p95 7.42 s) | **6.3, 8.2 and 6.7 s** | |
@@ -49,8 +50,8 @@ DAT-1, DAT-4, DAT-7.
 
 **What changes in the rules.** The governance record says "the turn never reaches the persona unchecked".
 Under step 1 a spoken turn does reach the persona model, and the reply is thrown away if the check objects. Both
-calls already go to the same model, project and region, so no new party sees the turn. The owner accepted this
-for **spoken turns only**. Text turns keep the check first.
+calls already go to the same model, project and region, so no new party sees the turn. This record applies the
+owner's decision to **spoken turns only**, because #178 is about voice. Text turns keep the check first.
 
 **Cost:** one wasted persona call on a turn that ends the session or whose check fails. No fixed cost.
 
@@ -90,22 +91,35 @@ about 0.4 s more than step 2.
 
 ## Estimates
 
-These are sums of the stage medians above, not measurements. A sum of medians is only a rough guide to p50,
-and none of it predicts p95.
+These are estimates, **not measurements, and the p95 column is low confidence**. #289 replaces them.
 
-| | Speech to text | Check and persona | Speech | Network | First audio, about |
-|---|---|---|---|---|---|
-| Today (LOW thinking) | 0.6 s | 1.9 + 2.0 s | 1.3 s | 0.4 s | **6.2 s** |
-| Step 1 | 0.6 s | 2.0–2.5 s | 0.8–1.3 s | 0.4 s | **3.8–4.8 s** |
-| Steps 1 and 2 | 0.6 s | 1.9–2.2 s | 0.5–0.8 s | 0.4 s | **3.4–4.0 s** |
-| Steps 1 to 3 | 0.2 s | 1.9–2.2 s | 0.5–0.8 s | 0.4 s | **3.0–3.6 s** |
+| First audio | Expected p50 | Expected p95 |
+|---|---|---|
+| Today (LOW thinking) | **6.5 s** | 9–10 s |
+| Step 1 | **4.3–4.9 s** | 6–7 s |
+| Steps 1 and 2 (chosen) | **3.6–4.0 s** | about 6 s |
+| Steps 1 to 3 | **3.2–3.6 s** | 5.5–6 s |
+
+**How they were made.** A simulation of 200,000 turns from the stage timings above. It assumes that:
+
+- the check has the spread of the 42-turn probe, and the persona has a median of 2.0 s with a spread between the bench's
+  and the check's
+- network and speech to text keep their bench medians. Making the speech takes 1.3 s today, 0.8 to 1.3 s in step 1, and
+  0.5 to 0.8 s for the first sentence in step 2, which is ready after about 60% of the persona's reply
+- the stages don't affect each other, and turns that hit a time limit are left out, because they fail instead of
+  answering late
+
+Two calls that run together take as long as the slower one, so step 1 doesn't cut the time to one call's median. The
+owner chose from an earlier version of this table, which added up medians: 6.2 s today, 3.8 to 4.8 s for step 1 and 3.4
+to 4.0 s for both steps. The saving is about the same.
 
 ## What PA-2 would take
 
-The check's 1.9 s plus any speech and network time is already over 2.0 s. Meeting the target needs one of:
+The check's median of 2.1 s is already over the 2.0 s target, before any speech or network time. Its p90 of 3.7 s is
+over the 3.5 s target too. Meeting them needs one of:
 
 - **a faster check:** a smaller model (a new model decision, with the #48 safeguard cases re-run), or
-- **a new target:** for example p50 ≤ 4.0 s and p95 ≤ 6.0 s after step 1, set from a measured run.
+- **a new target:** set from the measured runs in #289, for example p50 ≤ 4.0 s and p95 ≤ 6.5 s after both steps.
 
 Playing audio before the check clears isn't an option. It would let the client answer abuse that should have
 ended the session (SAF-1).
@@ -119,11 +133,19 @@ ended the session (SAF-1).
 | **C. Keep today's path** | No change in risk | Voice stays at about 6 s |
 
 **Why A was recommended.** It takes most of the saving for the least risk, and waiting for API Gateway streaming
-to reach GA would remove the Terraform and custom-domain limits. **What B accepts:** a preview feature with no
-published price after the preview, and a gateway that Terraform doesn't manage. Step 1 comes first either way,
-because step 2 builds on it.
+to reach GA would remove the Terraform and custom-domain limits. Step 1 comes first either way, because step 2 builds
+on it.
 
-**Limits on B.** The streaming gateway is for the development project and synthetic data only. Before real
+**What B accepts:**
+
+- a preview feature with no published price after the preview
+- a gateway that Terraform doesn't manage
+- a harder failure to handle. Today a reply that can't be spoken comes back whole, as text, and the turn counts (#43 R5).
+  Once the first sentence has played, speech can still fail on the second. What the student gets then isn't decided
+  yet. It is a question for the owner in #291.
+
+**Limits on B,** set by the Lead inside the decision, because they match the current rules for voice (PA-3, #219). The
+streaming gateway is for the development project and synthetic data only. Before real
 students use it, the feature must be GA, or its preview terms must pass the same check as every other service that
 carries session content (#19, #115). Today's route stays, as the fallback.
 
@@ -133,12 +155,12 @@ carries session content (#19, #115). Today's route stays, as the fallback.
 |---|---|---|
 | #287 | Run the conduct check and the persona together on a spoken turn | This record |
 | #288 | Speak a reply's sentences in parallel | This record |
-| #289 | Time 30 live turns before and after, then decide the PA-2 target | #287, #288, and the owner's deploys |
+| #289 | Time 30 live turns before and after, then decide the PA-2 target | First run: nothing. Second run: #287 and #288, deployed |
 | #290 | A streaming gateway in development | This record; the owner creates it |
 | #291 | Stream the reply from the session service | #287, #290 |
 | #292 | Play the streamed reply in the app | #278, #291 |
 
-The first timing run has to happen before #287 is deployed. It also gives the missing LOW-thinking number.
+**Don't deploy #287 or #288 before the first timing run.** The run also gives the missing LOW-thinking number.
 
 ## Sources
 

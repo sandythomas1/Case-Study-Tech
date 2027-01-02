@@ -69,7 +69,8 @@ Each one needs evidence: API output or a dated console screenshot. Settings 1, 2
 9. Keep Speech-to-Text data logging off: *APIs & Services › Cloud Speech API › Data logging*. A dated
    console screenshot is the only evidence available.
 10. Use only streaming or sync recognition, never `BatchRecognize`. The #20 Google adapter uses sync
-    `recognize` over REST only. Streaming waits for the owner's transport decision (`speech-provider.md`, D-1, D-2).
+    `recognize` over REST only. That stays so after the 2027-01-01 decision to stream replies to
+    the app: speech still uses one short REST call per sentence (`voice-latency.md`).
 11. Use standard or Chirp 3 HD voices, not Gemini-TTS, until it is confirmed. #20 uses one Chirp 3 HD
     persona voice, named in `speech-provider.md`, and a Standard voice for the synthetic benchmark clips.
     The adapter refuses any voice that isn't an en-US Chirp 3 HD or Standard voice, and never sends a
