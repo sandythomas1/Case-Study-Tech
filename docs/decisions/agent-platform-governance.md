@@ -69,6 +69,10 @@ before a model or region changes.
   shown up to its last complete sentence, or fails as a retryable `bad_reply` if it has none. Same
   model, pin, region, prompts and filters.
 
+- **A tuned persona is approved in direction only (#218).** On 2027-01-01 the owner chose "Tune Gemini instead": a version
+  of the pinned persona model, tuned on made-up dialogues, in development only and off by default. Nothing is drafted
+  until the owner approves the plan, and nothing is trained until SDD §2.3 and DD-01 change. It gets its own pin (#296). The conduct classifier and the grader stay on the untuned models (`persona-fine-tuning.md`).
+
 The pins are Terraform `locals`, not variables. No tfvars file or `-var` flag can swap a model or the
 region at apply time. A change needs a reviewed diff, a new owner decision and an update to this
 record. `infra/session-grading/tests/agent_platform_governance.tftest.hcl` fails the plan check if the pins
