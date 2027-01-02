@@ -422,8 +422,29 @@ run one synthetic End session through the gateway (AD-5) and check that a second
 state returns `already_ended`. After that, every plan passes `"-var=live_grading_enabled=true"`; a
 plan without it turns live grading off again, which is also the way back (the database stays).
 
+## 7. Prompted or tuned persona (#296)
+
+Owner only, and only after the decision in #297. Today no tuned model exists, so Terraform refuses `tuned`.
+
+| Persona | How | Startup logs |
+|---|---|---|
+| Prompted (default) | Plans omit `persona_backend` | `persona_backend_prompted` |
+| Tuned | `local.agent_platform.tuned_persona_endpoint` holds the endpoint number, in a reviewed PR, and the plan has `"-var=persona_backend=tuned"` | `persona_backend_tuned` |
+
+**Switch on.** Make the usual plan with the live values (6.3) and add `"-var=persona_backend=tuned"`. Expect one change,
+on `session`, adding `CST_PERSONA_BACKEND` and `CST_PERSONA_TUNED_ENDPOINT` and nothing else. Apply it, check that the new
+revision logged `persona_backend_tuned`, then hold one made-up session with each persona.
+
+**Switch back.** Make the same plan without `persona_backend` and apply it. That is the whole rollback: the two settings
+go, and the next turn uses the prompted persona. Sessions already running carry on, because the signed state doesn't name
+a persona. No code change or new image is needed.
+
+If the new revision doesn't start, the setting was refused. Cloud Run keeps serving the old revision, and the error names
+the setting.
+
 ## Rollback
 
+- **Tuned persona (#296):** plan without `persona_backend`, as in section 7.
 - **Gateway routes or a bad image:** follow [the CI deploy runbook](ci-deploy.md#rollback).
   Terraform no longer changes the running image or the served gateway config. Rerun the checks
   afterwards.

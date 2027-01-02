@@ -38,7 +38,7 @@ import os
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, Final
+from typing import TYPE_CHECKING, Any, Final, Literal
 
 import firebase_admin
 from fastapi import FastAPI
@@ -64,7 +64,11 @@ from .grading_record import FirestoreGradingRecords
 from .identity.firebase import FirebaseIdentity
 from .identity.store import FirestoreAccess
 from .lifecycle import Sessions, SystemClock
-from .persona.agent_platform import PERSONA_DEADLINE_S, AgentPlatformPersona
+from .persona.agent_platform import (
+    PERSONA_DEADLINE_S,
+    AgentPlatformPersona,
+    PersonaConfigError,
+)
 from .scenarios import load_catalogue
 from .scenarios.prompts import load_prompts
 from .state import StateCodec, decode_signing_key
@@ -107,6 +111,9 @@ class Settings(BaseSettings):
     project_id: str
     persona_model: str
     agent_platform_location: str
+    # The switch between the two personas (#296). The endpoint is read only for tuned.
+    persona_backend: Literal["prompted", "tuned"] = "prompted"
+    persona_tuned_endpoint: str | None = None
     state_signing_key: SecretStr
     allowed_origins: tuple[str, ...] = ()
     # Live grading (#68). CST_GRADING_RECORDS_DATABASE is the switch (R10).
@@ -179,6 +186,25 @@ def grading_ports(settings: Settings) -> tuple[GraderPort, GradingRecords | None
         max_in_flight=grading.max_in_flight,
     )
     return grader, grading_records(settings, grading)
+
+
+def tuned_endpoint(settings: Settings) -> str | None:
+    """The tuned persona's endpoint, or ``None`` for the prompted persona (#296).
+
+    Only the development project may use a tuned model, until Google confirms
+    that the no-retention settings cover it (``persona-fine-tuning.md``).
+    """
+    if settings.persona_backend == "prompted":
+        return None
+    if settings.project_id != BENCH_PROJECT:
+        raise PersonaConfigError(
+            "CST_PERSONA_BACKEND=tuned is allowed only in the development project."
+        )
+    if not settings.persona_tuned_endpoint:
+        raise PersonaConfigError(
+            "CST_PERSONA_BACKEND=tuned needs CST_PERSONA_TUNED_ENDPOINT."
+        )
+    return settings.persona_tuned_endpoint
 
 
 def conduct_classifier(settings: Settings, tokens: TokenSource) -> ConductClassifier:
@@ -308,6 +334,7 @@ def sessions(settings: Settings) -> Sessions:
         model=settings.persona_model,
         tokens=tokens,
         deadline_s=PERSONA_TURN_DEADLINE_S,
+        tuned_endpoint=tuned_endpoint(settings),
     )
     return Sessions(
         catalogue=load_catalogue(),
@@ -356,4 +383,5 @@ def app_factory() -> FastAPI:
     log_event(
         "live_grading_enabled" if lifecycle.live_grading else "live_grading_disabled"
     )
+    log_event(f"persona_backend_{settings.persona_backend}")
     return app

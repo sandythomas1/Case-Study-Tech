@@ -43,6 +43,7 @@ ACCEPTED_FINISH_REASONS: Final = frozenset({"STOP", "MAX_TOKENS"})
 
 _MODEL = re.compile(r"gemini-[a-z0-9.-]{1,48}", re.ASCII)
 _PROJECT = re.compile(r"[a-z][a-z0-9-]{4,28}[a-z0-9]", re.ASCII)
+_ENDPOINT_ID = re.compile(r"[0-9]{1,20}", re.ASCII)
 _KEPT_FORMAT = frozenset({"\u200c", "\u200d"})  # ZWNJ, ZWJ
 _ROLES: Final = {"student": "user", "client": "model"}
 
@@ -52,21 +53,38 @@ class PersonaConfigError(ValueError):
 
 
 def endpoint_url(*, project: str, location: str, model: str) -> str:
-    """The ``generateContent`` URL. Only the closed host map is allowed (T4)."""
+    """The ``generateContent`` URL of a Google model."""
+    if _MODEL.fullmatch(model) is None:
+        raise PersonaConfigError("CST_PERSONA_MODEL is not an allowed model name.")
+    parent = _parent_url(project=project, location=location)
+    return f"{parent}/publishers/google/models/{model}:generateContent"
+
+
+def tuned_endpoint_url(*, project: str, location: str, endpoint_id: str) -> str:
+    """The ``generateContent`` URL of our tuned model's endpoint (#296).
+
+    The setting holds the endpoint's number only, so it can't name another
+    host, region or project.
+    """
+    if _ENDPOINT_ID.fullmatch(endpoint_id) is None:
+        raise PersonaConfigError(
+            "CST_PERSONA_TUNED_ENDPOINT must be the tuned endpoint's number."
+        )
+    parent = _parent_url(project=project, location=location)
+    return f"{parent}/endpoints/{endpoint_id}:generateContent"
+
+
+def _parent_url(*, project: str, location: str) -> str:
+    """The project and location URL. Only the closed host map is allowed (T4)."""
     host = AGENT_PLATFORM_HOSTS.get(location)
     if host is None:
         raise PersonaConfigError(
             "CST_AGENT_PLATFORM_LOCATION must be one of: "
             + ", ".join(sorted(AGENT_PLATFORM_HOSTS))
         )
-    if _MODEL.fullmatch(model) is None:
-        raise PersonaConfigError("CST_PERSONA_MODEL is not an allowed model name.")
     if _PROJECT.fullmatch(project) is None:
         raise PersonaConfigError("CST_PROJECT_ID is not a valid project id.")
-    return (
-        f"{host}/v1/projects/{project}/locations/{location}"
-        f"/publishers/google/models/{model}:generateContent"
-    )
+    return f"{host}/v1/projects/{project}/locations/{location}"
 
 
 class _Request(BaseModel):
@@ -156,8 +174,16 @@ class AgentPlatformPersona:
         tokens: TokenSource,
         transport: httpx.AsyncBaseTransport | None = None,
         deadline_s: float = PERSONA_DEADLINE_S,
+        tuned_endpoint: str | None = None,
     ) -> None:
-        self._url = endpoint_url(project=project, location=location, model=model)
+        """``tuned_endpoint`` sends the same requests to our tuned model instead."""
+        self._url = (
+            endpoint_url(project=project, location=location, model=model)
+            if tuned_endpoint is None
+            else tuned_endpoint_url(
+                project=project, location=location, endpoint_id=tuned_endpoint
+            )
+        )
         self._tokens = tokens
         self._deadline_s = deadline_s
         self._client = pinned_client(transport, deadline_s)

@@ -125,7 +125,12 @@ model:
 | `session` | `CST_PERSONA_MODEL` | `gemini-3.8-flash` |
 | `grading` | `CST_GRADER_MODEL` | `gemini-4-argon` |
 
-They are locals, so no tfvars or `-var` flag can change them. Neither model is served on
+They are locals, so no tfvars or `-var` flag can change them. The one switch is `persona_backend` (#296): `prompted` by
+default, and `tuned` sets `CST_PERSONA_BACKEND` and `CST_PERSONA_TUNED_ENDPOINT` on `session`. Terraform refuses `tuned`
+outside the development project, and until `local.agent_platform.tuned_persona_endpoint` holds an endpoint number. That
+pin is empty until the owner decides in #297. How to switch: `docs/runbooks/session-grading-deploy.md`, section 7.
+
+Neither model is served on
 `us-central1` (HTTP 404), so an Agent Platform client must call the `us` multi-region host
 `https://aiplatform.us.rep.googleapis.com` (ARCHITECTURE §6 exception). The project-wide Agent Platform
 settings that Terraform can't express are applied and checked by the owner with `agent_platform_governance.py`:
