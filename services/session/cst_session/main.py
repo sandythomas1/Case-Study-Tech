@@ -88,8 +88,9 @@ REFUSED_DEBUG_ENV: Final = (
     "GRPC_VERBOSITY",
 )
 _SILENT_LEVEL: Final = logging.CRITICAL + 1
-# The conduct assessment runs first in the same turn, so the persona gets what is
-# left of the 20 s the persona alone used to have. The client's 25 s turn timeout
+# On a text turn the conduct assessment runs first, so the persona gets what is
+# left of the 20 s the persona alone used to have. A spoken turn overlaps the two
+# and keeps the same limits (#287). The client's 25 s turn timeout
 # and the gateway's 30 s deadline were sized for that 20 s. 20 - 8 = 12 s.
 PERSONA_TURN_DEADLINE_S: Final = PERSONA_DEADLINE_S - CONDUCT_DEADLINE_S
 # A Firestore database id: lowercase letters, digits and hyphens. "(default)"

@@ -15,3 +15,10 @@
 - Mistake, fixed: `ruff format` over the whole tests folder rewrote 11 unrelated files. They were restored from git.
 - The review of #293 found that a "before" timing run wasn't possible (LOW thinking isn't deployed). #289 now logs the
   check's time, so one run gives both orders. `voice-latency.md` is corrected here.
+- policy-reviewer on fc05b37: nothing blocking. SAF-1 to SAF-3, DAT-1 and DAT-7 still hold, inside what the owner approved.
+  Four lines still described the old order, and the deadline had no test in one finishing order. All fixed.
+- security-reviewer on fc05b37: nothing blocking. 5,454 cancelled runs and 180 voice requests, no leak and no lost record.
+  One stale comment in `api.py`, fixed. `_stop` has no time limit of its own: noted on #291 for the streaming work.
+- qa-tester on fc05b37: PASS, 5 of 5. 453 cases against the old code: no difference except speed, and one harmless case
+  where a deadline gives 504 in place of 503. Added `test_qa_overlap.py`.
+- After those fixes: 2,828 tests pass.

@@ -13,8 +13,8 @@ DAT-1, DAT-4, DAT-7.
 
 ## The short version
 
-- A spoken turn now takes about 6 to 8 s. The two model calls run one after the other, and nothing plays
-  until the whole reply is spoken.
+- When this was decided, a spoken turn took about 6 to 8 s. The two model calls ran one after the other, and nothing
+  played until the whole reply was spoken. The live app still works this way until #287 is deployed.
 - **Running the conduct check and the persona call at the same time** saves about 2 s with no new
   service, vendor or gateway. That is step 1.
 - **Streaming the reply** saves another 0.5 to 1 s. Google's API Gateway can now stream, in preview, so it
@@ -48,7 +48,7 @@ DAT-1, DAT-4, DAT-7.
    they do now.
 3. Synthesize the reply's sentences at the same time, and join the audio in order.
 
-**What changes in the rules.** The governance record says "the turn never reaches the persona unchecked".
+**What changes in the rules.** The governance record said "the turn never reaches the persona unchecked".
 Under step 1 a spoken turn does reach the persona model, and the reply is thrown away if the check objects. Both
 calls already go to the same model, project and region, so no new party sees the turn. This record applies the
 owner's decision to **spoken turns only**, because #178 is about voice. Text turns keep the check first.
@@ -155,14 +155,15 @@ carries session content (#19, #115). Today's route stays, as the fallback.
 |---|---|---|
 | #287 | Run the conduct check and the persona together on a spoken turn | This record |
 | #288 | Speak a reply's sentences in parallel | This record |
-| #289 | Time 30 live turns, old order and new, then decide the PA-2 target | The code: nothing. The run: #287, deployed |
+| #289 | Time 30 live turns, old order and new, then decide the PA-2 target | The code: nothing. The runs: #287, deployed, and again after #288 |
 | #290 | A streaming gateway in development | This record; the owner creates it |
 | #291 | Stream the reply from the session service | #287, #290 |
 | #292 | Play the streamed reply in the app | #278, #291 |
 
-**One timing run gives both orders.** #289 logs the check's own time. A turn in the new order waits for the slower of the
-two calls, and in the old order it would have waited for both, so each timed turn shows both numbers. LOW thinking (#265)
-isn't deployed yet either, so the run also gives its first live timing.
+**No "before" run is needed.** #289 logs the check's own time. A turn in the new order waits for the slower of the
+two calls, and in the old order it would have waited for both, so each timed turn shows both numbers. The old order's
+time is calculated, not observed. LOW thinking (#265) isn't deployed yet either, so the run also gives its first live
+timing.
 
 ## Sources
 

@@ -388,6 +388,37 @@ def test_r6_a_deadline_stops_both_calls() -> None:
     play(scenario())
 
 
+@pytest.mark.parametrize("order", ORDERS)
+def test_r5_a_deadline_with_one_call_finished_drops_the_turn(
+    order: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    h = scripted()
+    token = started(h)
+    capsys.readouterr()
+
+    async def scenario() -> tuple[Held, Held]:
+        check, persona = held(h)
+        finished, running = (
+            (check, persona) if order == CHECK_FIRST else (persona, check)
+        )
+        task = speak(h, token)
+        await settle()
+        finished.gate.set()
+        await settle()
+        assert finished.finished and not running.finished
+
+        # What a deadline does to the turn it guards.
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+        return finished, running
+
+    finished, running = play(scenario())
+
+    assert running.cancelled and not finished.cancelled
+    assert events(capsys) == []
+
+
 def test_r4_a_deadline_right_after_the_ending_still_leaves_the_record() -> None:
     """The persona call is slow to stop, and the deadline lands while it does."""
     records = FakeGradingRecords()
