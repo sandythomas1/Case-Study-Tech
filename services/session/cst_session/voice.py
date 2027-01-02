@@ -4,7 +4,7 @@
 said as raw 16 kHz s16le mono PCM. It transcribes it with the configured speech
 provider (``CST_SPEECH_PROVIDER``, Google for the MVP per OQ-01), runs the
 same ``Sessions.turn`` as a text turn, conduct safeguards included (#33), and
-synthesizes the reply.
+synthesizes the reply, its sentences at the same time (#288).
 
 Every request passes, in order: the approval guard, the body caps, the audio
 check, the signed state check and the crisis refusal (CD-6). Only then is the
@@ -31,6 +31,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictStr, model_validator
 from .content_free_log import log_error, log_event
 from .identity.domain import Student
 from .lifecycle import ConductEnded, Sessions
+from .sentences import spoken_parts
 from .speech import (
     ProviderTimeoutError,
     SpeechProvider,
@@ -53,6 +54,9 @@ MAX_CONCURRENT_VOICE_TURNS: Final = 4
 # Time kept back after speech synthesis, so a slow synthesis gives up first and
 # the reply still comes back as text inside the turn deadline (#43 R5).
 _TTS_MARGIN_S: Final = 1.0
+# Speech calls one turn makes at once (#288). With the turn limit above, one
+# instance never has more than 16 open.
+MAX_PARALLEL_PARTS: Final = 4
 # The request body cap for this path, set in api.PATH_BODY_CAPS.
 VOICE_TURN_BODY_CAP: Final = 2 * 1024 * 1024
 _MAX_AUDIO_B64_CHARS: Final = 4 * math.ceil(MAX_AUDIO_BYTES / 3)
@@ -142,19 +146,31 @@ async def _transcript(provider: SpeechProvider, audio: bytes) -> str:
     raise SpeechProviderError("speech provider sent no final transcript")
 
 
-async def _spoken(
+async def spoken_audio(
     provider: SpeechProvider, reply: str, budget_s: float
 ) -> bytes | None:
     """The reply as audio, or None when it can't be spoken in ``budget_s`` (#43 R5).
 
-    A stream cut off part-way is dropped whole, so the app never plays half a
-    reply.
+    Its sentences are spoken at the same time and joined in order (#288), so it
+    takes about as long as the slowest one. If any part fails, is empty or is
+    late, all the audio is dropped, so the app never plays half a reply. No
+    call is still running when this returns.
     """
-    chunks: list[bytes] = []
+    limit = asyncio.Semaphore(MAX_PARALLEL_PARTS)
+
+    async def speak(part: str) -> bytes:
+        async with limit:
+            audio = b"".join([chunk async for chunk in provider.synthesize(part)])
+        if not audio:
+            raise SpeechProviderError("speech provider sent no audio")
+        return audio
+
+    # A reply with nothing to say goes to the provider whole, which refuses it.
+    parts = spoken_parts(reply) or [reply]
+    calls = [asyncio.create_task(speak(part)) for part in parts]
     try:
         async with asyncio.timeout(max(0.0, budget_s)):
-            async for chunk in provider.synthesize(reply):
-                chunks.append(chunk)
+            return b"".join(await asyncio.gather(*calls))
     except TimeoutError as exc:
         log_error("voice_reply_unspoken", exc, code="speech_timeout")
         return None
@@ -162,10 +178,11 @@ async def _spoken(
         _status, code = _speech_failure(exc)
         log_error("voice_reply_unspoken", exc, code=code)
         return None
-    if not chunks:
-        log_event("voice_reply_unspoken", severity="WARNING", code="no_audio")
-        return None
-    return b"".join(chunks)
+    finally:
+        for call in calls:
+            call.cancel()
+        # Waits for them to stop, so no call outlives the turn.
+        await asyncio.gather(*calls, return_exceptions=True)
 
 
 def register_voice_routes(
@@ -259,7 +276,7 @@ def register_voice_routes(
         budget_s = (
             VOICE_TURN_DEADLINE_S - (time.perf_counter() - started) - _TTS_MARGIN_S
         )
-        reply_audio = await _spoken(provider, turned.reply, budget_s)
+        reply_audio = await spoken_audio(provider, turned.reply, budget_s)
         tts_ms = _elapsed_ms(stage)
         log_event(
             "voice_turn",

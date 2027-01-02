@@ -35,6 +35,7 @@ from cst_session.persona.port import (
     PersonaUnavailable,
     valid_turn_text,
 )
+from cst_session.sentences import SENTENCE_END
 
 AGENT_PLATFORM_HOSTS: Final = {"us": "https://aiplatform.us.rep.googleapis.com"}
 PERSONA_DEADLINE_S: Final = 20
@@ -290,21 +291,11 @@ def _parse_reply(raw: bytes) -> tuple[PersonaFailure | None, str]:
     return None, joined
 
 
-# A sentence ends at . ! ? or …, then any closing quotes or brackets, then a
-# space or the end of the text. The period after a title ("Dr. Lee") is not an
-# end, so a cut reply never stops at "I saw Dr." (QA, #265).
-_TITLES: Final = ("Mr", "Mrs", "Ms", "Dr", "Prof", "St")
-_NOT_AFTER_TITLE = "".join(rf"(?<!\b{title})" for title in _TITLES)
-_SENTENCE_END = re.compile(
-    rf"(?:[!?\u2026]|{_NOT_AFTER_TITLE}\.)[\"'\u201d\u2019)\]]*(?=\s|$)"
-)
-
-
 def complete_sentences(text: str) -> str:
     """``text`` up to its last complete sentence, or ``""`` if it has none (#265).
 
     Used only on a reply cut off at the output cap, so the student never sees a
     half sentence. An empty result becomes the retryable ``bad_reply`` failure.
     """
-    ends = [match.end() for match in _SENTENCE_END.finditer(text)]
+    ends = [match.end() for match in SENTENCE_END.finditer(text)]
     return text[: ends[-1]].rstrip() if ends else ""

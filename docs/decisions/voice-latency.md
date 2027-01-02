@@ -55,6 +55,11 @@ owner's decision to **spoken turns only**, because #178 is about voice. Text tur
 
 **Cost:** one wasted persona call on a turn that ends the session or whose check fails. No fixed cost.
 
+**Speech calls (#288).** A reply of several sentences becomes two to four short speech calls in place of one. Google
+charges by the character and no character is sent twice, so the price stays the same. The number of calls does count
+towards Google's limit on requests per minute, which hasn't been checked for this voice. Past the limit, the reply comes
+back as text. Check it before many students speak at once (#70).
+
 ## Step 2: stream the reply (second gateway)
 
 One POST per turn stays. The response becomes server-sent events: what was heard, then audio sentence by

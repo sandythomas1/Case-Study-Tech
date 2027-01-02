@@ -34,6 +34,7 @@ DOMAIN_MODULES = (
     "cst_session/persona/__init__.py",
     "cst_session/persona/port.py",
     "cst_session/scenarios/prompts.py",
+    "cst_session/sentences.py",
 )
 FRAMEWORK_MODULES = (
     "fastapi",
