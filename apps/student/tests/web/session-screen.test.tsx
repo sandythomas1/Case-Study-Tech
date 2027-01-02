@@ -406,6 +406,8 @@ describe('while a session is graded, on the web', () => {
     const { said, timeUps, stop } = listen();
     await until(() => timeUps().length > 0);
     expect(timeUps()).toEqual([timeUp]);
+    // Nothing else is said or moves, so it is said at once.
+    expect(document.querySelector('[data-testid="time-up-announcer"]')?.getAttribute('aria-live')).toBe('assertive');
     expect(announcer()?.textContent).toBe('');
     await act(async () => land({ reply: 'Late.', state: 'state-1', remaining_ms: 0, conduct: 'none' }));
     await until(waiting);

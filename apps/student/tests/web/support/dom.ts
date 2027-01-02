@@ -134,7 +134,8 @@ const liveRegion = '[aria-live]:not([aria-live="off"]), [role="alert"], [role="s
 
 // Collects every change of words in every live region, in order, until `stop` is called. It reads each
 // change, not the page as it ends up: several updates can land before a test looks, and a region can go
-// away with its words still in it, but a screen reader is given them all the same.
+// away with its words still in it, but a screen reader is given them all the same. It doesn't catch a
+// region added together with its words, such as a new alert.
 export function recordSpoken() {
   const said: string[] = [];
   const hear = (text: string | null) => {
