@@ -1,8 +1,9 @@
 """Conduct safeguards in a turn (#33 T4, POLICY SAF-1 to SAF-3, ARCHITECTURE flow 3).
 
 Each student turn is assessed after the state is verified and before the
-persona is called. A warning is signed into the state with the turn that drew
-it. A conduct ending calls neither the persona nor the grader and signs
+persona is called; a spoken turn overlaps the two calls, and its tests are in
+``test_lifecycle_overlap.py`` (#287). A warning is signed into the state with the
+turn that drew it. A conduct ending calls neither the persona nor the grader and signs
 nothing. A failed assessment fails closed, like a persona failure (flow 8).
 
 The classifier is the deterministic double in ``tests/conduct_fakes.py``, so

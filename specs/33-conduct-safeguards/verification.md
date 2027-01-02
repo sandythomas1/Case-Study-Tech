@@ -43,7 +43,8 @@ fixture against the production adapter on the dev project. The owner asked the L
   a 5 s deadline and 2.4% at 8 s, with spikes up to 27 s on single calls.
 - **Product behaviour on a timeout.** The owner chose "Both" on 2026-12-10. The answer is a retryable 503
   `conduct_unavailable`: nothing changes on the server, the app keeps the student's text, and the student
-  sends it again. The turn never reaches the persona unchecked.
+  sends it again. The turn never reaches the persona unchecked. *(Changed for spoken turns in #287: the reply is
+  dropped unseen.)*
 - **The gate itself can still flake** when Agent Platform stalls past 16 s, as at 04:38. Proposed follow-up:
   let the gate resend more than once, matching a student who taps send again.
 

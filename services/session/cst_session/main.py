@@ -9,14 +9,15 @@ Client library loggers are silenced (T6, DAT-7): their debug output can carry
 request bodies, headers and tokens. The speech bench routes exist only when
 ``CST_SPEECH_BENCH=enabled`` in the development project (T2).
 
-Each student turn is assessed for conduct before the persona replies (#33,
-POLICY SAF-1 to SAF-3): ``conduct_classifier`` builds the Agent Platform
+Each student turn is assessed for conduct before any persona reply is used
+(#33, POLICY SAF-1 to SAF-3): ``conduct_classifier`` builds the Agent Platform
 classifier on the pinned persona model with its own versioned prompt (owner
 decision 1A, 2026-12-10). A bad conduct prompt stops startup before any cloud
 client is created. The classifier and the persona share the persona's former
 20 s turn deadline, so the client and gateway timeouts sized for it still hold:
 8 s for the classifier's token fetch and both of its hedged calls, and 12 s
-for the persona (owner, 2026-12-10). A failed assessment is a retryable 503
+for the persona (owner, 2026-12-10). On a spoken turn the two run together and
+need less (#287). A failed assessment is a retryable 503
 ``conduct_unavailable``.
 
 Live grading (#68, R10) is switched on by ``CST_GRADING_RECORDS_DATABASE``

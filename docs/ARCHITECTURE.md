@@ -90,9 +90,10 @@ file differ, this file records the decisions and the code as built (plan PA-11).
    from Agent Platform. It synthesizes speech if needed and returns the reply with a new signed state.
    The state covers the owner UID, scenario, start time, every turn and the conduct-warning count.
    Text mode makes no speech calls. Any instance can serve any turn.
-   Approved for spoken turns, not built yet (owner, 2027-01-01, #178): the safeguard and the persona
-   run together and the reply waits for the safeguard (#287), then it streams back sentence by
-   sentence, with the signed state last (#291).
+   On a spoken turn the safeguard and the persona run together, and the reply is held until the
+   safeguard clears it (owner, 2027-01-01, #178; built in #287). If the safeguard objects or fails,
+   the persona call is stopped and its reply dropped. Approved, not built yet: the reply streams back
+   sentence by sentence, with the signed state last (#291).
 4. **End and grade (AD-3).** Manual end or the time limit closes the session. The session service
    verifies the final signed state is complete, claims the session's grading record (a session already
    claimed, including by a conduct ending, is never graded) and calls the grading service privately, with its
