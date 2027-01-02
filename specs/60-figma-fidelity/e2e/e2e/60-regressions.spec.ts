@@ -169,17 +169,15 @@ test('AC3 · crisis precedence: crisis can’t start in the MVP; a crisis report
   await goInApp(page, '/library');
   flow.end = graded(liveReport('safety-not-demonstrated', 'crisis_risk'));
   await endedText(page, flow);
-  const safety = page.getByTestId('report-safety');
-  if ((await safety.count()) === 0) {
-    // The reader refuses a crisis report for a routine session: no score of any kind shows.
-    await expectNoScore(page);
-    return;
-  }
-  const order = await page.evaluate(() => {
-    const s = document.querySelector('[data-testid="report-safety"]')!;
-    const avg = document.querySelector('[data-testid="report-secondary-average"]');
-    return avg ? Boolean(s.compareDocumentPosition(avg) & Node.DOCUMENT_POSITION_FOLLOWING) : true;
+  // Wait for the report itself. Counting any sooner looks at the waiting screen and proves nothing.
+  await expect(heading(page, 'Your feedback report')).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByTestId('report-safety')).toBeVisible();
+  await expect(page.getByTestId('report-secondary-average')).toBeVisible();
+  const safetyFirst = await page.evaluate(() => {
+    const safety = document.querySelector('[data-testid="report-safety"]')!;
+    const average = document.querySelector('[data-testid="report-secondary-average"]')!;
+    return Boolean(safety.compareDocumentPosition(average) & Node.DOCUMENT_POSITION_FOLLOWING);
   });
-  expect(order).toBe(true);
+  expect(safetyFirst).toBe(true);
   await expect(page.getByTestId('score-ring')).toHaveCount(0);
 });

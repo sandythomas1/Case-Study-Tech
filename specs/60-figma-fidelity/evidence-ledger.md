@@ -16,7 +16,7 @@ called a live service.
 | R3 voice: check → Use text instead; microphone denied → retry → continue in text; Mute/Unmute; interrupted → Retry voice / Continue in text with turns kept; lost → new text session / Back to library; conduct warning → ended → Return to scenarios | fixture-based (live browser voice adapter, synthetic microphone, mocked `/v1/sessions/voice-turns`) | `60-navigation.spec.ts` | pass |
 | R3 end failure → Try again; grading failed → Start a new practice; session Back → Leave this session? (stay/leave); offline → Retry connection; empty history → Browse scenarios; tabs; `/library/report` with nothing open | fixture-based | `60-navigation.spec.ts` | pass |
 | R3 no dead controls: each screen's visible controls equal the list the suite presses | fixture-based | `expectControls` in `60-navigation.spec.ts` | pass (one latent dead end, F-6) |
-| R4 history empty state only with no entries; ring centred, one decimal, no percent (1280, 390); grading failed / unavailable shows no score; conduct-ended and lost never reach a report; crisis can't start and a crisis report never shows a ring | fixture-based | `e2e/e2e/60-regressions.spec.ts` | 8/8 pass |
+| R4 history empty state only with no entries; ring centred, one decimal, no percent (1280, 390); grading failed / unavailable shows no score; conduct-ended and lost never reach a report; crisis can't start, and a crisis report leads with the safety result and never shows a ring | fixture-based | `e2e/e2e/60-regressions.spec.ts` | 8/8 pass. The crisis-report half first checked the waiting screen, not the report, so it proved nothing. Corrected and re-run on 2027-01-01, on `dev` d5886e7: 8/8 |
 
 ## Real-integration evidence already on record
 
