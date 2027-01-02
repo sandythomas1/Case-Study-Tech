@@ -30,7 +30,9 @@ Scope boundaries for every phase:
 - The SDD §2.3 non-goals stay out. That means no instructor or institutional tools, no
   content authoring, no live coaching or live scores, no stored or replayable sessions, no model
   training or self-hosting, no clinical or emergency use, no enterprise or billing features, and no
-  additional disciplines or localization.
+  additional disciplines or localization. (The owner has approved the direction of one exception, a persona
+  tuned on made-up dialogues. It takes effect only when the owner changes SDD §2.3 and DD-01:
+  `docs/decisions/persona-fine-tuning.md`, #218.)
 
 ### 1.2 Source Design Artifacts
 

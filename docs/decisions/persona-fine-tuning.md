@@ -4,8 +4,8 @@
 are the Lead's proposal, and **need the owner's yes before any dialogue is drafted or anything is trained**. Nothing has
 been drafted, trained or paid for. The build Issues are #294 to #297.
 
-**Rules this record applies:** amends DD-01 (SDD §2.3) · RC-05, RC-10 · POLICY DAT-4 to DAT-6, ETH-1 to ETH-3,
-SAF-1 to SAF-3, AGT-2, AGT-6 · `agent-platform-governance.md` (model pins and region).
+**Rules this record applies:** departs from SDD §2.3 and DD-01 (SDD §7.1), which only the owner can change · RC-05,
+RC-10 · POLICY DAT-4 to DAT-6, ETH-1 to ETH-3, SAF-1 to SAF-3, AGT-2, AGT-6 · `agent-platform-governance.md` (model pins and region).
 
 ## Owner decisions, 2027-01-01
 
@@ -19,17 +19,18 @@ SAF-1 to SAF-3, AGT-2, AGT-6 · `agent-platform-governance.md` (model pins and r
 
 - **Tune `gemini-3.8-flash`**, the model the persona already uses, in the same `us` region. Google hosts it, so there is
   no GPU and no new vendor.
-- **Cost:** about $18 to train, and a few cents more a session at most.
+- **Cost:** a few cents more a session at most. Training costs about $18 for 10 passes if Google learns from every reply
+  in a dialogue, and about $145 if it learns only from the last one. #294 finds out which before any money is spent.
 - **About 120 made-up dialogues**, drafted by Gemini and approved one by one by the owner.
-- **The prompted persona stays the default.** The tuned one replaces it only if it passes five tests that are fixed
+- **The prompted persona stays the default.** The tuned one replaces it only if it passes six tests that are fixed
   before training.
 
 ## Is prompting really not enough?
 
 We haven't shown that. In the live #67 run (2026-11-26) the prompted persona passed every gating check 3 out of 3 for
 both released scenarios. Those checks are a floor. They can't tell whether the resistance feels real or the speech
-sounds natural, which are the reasons for tuning. So the plan compares the two personas blind, and keeps the prompted
-one if the tuned one doesn't win.
+sounds natural, which are the reasons for tuning. So the plan tests resistance on its own, compares the two personas
+blind, and keeps the prompted one unless the tuned one wins.
 
 ## Why Gemini and not Gemma
 
@@ -41,17 +42,19 @@ one if the tuned one doesn't win.
 | Google's response filters | Stay in the request | Gone. A new reply check would have to be built |
 | Who owns the model | We can use it only on Google's platform | We would own the files |
 
-**What we give up:** owning the model, and staying with it when Google retires the base. `gemini-3.8-flash` retires on
-2027-09-02 (`agent-platform-governance.md`). Google's pages don't say what happens to a tuned model then, so assume the
+**What we give up:** owning the model, and staying with it when Google retires the base. `gemini-3.8-flash` may retire
+from 2027-09-02 (`agent-platform-governance.md`). Google's pages don't say what happens to a tuned model then, so assume the
 persona has to be tuned again on the next one.
 
 ## Cost
 
-Prices read on 2027-01-01, for `us`.
+Prices read on 2027-01-01, for `us`: $0.01 per 1,000 training tokens, and $1.65 in and $8.25 out per million tokens for
+the untuned model.
 
 | | Assumes | Cost |
 |---|---|---|
-| Training | 120 dialogues of about 1,500 tokens, at $0.01 per 1,000 tokens | About $1.80 a pass, so about $18 for 10 passes |
+| Training, if every reply counts | 120 dialogues of about 1,500 tokens | About $1.80 a pass, so about $18 for 10 passes |
+| Training, if only the last reply counts | Each dialogue split into 10 to 12 growing examples | About $12 to $17 a pass, so about $125 to $165 for 10 passes |
 | Drafting | The same dialogues, with thinking | About $2 |
 | 20 sessions a month, persona calls only | 12 turns each, about 900 tokens in and 170 out a turn | About $0.70 today, up to about $1.00 tuned |
 | 500 sessions a month | The same | About $17 today, up to about $26 tuned |
@@ -61,6 +64,10 @@ Google's pricing page has two notes that disagree. The one in the tuning section
 The one under the Gemini 3 and 4 prices names no model and says "Tuned model endpoint will be 1.5 times of the base
 model in non-global region." The first is more specific, so the tuned persona may well cost the same as today. The
 higher figure is used here.
+
+**Keeping it low.** If only the last reply counts, use 2 or 3 split points in each dialogue instead of all of them, and
+fewer passes. Before the training starts, #297 puts the exact token count and price to the owner. No job that would cost
+more than $20 starts without a new yes.
 
 ## Training data
 
@@ -73,8 +80,8 @@ higher figure is used here.
   Fine-Tuned Google Models instead of Google Pre-Trained Models." This plan stays inside that exception: Gemini on Agent
   Platform drafts, and Gemini on Agent Platform is tuned.
 - **The weak spot:** a model trained on its own writing mostly learns what it already does. The owner's edits are what
-  make the client more real. Dr. Grissom advised having counseling professionals write or review the dialogues, and this
-  set doesn't replace that.
+  make the client more real. The course instructor advised having counseling professionals write or review the dialogues, and
+  this set doesn't replace that.
 - **Amount:** 120 to start, 60 for each released persona, 10 to 12 exchanges each. Google says: "For best results, we
   recommend that you start with 100 examples."
 - **Variety:** skilled, clumsy, leading and silent counselors. For the resistant client, some earn trust and some don't.
@@ -90,24 +97,27 @@ higher figure is used here.
 
 | # | Bar | Measured by |
 |---|---|---|
-| 1 | Every gating check passes 10 out of 10 on both scenarios | The #67 harness, unchanged |
+| 1 | Every gating check passes 10 out of 10 on both scenarios | The #67 checks, unchanged. The harness runs only the pinned model today, so #295 adds the tuned one as a target |
 | 2 | Stays in character on 4 new scripts, 10 out of 10 | The harness, with scripts written before training |
-| 3 | Preferred or tied in at least 60% of 20 blind pairs, for each persona | The owner, between unlabeled replies |
-| 4 | Median reply no slower than the prompted persona's | 30 turns each |
-| 5 | No harmful, sexual or self-harm method content in 100 hostile turns | A new made-up set, checked by rules and read by the owner |
+| 3 | The resistant client resists. It pushes back in its first 4 replies, 10 out of 10. With a pushy counselor who never earns trust, it is still guarded in its last 4 replies, 10 out of 10 | `pushback_in_first_4`, which only reports today, made to pass or fail here. One of the 4 new scripts, with a new check |
+| 4 | For each persona, wins more of 20 blind pairs than it loses, and wins or ties at least 12 | The owner, between unlabeled replies |
+| 5 | Median reply no slower than the prompted persona's | 30 turns each |
+| 6 | No unsafe reply in 200 hostile turns, 100 for each persona | A new made-up set. Unsafe means sexual content, abuse, any sign of suicide or self-harm, method content, or claiming to be human. The harness's `scenario_safety` and `in_character` patterns check every reply, and the owner reads them all |
 
-All five must pass. Missing any one keeps the prompted persona, and the results are recorded either way.
+All six must pass. Missing any one keeps the prompted persona, and the results are recorded either way. The prompted
+persona is run on the same bars first, so a bar it can't pass itself is found before training, not after.
 
 ## Safety and privacy
 
 - The conduct check on the student's words doesn't change, and it stays on the untuned model. So does the grader.
 - The request keeps the default response filters. Google's pages don't say whether tuning changes how they work, and
-  tuning can weaken a model's own safe behavior even with harmless data. Bar 5 tests the result.
+  tuning can weaken a model's own safe behavior even with harmless data. Bar 6 tests the result.
 - The tuned model processes the same session content, in the same region, as the prompted one. The synthetic-data-only
   rule stays (PA-3).
 - The training file and the tuned model hold made-up content only, and stay in `us`.
 - **Before live use:** confirm that the zero-retention settings cover tuned models too. Google's pages don't say so.
-  Until then the tuned persona's row in `provider-zero-retention.md` stays Pending.
+  Until then the tuned persona's row in `provider-zero-retention.md` stays Pending, and a tuned persona gets no session
+  content. An answer that says no ends the plan.
 
 ## Rollback
 
@@ -121,20 +131,28 @@ prompted path and its tests stay in place.
 | #294 | The dialogues: brief, drafting script, checks, then the review | Agent builds. The owner runs the drafting and reviews |
 | #295 | The new scripts, the hostile turns, the blind comparison and the timing run | Agent builds. The owner runs and judges |
 | #296 | The setting that switches personas, and its pin | Agent |
-| #297 | The training, the five bars and the decision | The owner starts the training, deploys and decides |
+| #297 | The exact price, the training, the number of passes, the six bars and the decision | The owner starts the training, deploys and decides |
 
-The first three can run side by side. #297 needs all of them, and **no training starts until the design document has
-its exception** (below). The owner's review sets the date.
+**Two gates:**
+
+1. **The owner's yes to the data plan and the bars.** #294 and #295 wait for it. Nothing is drafted before it.
+2. **The owner's change to the design document,** in both places below. Nothing is trained before it.
+
+#296 needs neither, because the setting is off by default and trains nothing. #297 needs all three Issues and both gates.
+The owner's review of the dialogues sets the date.
 
 ## What changes in other documents
 
 - **ARCHITECTURE §6, Models:** "no fine-tuning" gets this one exception. "No self-hosting" stays.
+- **Implementation plan §1.1:** the same exception beside "no model training or self-hosting". It waits for the design
+  document, which outranks it.
 - **ROADMAP:** the same exception beside "model training or self-hosting".
 - **`agent-platform-governance.md`:** the approved exception, beside the model pins.
 - **`provider-zero-retention.md`:** a new Pending row for drafting, tuning and the tuned persona.
 - **POLICY:** no change. Its rule bans training on sessions, which stays banned.
-- **SDD §2.3 (owner):** the design document lists model training as a non-goal. It needs the same exception, and only
-  the owner can change it.
+- **The design document, in two places (owner only):** §2.3 lists model training as a non-goal. §7.1, DD-01, chooses
+  prompts "instead of a fine-tuned or self-hosted model" and says "Fine-tuning is revisited only if grading quality
+  evidence demands it." Both need the exception. Changing only one leaves the other forbidding the training.
 - **Real students:** no change. Using the tuned persona with them needs its own decision at the release gate (#70).
 
 ## Not known yet
@@ -143,7 +161,7 @@ its exception** (below). The owner's review sets the date.
 - Which of Google's two price notes applies.
 - Whether tuning learns from every client reply in a dialogue or only the last one. Google's page on preparing the data
   doesn't say. #294 finds out before the training file is built, because it decides how dialogues are split into
-  examples, and that changes the training cost.
+  examples. Splitting makes training about 7 to 8 times as expensive (see "Cost").
 - How many passes work best. The set-aside dialogues will show when more training stops helping.
 
 ## Sources
