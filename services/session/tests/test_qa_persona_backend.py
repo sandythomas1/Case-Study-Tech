@@ -39,6 +39,7 @@ from tests.lifecycle_fakes import (
     OWNER,
     FakeClock,
     FakeGradingRecords,
+    crisis_released_catalogue,
     synthetic_report,
 )
 from tests.test_agent_platform import ok
@@ -360,6 +361,30 @@ def test_a_refused_setting_stops_the_service_before_any_client_and_hides_its_val
     assert "98765" not in str(caught.value) and TUNED_ID not in str(caught.value)
     assert network.sent == []
     assert "persona_backend_" not in capsys.readouterr().out
+
+
+def test_a_released_crisis_client_is_only_ever_played_by_the_prompted_persona(
+    monkeypatch: pytest.MonkeyPatch, network: Network
+) -> None:
+    monkeypatch.setattr(main, "load_catalogue", crisis_released_catalogue)
+    sessions = service(monkeypatch, LEFTOVER)
+    state = sessions.start(
+        owner_uid=OWNER,
+        scenario_id="crisis_risk",
+        crisis_opt_in=True,
+        save_transcript=False,
+    ).state
+    asyncio.run(say(sessions, state, "Hello."))
+    assert [url for url, _ in network.by("persona")] == [PROMPTED_URL]
+
+    def no_client(_: object) -> None:
+        raise AssertionError("a cloud client was created")
+
+    monkeypatch.setattr(main, "identity", no_client)
+    configure(monkeypatch, TUNED)
+    with pytest.raises(PersonaConfigError, match="crisis scenario") as caught:
+        main.app_factory()
+    assert TUNED_ID not in str(caught.value)
 
 
 @pytest.mark.parametrize("endpoint", ["0", "9" * 20])

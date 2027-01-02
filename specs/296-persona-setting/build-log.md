@@ -25,4 +25,5 @@
   gaps in the runbook, all fixed.
 - **Limit on criterion 3:** startup checks the number's form, and makes no network call. A well-formed number that names
   no endpoint starts, and each turn then fails with `persona_unavailable`. The runbook's first session shows it.
-- After these fixes: 2,902 tests pass. 13 deliberate mistakes are each caught.
+- QA re-check on f1a2736: PASS. Same 406 requests with the setting off. One more test for the crisis guard.
+- After these fixes: 2,903 tests pass. 13 deliberate mistakes are each caught.
