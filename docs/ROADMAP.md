@@ -112,4 +112,5 @@ only" (PA-9, POLICY ETH-6, DAT-2).
 These SDD §2.3 non-goals stay out unless the SDD changes: instructor or institutional tools,
 content authoring, live coaching or scores, stored or replayable sessions, model training or
 self-hosting, clinical or emergency use, enterprise or billing features, and other disciplines or
-languages.
+languages. One exception to model training is approved by the owner for development only, and waits for the matching SDD
+change: a persona tuned on made-up dialogues (2027-01-01, #218, `docs/decisions/persona-fine-tuning.md`).
