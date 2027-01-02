@@ -104,3 +104,43 @@ run "agent_platform_role_is_inference_only" {
     error_message = "cstAgentPlatformInvoke must hold only aiplatform.endpoints.predict (no cachedContents.create or batchPredictionJobs.create)."
   }
 }
+
+run "the_prompted_persona_is_the_default" {
+  command = plan
+
+  assert {
+    condition     = var.persona_backend == "prompted"
+    error_message = "The prompted persona must be the default (#296)."
+  }
+  assert {
+    condition     = local.agent_platform.tuned_persona_endpoint == ""
+    error_message = "No tuned persona is approved yet. Pinning one needs the owner's decision in #297, with docs/decisions/agent-platform-governance.md and this test updated together."
+  }
+  assert {
+    condition = alltrue([
+      for e in google_cloud_run_v2_service.session.template[0].containers[0].env :
+      !contains(["CST_PERSONA_BACKEND", "CST_PERSONA_TUNED_ENDPOINT"], e.name)
+    ])
+    error_message = "With the prompted persona the session service gets no tuned-persona setting."
+  }
+}
+
+run "tuned_is_refused_until_an_endpoint_is_pinned" {
+  command = plan
+
+  variables {
+    persona_backend = "tuned"
+  }
+
+  expect_failures = [var.persona_backend]
+}
+
+run "an_unknown_persona_backend_is_refused" {
+  command = plan
+
+  variables {
+    persona_backend = "gemma"
+  }
+
+  expect_failures = [var.persona_backend]
+}

@@ -83,6 +83,25 @@ variable "speech_bench_enabled" {
     error_message = "speech_bench_enabled may be true only in the development project casestudy-tech-dev-2e03d0."
   }
 }
+# Which persona speaks (#296, docs/decisions/persona-fine-tuning.md). Setting it back is the whole rollback.
+variable "persona_backend" {
+  type        = string
+  default     = "prompted"
+  description = "prompted: today's persona. tuned: the model at local.agent_platform.tuned_persona_endpoint. Development project only."
+  validation {
+    condition     = contains(["prompted", "tuned"], var.persona_backend)
+    error_message = "persona_backend must be prompted or tuned."
+  }
+  validation {
+    # The session service repeats this check at startup; this one stops the apply first.
+    condition     = var.persona_backend != "tuned" || var.project_id == "casestudy-tech-dev-2e03d0"
+    error_message = "persona_backend may be tuned only in the development project casestudy-tech-dev-2e03d0."
+  }
+  validation {
+    condition     = var.persona_backend != "tuned" || can(regex("^[0-9]{1,20}$", local.agent_platform.tuned_persona_endpoint))
+    error_message = "persona_backend=tuned needs the tuned endpoint's number in local.agent_platform.tuned_persona_endpoint (#297)."
+  }
+}
 
 locals {
   # Pinned by owner decision OD-2 (2026-11-22, #65). docs/decisions/agent-platform-governance.md records why.
@@ -95,6 +114,9 @@ locals {
     location      = "us"
     persona_model = "gemini-3.8-flash"
     grader_model  = "gemini-4-argon"
+    # The tuned persona's endpoint number. Empty until a tuned model passes its six bars and the
+    # owner decides to use it (#297). Read only when var.persona_backend is "tuned".
+    tuned_persona_endpoint = ""
   }
   # Speech-to-Text V2 and Cloud TTS on their `us` regional hosts (#20, ARCHITECTURE §6 exception,
   # T9). Locals, like agent_platform, so no tfvars can point the adapter at `global`. The adapter
@@ -155,7 +177,8 @@ resource "google_service_account" "identity" {
   depends_on   = [google_project_service.required]
 }
 
-# Agent Platform: inference only. roles/aiplatform.user also grants dataset, model,
+# Agent Platform: inference only, on any model endpoint in the project. Keep no endpoint here that
+# isn't pinned above (#296, #297). roles/aiplatform.user also grants dataset, model,
 # training-job and endpoint management, which neither service needs. This role is
 # also part of the zero-retention controls (#65): without cachedContents.create or
 # batchPredictionJobs.create, neither service can create an explicit context cache
@@ -500,6 +523,17 @@ resource "google_cloud_run_v2_service" "session" {
       env {
         name  = "CST_PERSONA_MODEL"
         value = local.agent_platform.persona_model
+      }
+      # Both or none (#296). Not set means the prompted persona, as before.
+      dynamic "env" {
+        for_each = var.persona_backend == "tuned" ? {
+          CST_PERSONA_BACKEND        = var.persona_backend
+          CST_PERSONA_TUNED_ENDPOINT = local.agent_platform.tuned_persona_endpoint
+        } : {}
+        content {
+          name  = env.key
+          value = env.value
+        }
       }
       env {
         name  = "CST_ALLOWED_ORIGINS"

@@ -27,6 +27,7 @@ before a model or region changes.
 | Use | Model ID | Released | Retires no earlier than | Pinned in |
 |---|---|---|---|---|
 | Personas (session service) | `gemini-3.8-flash` | 2026-09-02 (GA) | 2027-09-02 | `infra/session-grading/main.tf`, `local.agent_platform.persona_model` → `CST_PERSONA_MODEL` |
+| Tuned persona (session service, #218) | None yet | n/a | n/a | `local.agent_platform.tuned_persona_endpoint` → `CST_PERSONA_TUNED_ENDPOINT`. Empty until the owner decides in #297 |
 | Conduct classifier (session service, #33) | `gemini-3.8-flash`, the persona model | 2026-09-02 (GA) | 2027-09-02 | The persona pin, `CST_PERSONA_MODEL`. Its own versioned prompt, `services/session/cst_session/conduct/prompts/` |
 | Grader (grading service) | `gemini-4-argon` | 2026-10-13 (GA) | 2027-10-13 | `local.agent_platform.grader_model` → `CST_GRADER_MODEL` |
 | Calibration-set drafting (CD-5) | Anthropic Claude family | n/a | n/a | Not deployed here. Chosen by #47. |
@@ -71,10 +72,15 @@ before a model or region changes.
 
 - **A tuned persona is approved in direction only (#218).** On 2027-01-01 the owner chose "Tune Gemini instead": a version
   of the pinned persona model, tuned on made-up dialogues, in development only and off by default. Nothing is drafted
-  until the owner approves the plan, and nothing is trained until SDD §2.3 and DD-01 change. It gets its own pin (#296). The conduct classifier and the grader stay on the untuned models (`persona-fine-tuning.md`).
+  until the owner approves the plan, and nothing is trained until SDD §2.3 and DD-01 change. It has its own pin, which is empty (#296). The conduct
+  classifier and the grader stay on the untuned models (`persona-fine-tuning.md`).
+  - **Known risk:** the setting holds a number, and a number can name any endpoint in the development project. The
+    service's role can call them all. So before a tuned persona is switched on, the owner approves the exact number, and
+    `check` must show that its endpoint logs nothing (#297). Today `check` covers only the two Google models.
 
-The pins are Terraform `locals`, not variables. No tfvars file or `-var` flag can swap a model or the
-region at apply time. A change needs a reviewed diff, a new owner decision and an update to this
+The pins are Terraform `locals`, not variables. No tfvars file or `-var` flag can change a pin or the
+region at apply time. One variable, `persona_backend`, chooses between two pins, the prompted persona and the
+tuned one. It is refused while the tuned pin is empty. A change to a pin needs a reviewed diff, a new owner decision and an update to this
 record. `infra/session-grading/tests/agent_platform_governance.tftest.hcl` fails the plan check if the pins
 drift from this table or name a Frontier or cyber model.
 

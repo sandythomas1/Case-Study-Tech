@@ -122,8 +122,9 @@ persona is run on the same bars first, so a bar it can't pass itself is found be
 
 ## Rollback
 
-`CST_PERSONA_BACKEND` is `prompted` by default and `tuned` by choice. Changing it back is the whole rollback. The
-prompted path and its tests stay in place.
+`CST_PERSONA_BACKEND` is `prompted` by default and `tuned` by choice (built in #296). Changing it back is the whole
+rollback. The steps are in `docs/runbooks/session-grading-deploy.md`, section 7. The prompted path and its tests stay in
+place.
 
 ## Order of work
 

@@ -24,6 +24,8 @@ service keeps no session content: the whole conversation travels in the signed `
 | `cst_session/voice.py` | `POST /v1/sessions/voice-turns` (#219): 16 kHz PCM in, transcription with the selected speech provider, the same `Sessions.turn` as text (conduct safeguards included), the reply as text plus 24 kHz PCM. Exists only when `CST_SPEECH_PROVIDER` is set. Refuses the crisis scenario (CD-6), caps audio at 20 s, has a 26 s deadline, and logs numbers only |
 | `tests/test_lifecycle_overlap.py` | A spoken turn's conduct check and persona call run together (#287): both finishing orders, endings, failures, deadlines, and nothing logged or left running |
 | `tests/test_qa_overlap.py` | The same through the voice route, and with the real adapters over a fake transport |
+| `tests/test_persona_backend.py` | The prompted or tuned persona setting (#296): every model request compared with the setting off and on, and each refused setting |
+| `tests/test_qa_persona_backend.py` | The same over whole sessions, bad persona answers and odd settings |
 | `tests/test_voice_turn_api.py` | The voice route's guard, state, audio and body checks, conduct, failure codes, deadline, concurrency cap and content-free logs |
 | `cst_session/main.py` | `Settings` and `app_factory`, which refuses a bad key, origin or persona setting before creating any cloud client |
 | `cst_session/identity/` | The token and approval check, copied verbatim from `services/accounts` (`tests/test_identity_copy.py` fails on drift). Reads only |
@@ -84,6 +86,8 @@ Startup reads these variables and stops if any is missing or not allowed:
 |---|---|
 | `CST_PROJECT_ID` | The GCP project, for Identity Platform, Firestore and the persona call |
 | `CST_PERSONA_MODEL` | The approved persona model, `gemini-3.8-flash` (OD-2; Terraform pins it) |
+| `CST_PERSONA_BACKEND` | Optional: `prompted` (default) or `tuned` (#296). `tuned` sends the persona's requests, unchanged, to our tuned model. It stops startup outside the development project, and while a crisis scenario is released. Startup logs `persona_backend_prompted` or `persona_backend_tuned` |
+| `CST_PERSONA_TUNED_ENDPOINT` | The tuned model's endpoint number, digits only. Needed for `tuned`, ignored for `prompted`. Startup checks its form only: a number that names no endpoint fails at the first turn |
 | `CST_AGENT_PLATFORM_LOCATION` | Must be `us`. `global` and every other value stop startup (ARCHITECTURE §6) |
 | `CST_STATE_SIGNING_KEY` | Base64url text that decodes to exactly 32 bytes, from Secret Manager (`infra/session-grading/bootstrap_signing_key.py`) |
 | `CST_ALLOWED_ORIGINS` | A JSON list of exact origins. `*` and `null` stop startup |
