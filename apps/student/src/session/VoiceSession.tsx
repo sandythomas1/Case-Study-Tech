@@ -95,12 +95,20 @@ export function VoiceSession(props: VoiceSessionProps) {
     setCantHear(true);
   }
 
+  // Whether the time ran out, for a turn that lands after it: its handler is older than that.
+  const timeIsOver = useRef(false);
+  useEffect(() => {
+    timeIsOver.current = outOfTime(conversation);
+  }, [conversation]);
+
   // Listens for one turn at a time while it is the student's turn. Going away, muting, a dialog or
   // leaving voice stops the listen; whatever was being said is dropped, never sent.
   useEffect(() => {
     if (!listening) return;
     const stop = new AbortController();
     void takeVoiceTurn(voice, stop.signal, (outcome) => {
+      // Nothing that lands after the time ran out is shown or played, as in text (issue 255).
+      if (timeIsOver.current) return;
       if (outcome.kind === 'reply') {
         setTurnFailed(false);
         if (outcome.audio) setPlaying({ audio: outcome.audio, reply: outcome.reply });
@@ -153,11 +161,13 @@ export function VoiceSession(props: VoiceSessionProps) {
   // A reply shown as text, or a warning, appears at the top of the session area: scroll there so it is
   // never left under the controls. Without motion when the device asks for less.
   const endFailed = conversation.notice === 'end-failed';
+  // It asks the student to say their last turn again, which they can't once the time is up.
+  const showTurnFailed = turnFailed && !outOfTime(conversation);
   const notices = [
     cantHear && textReply ? `reply ${textReply.id}` : '',
     cantHear ? 'cant-hear' : '',
     offline ? 'offline' : '',
-    turnFailed ? 'turn-failed' : '',
+    showTurnFailed ? 'turn-failed' : '',
     endFailed ? 'end-failed' : '',
   ].filter((notice) => notice !== '');
   const noticeKey = notices.join('|');
@@ -267,7 +277,7 @@ export function VoiceSession(props: VoiceSessionProps) {
                 {voice.demo ? <Notice kind="neutral" title={copy.demo.title}>{copy.demo.body(name)}</Notice> : null}
                 {cantHear ? <Banner tone="info" title={copy.cantHear.title(name)}>{copy.cantHear.body(name)}</Banner> : null}
                 {offline ? <Banner tone="warning" title={sessionCopy.offline.title}>{copy.offline.body}</Banner> : null}
-                {turnFailed ? <Banner tone="error" title={copy.turnFailed.title}>{copy.turnFailed.body}</Banner> : null}
+                {showTurnFailed ? <Banner tone="error" title={copy.turnFailed.title}>{copy.turnFailed.body}</Banner> : null}
                 {endFailed ? <EndFailed button={props.endAgainButton} onTryAgain={controller.finish} /> : null}
                 {cantHear && textReply ? (
                   <View testID="voice-reply" style={styles.reply}>

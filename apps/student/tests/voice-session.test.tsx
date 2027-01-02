@@ -326,6 +326,64 @@ describe('a reply that can’t be spoken (S4, R5)', () => {
   });
 });
 
+describe('a spoken turn that lands after the time is up (#255)', () => {
+  const late = 'I was about to tell you something.';
+
+  // A turn is on its way when the time runs out. Every end fails, so the conversation comes back.
+  async function runOutMidTurn(answers: typeof replies, turns: FakeTurn[]) {
+    jest.useFakeTimers();
+    const last = held();
+    replies = [...answers, last.answer];
+    ends = [new TypeError('Network request failed')];
+    const port = await openVoiceSession(turns, { remaining: 3000 });
+    for (let turn = 0; turn < turns.length; turn += 1) {
+      await waitFor(() => expect(port.listening).toBe(true));
+      await hear(port);
+    }
+    await waitFor(() => expect(turnBodies()).toHaveLength(turns.length));
+    await act(async () => {
+      jest.advanceTimersByTime(3500);
+    });
+    return { port, land: (value: unknown) => act(async () => last.settle(value)) };
+  }
+
+  it.each(['unavailable', 'fails', 'ok'] as const)('never shows, plays or says the reply, even when the end fails (synthesis %s)', async (synthesis) => {
+    const announce = spyOnAnnouncements();
+    const { port, land } = await runOutMidTurn([], [{ heard: 'How are you?', synthesis }]);
+    await land(reply(late, 1, 100));
+    expect(await screen.findByText(sessionCopy.endFailed.title)).toBeVisible();
+    expect(screen.queryByText(late)).toBeNull();
+    expect(screen.queryByTestId('voice-reply')).toBeNull();
+    expect(screen.queryByText(copy.cantHear.title(name), { exact: false })).toBeNull();
+    expect(port.calls).not.toContain('speak');
+    expect(said(announce).filter((message) => message.includes(late))).toEqual([]);
+    // What the student said is still graded: the end carries the state that came with the reply.
+    expect(callsTo('/v1/sessions/end').map(([, , body]) => body)).toEqual([{ state: 'state-1' }]);
+  });
+
+  it('never asks the student to say it again once they can’t', async () => {
+    const { ApiError } = jest.requireActual('../src/auth/transport') as typeof import('../src/auth/transport');
+    const { land } = await runOutMidTurn([new ApiError(400)], [{ heard: 'How are you?' }, { heard: 'How are you today?' }]);
+    await land(Promise.reject(new TypeError('Network request failed')));
+    expect(await screen.findByText(sessionCopy.endFailed.title)).toBeVisible();
+    expect(screen.queryByText(copy.turnFailed.title, { exact: false })).toBeNull();
+  });
+
+  it('keeps a reply that was shown as text in time', async () => {
+    jest.useFakeTimers();
+    replies = [reply('School has been a lot.', 1, 3000)];
+    ends = [new TypeError('Network request failed')];
+    const port = await openVoiceSession([{ heard: 'How are you?', synthesis: 'unavailable' }], { remaining: 3000 });
+    await hear(port);
+    expect(await screen.findByText('School has been a lot.')).toBeVisible();
+    await act(async () => {
+      jest.advanceTimersByTime(3500);
+    });
+    expect(await screen.findByText(sessionCopy.endFailed.title)).toBeVisible();
+    expect(screen.getByText('School has been a lot.')).toBeVisible();
+  });
+});
+
 describe('the controls stay in view (D1, S3)', () => {
   it('keeps Mute, Use text instead and End outside the scrolling content, with a reply shown as text', async () => {
     replies = [reply('A long reply that can’t be heard.', 1)];
