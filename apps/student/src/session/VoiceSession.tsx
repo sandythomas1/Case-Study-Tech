@@ -17,7 +17,7 @@ import { sessionCopy } from './copy';
 import { SessionCard } from './SessionCard';
 import { EndFailed, PrivacyCover, scrollerMinHeight } from './SessionParts';
 import type { StartRequest } from './startRequest';
-import { holdsConversation, outOfTime, type ConversationController } from './useConversation';
+import { canTalk, holdsConversation, outOfTime, type ConversationController } from './useConversation';
 import { pillWords, voiceAnnouncement, voicePill, type VoiceMoment } from './voiceState';
 
 const copy = sessionCopy.voice;
@@ -153,11 +153,13 @@ export function VoiceSession(props: VoiceSessionProps) {
   // A reply shown as text, or a warning, appears at the top of the session area: scroll there so it is
   // never left under the controls. Without motion when the device asks for less.
   const endFailed = conversation.notice === 'end-failed';
+  // It asks the student to say their last turn again, which they can't at the time or message limit.
+  const showTurnFailed = turnFailed && canTalk(conversation);
   const notices = [
     cantHear && textReply ? `reply ${textReply.id}` : '',
     cantHear ? 'cant-hear' : '',
     offline ? 'offline' : '',
-    turnFailed ? 'turn-failed' : '',
+    showTurnFailed ? 'turn-failed' : '',
     endFailed ? 'end-failed' : '',
   ].filter((notice) => notice !== '');
   const noticeKey = notices.join('|');
@@ -267,7 +269,7 @@ export function VoiceSession(props: VoiceSessionProps) {
                 {voice.demo ? <Notice kind="neutral" title={copy.demo.title}>{copy.demo.body(name)}</Notice> : null}
                 {cantHear ? <Banner tone="info" title={copy.cantHear.title(name)}>{copy.cantHear.body(name)}</Banner> : null}
                 {offline ? <Banner tone="warning" title={sessionCopy.offline.title}>{copy.offline.body}</Banner> : null}
-                {turnFailed ? <Banner tone="error" title={copy.turnFailed.title}>{copy.turnFailed.body}</Banner> : null}
+                {showTurnFailed ? <Banner tone="error" title={copy.turnFailed.title}>{copy.turnFailed.body}</Banner> : null}
                 {endFailed ? <EndFailed button={props.endAgainButton} onTryAgain={controller.finish} /> : null}
                 {cantHear && textReply ? (
                   <View testID="voice-reply" style={styles.reply}>

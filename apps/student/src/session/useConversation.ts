@@ -61,6 +61,8 @@ export function useConversation(request: StartRequest, stage: Stage) {
   const [leaving, setLeaving] = useState(false);
   const mounted = useRef(false);
   const startedOnce = useRef(false);
+  // Set as the time runs out, in step with the reducer, so a turn still on its way knows it is late.
+  const timeRanOut = useRef(false);
   // While a dialog is open or still closing, focus moves wait for it to close (on web, React Native
   // Web's focus trap would pull them back and its close would undo them).
   const dialogOpen = useRef(false);
@@ -111,6 +113,7 @@ export function useConversation(request: StartRequest, stage: Stage) {
   const startAgain = useCallback(
     (fromFailure: boolean) => {
       setRetryingStart(fromFailure);
+      timeRanOut.current = false;
       dispatch({ type: 'start' });
       void begin();
     },
@@ -134,11 +137,15 @@ export function useConversation(request: StartRequest, stage: Stage) {
   // Listens for one spoken turn through `voice` and sends it. The result is kept here, not in the
   // voice view, so a reply that lands after a switch to text still joins the conversation (R4).
   // `onOutcome` hears the result first, in the same update, so the view never shows a moment
-  // between the reply arriving and the reply playing.
+  // between the reply arriving and the reply playing. It hears nothing once the time is up, because a
+  // reply that lands after that is never shown or played (issue 255).
   const token = conversation.token;
   const takeVoiceTurn = useCallback(
     async (voice: VoicePort, signal: AbortSignal, onOutcome: (outcome: VoiceTurnOutcome) => void) => {
       if (token === undefined) return;
+      const tell = (outcome: VoiceTurnOutcome) => {
+        if (!timeRanOut.current) onOutcome(outcome);
+      };
       let sent = false;
       let result: VoiceTurnResult;
       try {
@@ -153,7 +160,7 @@ export function useConversation(request: StartRequest, stage: Stage) {
         if (!mounted.current) return;
         if (sent || !signal.aborted) {
           dispatch({ type: 'voice-interrupted' });
-          onOutcome({ kind: 'interrupted' });
+          tell({ kind: 'interrupted' });
         }
         return;
       }
@@ -162,7 +169,7 @@ export function useConversation(request: StartRequest, stage: Stage) {
         if (sent) dispatch({ type: 'voice-interrupted' });
         return;
       }
-      onOutcome(result);
+      tell(result);
       if (result.kind === 'interrupted') {
         dispatch({ type: 'voice-interrupted' });
         return;
@@ -208,6 +215,7 @@ export function useConversation(request: StartRequest, stage: Stage) {
   useEffect(() => {
     if (!timeIsUp) return;
     setConfirmingEnd(false);
+    timeRanOut.current = true;
     dispatch({ type: 'time-up' });
   }, [timeIsUp]);
 

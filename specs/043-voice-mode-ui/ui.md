@@ -58,7 +58,7 @@ copy. **NEW** = not in the Figma reference or the app today; each needs owner si
 | Muted, student's turn | Pill **NEW** "Microphone muted"; button reads "Unmute microphone" | "Microphone muted." / "Listening to you." on toggle |
 | Muted while client speaks | Pill stays "{name} is speaking"; button label changes | Nothing now; at the turn end, "Microphone muted." instead of "Listening to you." |
 | Reply can't be spoken (R5) | Info `Banner` once, until a reply is spoken again: title **NEW** "You can't hear {name} right now." body **NEW** "{name}'s replies will show here as text. You can keep talking, or use text instead." Under the pill a white reply card, label **NEW** "{name}'s reply", then the full latest reply. Pill moves to "Listening to you" | Banner once; then "{name}: {reply}" (existing #32 form), then "Listening to you." |
-| Time up | #32 flow: "Time is up. The session has ended.", said once (#253, `specs/032-text-session/ui.md`); mic closes and playback stops at once; ended card as #32 | As #32 |
+| Time up | #32 flow: "Time is up. The session has ended.", said once (#253, `specs/032-text-session/ui.md`); mic closes and playback stops at once; a reply that lands later is never shown or played (#255); ended card as #32 | As #32 |
 | Ended | #32 ended card. Mic and playback off | Focus to the h2 |
 
 - **One announcer, not a live pill (D-16).** The pill is plain text. A separate hidden announcer
@@ -115,7 +115,7 @@ Side card has no stops. Everything works by keyboard; dialogs trap and return fo
   consistent alternative "{name} is speaking" would be NEW.
 
 ## Review additions (owner approved 2026-12-03: "Approve all four drafts (Recommended)")
-- Spoken turn failed (retryable or rejected): warning banner "Your last turn didn't go through." / "Your conversation is still here. Say it again when you're ready. If it keeps happening, check your internet connection." No "Try again" button; listening resumes.
+- Spoken turn failed (retryable or rejected): warning banner "Your last turn didn't go through." / "Your conversation is still here. Say it again when you're ready. If it keeps happening, check your internet connection." No "Try again" button; listening resumes. Not shown once the time is up (#255).
 - Offline during the voice session: listening is held as with Mute; warning banner "You're offline." / "Practice requires an internet connection. Your conversation is still here, and the time keeps running. You can keep talking when you're back online." Listening resumes when back online.
 - Mute is shown only while the student can talk (hidden after time is up, at the turn limit and while ending).
 - The native settings line is built from `productName`.
