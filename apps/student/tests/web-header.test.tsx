@@ -40,6 +40,8 @@ describe('the web header on the wide layout (#60 F-3)', () => {
     await renderRouter('./src/app', { initialUrl: '/library' });
     expect(await screen.findByRole('heading', { name: libraryTitle })).toBeVisible();
     expect(within(header()).getByText('CaseStudy Tech')).toBeVisible();
+    // The brand sits beside the navigation, so the header is a landmark of its own (#45 B5).
+    expect(header()).toHaveProp('role', 'banner');
     const nav = within(header()).getByLabelText('Main');
     expect(nav).toHaveProp('role', 'navigation');
     expect(within(header()).getAllByRole('link')).toHaveLength(sections.length);

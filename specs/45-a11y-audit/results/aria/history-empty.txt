@@ -2,6 +2,15 @@
 
 ## Chromium accessibility tree (CDP; honours inert)
 - RootWebArea "Score history · CaseStudy Tech" [focusable, focused]
+  - banner
+    - text: CaseStudy Tech
+    - navigation "Main"
+      - link "Library" [focusable]
+        - text: Library
+      - link "Score history" [focusable]
+        - text: Score history
+      - link "Account" [focusable]
+        - text: Account
   - main
     - text: SCORE HISTORY
     - heading "Your practice over time" [focusable, level=1]
@@ -13,13 +22,6 @@
     - text: Complete a practice session to see your scores here.
     - button "Browse scenarios" [invalid=false, focusable]
       - text: Browse scenarios
-  - tablist
-    - tab "Library" [focusable]
-      - text: Library
-    - tab "Score history" [focusable, focused, selected]
-      - text: Score history
-    - tab "Account" [focusable]
-      - text: Account
 
 ## Live regions
 (none)
@@ -28,6 +30,15 @@
 (none)
 
 ## Playwright ariaSnapshot (does not honour inert)
+- banner:
+  - text: CaseStudy Tech
+  - navigation "Main":
+    - link "Library":
+      - /url: /library
+    - link "Score history":
+      - /url: /history
+    - link "Account":
+      - /url: /account
 - main:
   - text: Scenario library
   - heading "What would you like to practice?" [level=1]
@@ -46,7 +57,3 @@
   - heading "Your score history will appear here" [level=2]
   - text: Complete a practice session to see your scores here.
   - button "Browse scenarios"
-- tablist:
-  - tab "Library"
-  - tab "Score history" [selected]
-  - tab "Account"

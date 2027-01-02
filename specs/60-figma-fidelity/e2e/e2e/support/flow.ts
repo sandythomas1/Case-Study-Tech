@@ -333,3 +333,21 @@ export async function shot(page: Page, file: string, size: Size, full = true) {
   await page.screenshot({ path: join(SHOTS, `impl-${size}-${file}.png`), animations: 'disabled', caret: 'hide' });
   if (extra > 0) await page.setViewportSize(base);
 }
+
+// The app prints the report from a hidden frame; the test keeps each page it hands that frame
+// (copied from #42) without changing what the app does.
+export async function recordExports(page: Page) {
+  await page.addInitScript(() => {
+    const property = Object.getOwnPropertyDescriptor(HTMLIFrameElement.prototype, 'srcdoc')!;
+    Object.defineProperty(HTMLIFrameElement.prototype, 'srcdoc', {
+      ...property,
+      set(this: HTMLIFrameElement, value: string) {
+        const store = window as unknown as { __exports?: string[] };
+        store.__exports = [...(store.__exports ?? []), value];
+        property.set!.call(this, value);
+      },
+    });
+  });
+}
+
+export const exported = (page: Page) => page.evaluate(() => (window as unknown as { __exports?: string[] }).__exports ?? []);

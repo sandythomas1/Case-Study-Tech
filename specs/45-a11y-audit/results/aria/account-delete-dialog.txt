@@ -1,25 +1,28 @@
 # account-delete-dialog (desktop 1280x800)
 
 ## Chromium accessibility tree (CDP; honours inert)
-- RootWebArea "What would you like to practice? · CaseStudy Tech" [focusable, focused]
-  - main
+- RootWebArea "Account · CaseStudy Tech" [focusable, focused]
+  - banner
     - text: CaseStudy Tech
-    - heading "Account" [focusable, level=1]
-      - text: Account
-    - text: Preview
-    - text: Practice sessions and written feedback work now. Scores aren't shown yet.
-    - text: You are signed in with your Google account. You can sign out on this device or ask to delete your account and saved scores.
+    - navigation "Main"
+      - link "Library" [focusable]
+        - text: Library
+      - link "Score history" [focusable]
+        - text: Score history
+      - link "Account" [focusable]
+        - text: Account
+  - main
+    - text: ACCOUNT
+    - heading "Your account" [focusable, level=1]
+      - text: Your account
+    - text: Sign out
+    - text: Leave your account on this device.
     - button "Sign out" [invalid=false, focusable]
       - text: Sign out
+    - text: Delete account
+    - text: Ask to delete your account and saved scores.
     - button "Delete account" [invalid=false, focusable]
       - text: Delete account
-  - tablist
-    - tab "Library" [focusable]
-      - text: Library
-    - tab "Score history" [focusable]
-      - text: Score history
-    - tab "Account" [focusable, selected]
-      - text: Account
   - dialog "Delete your account?" [modal]
     - heading "Delete your account?" [level=1]
       - text: Delete your account?
@@ -36,6 +39,15 @@
 (none)
 
 ## Playwright ariaSnapshot (does not honour inert)
+- banner:
+  - text: CaseStudy Tech
+  - navigation "Main":
+    - link "Library":
+      - /url: /library
+    - link "Score history":
+      - /url: /history
+    - link "Account":
+      - /url: /account
 - main:
   - text: Scenario library
   - heading "What would you like to practice?" [level=1]
@@ -48,15 +60,12 @@
   - text: Meet hesitation with curiosity
   - 'button "View scenario: Alex, Resistant client"': View scenario
 - main:
-  - text: CaseStudy Tech
-  - heading "Account" [level=1]
-  - text: Preview Practice sessions and written feedback work now. Scores aren't shown yet. You are signed in with your Google account. You can sign out on this device or ask to delete your account and saved scores.
+  - text: Account
+  - heading "Your account" [level=1]
+  - text: Sign out Leave your account on this device.
   - button "Sign out"
+  - text: Delete account Ask to delete your account and saved scores.
   - button "Delete account"
-- tablist:
-  - tab "Library"
-  - tab "Score history"
-  - tab "Account" [selected]
 - dialog "Delete your account?":
   - heading "Delete your account?" [level=1]
   - text: Your account and saved scores will be permanently deleted within 30 days. This can't be undone. You'll be signed out right away.

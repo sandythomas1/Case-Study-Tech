@@ -9,12 +9,14 @@ import {
   confirmEnd,
   endButton,
   endDialog,
+  exported,
   goInApp,
   graded,
   history,
   installMicrophone,
   liveReport,
   openPreparation,
+  recordExports,
   sendAndWait,
   setMic,
   signInTo,
@@ -48,6 +50,7 @@ test('AC2 · sign-in → library → preparation → text → End → report →
   await caption(page, 'AC2 · The core journey, every control live: sign in to account deletion');
   const flow = new FlowApi();
   await flow.api.install(page);
+  await recordExports(page);
   await openSignIn(page);
   await expectControls(page, 'sign-in', ['Continue with Google (test stub)']);
   await page.getByRole('button', { name: 'Continue with Google (test stub)' }).click();
@@ -85,7 +88,8 @@ test('AC2 · sign-in → library → preparation → text → End → report →
   // Export: the page is handed to the print frame, with no request.
   const before = flow.api.calls.length;
   await page.getByTestId('report-actions').getByRole('button', { name: 'Export report to device' }).click();
-  await expect(page.locator('iframe[title="Report export"]')).toHaveCount(1);
+  // The app removes the frame as soon as printing ends, so count what it was handed.
+  await expect.poll(async () => (await exported(page)).length).toBe(1);
   expect(flow.api.calls.length).toBe(before);
 
   // Leave report → Keep reading (stay), Escape (stay), the top-bar Back asks too, then leave to scores.
@@ -104,6 +108,7 @@ test('AC2 · sign-in → library → preparation → text → End → report →
   await expect(leave).toHaveCount(0);
   await page.getByTestId('report-actions').getByRole('button', { name: 'Leave report' }).click();
   await leave.getByRole('button', { name: 'Export report' }).click();
+  await expect.poll(async () => (await exported(page)).length).toBe(2);
   await expect(leave).toBeVisible();
   await caption(page, 'AC2 · Leave asks first, offers Export, and goes to score history');
   await leave.getByRole('button', { name: 'Leave and view scores' }).click();

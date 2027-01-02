@@ -141,11 +141,11 @@ test('AC1 · keyboard only: sign-in → library → preparation → text session
   await expect(first).toHaveAttribute('aria-expanded', before ?? 'true');
   await beat(page);
 
-  // Account through the tab bar
-  await tabTo(page, /^Account$/, 'history → tab bar Account');
+  // Account through the header
+  await tabTo(page, /^Account$/, 'history → header Account');
   await shot(page, 'kb-10-tabbar-focus');
   await press(page, 'Enter');
-  await expect(page.getByRole('heading', { level: 1, name: 'Account' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Your account' })).toBeVisible();
 
   // Delete-account dialog: cancel with Escape, then with Cancel; focus returns each time.
   await caption(page, 'Account: Delete account opens a dialog; Escape and Cancel both return focus', 600);

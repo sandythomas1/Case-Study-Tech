@@ -8,6 +8,10 @@ import { composer, DEMEANING, expectScreen, FlowApi, historyWith, screenTitle, i
 
 export const STUB = 'Continue with Google (test stub)';
 
+// A section's way in: a link in the header on a wide screen, a tab in the bottom bar on a narrow one (#60).
+const section = (page: Page, name: 'Score history' | 'Account') =>
+  page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name }).or(page.getByRole('tab', { name }));
+
 export async function openSignIn(page: Page, flow: FlowApi) {
   await install(page, flow);
   await page.goto('/sign-in');
@@ -77,7 +81,7 @@ export async function toReport(page: Page, flow = new FlowApi()) {
 export async function toHistory(page: Page, populated: boolean, flow = new FlowApi()) {
   flow.scores = () => ok(historyWith(populated));
   await toLibrary(page, flow);
-  await page.getByRole('tab', { name: 'Score history' }).click();
+  await section(page, 'Score history').click();
   await expect(page.getByRole('heading', { level: 1, name: 'Your practice over time' })).toBeVisible();
   await expect(page.getByText('Loading your scores…')).toHaveCount(0);
   return flow;
@@ -85,8 +89,8 @@ export async function toHistory(page: Page, populated: boolean, flow = new FlowA
 
 export async function toAccount(page: Page, flow = new FlowApi()) {
   await toLibrary(page, flow);
-  await page.getByRole('tab', { name: 'Account' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Account' })).toBeVisible();
+  await section(page, 'Account').click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Your account' })).toBeVisible();
   return flow;
 }
 

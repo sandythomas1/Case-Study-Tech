@@ -17,7 +17,7 @@ type WebHeaderProps = {
 // section links centred, the current one marked (D-23). It shows no account identity (#60 F-4).
 export function WebHeader({ brand, label, items }: WebHeaderProps) {
   return (
-    <View testID="web-header" style={styles.header}>
+    <View testID="web-header" role="banner" style={styles.header}>
       <View style={styles.side}>
         <Brand name={brand} />
       </View>
