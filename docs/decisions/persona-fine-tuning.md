@@ -1,7 +1,8 @@
 # A tuned Gemini persona
 
-**Status:** Accepted, 2027-01-01, #218. Nothing has been drafted, trained or paid for. The build Issues are
-#294 to #297.
+**Status:** Direction accepted by the owner, 2027-01-01, #218 (the three answers below). The data plan and the test bars
+are the Lead's proposal, and **need the owner's yes before any dialogue is drafted or anything is trained**. Nothing has
+been drafted, trained or paid for. The build Issues are #294 to #297.
 
 **Rules this record applies:** amends DD-01 (SDD §2.3) · RC-05, RC-10 · POLICY DAT-4 to DAT-6, ETH-1 to ETH-3,
 SAF-1 to SAF-3, AGT-2, AGT-6 · `agent-platform-governance.md` (model pins and region).
