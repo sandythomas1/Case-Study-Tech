@@ -75,7 +75,8 @@ export const copy = {
   googleUnreachable: "We couldn't reach Google sign-in. Check your connection and try again.",
   signInFailed: "We couldn't sign you in. Please try again in a moment.",
   beingDeleted: "This account is being deleted, so you can't sign in to it.",
-  previewNotice: "Practice sessions and written feedback work now. Scores aren't shown yet.",
+  // Owner wording, 2026-12-14 (#60 F-2).
+  previewNotice: "Practice sessions and written feedback work now. Your practices aren't scored yet.",
 };
 
 // Text inside a rendered host element, in reading order.

@@ -42,14 +42,14 @@
       "aa": true,
       "nodes": [
         {
-          "target": ".r-y11fw4 > .r-vrz42v.r-10txa2i.r-1i10wst",
+          "target": ".r-1i10wst.r-vrz42v.r-10txa2i",
           "html": "<div dir=\"auto\" class=\"css-146c3p1 r-10txa2i r-zmvnz r-1i10wst r-16dba41 r-vrz42v\">Your account and saved scores will be permanently deleted within 30 days. Thi",
           "summary": "Fix any of the following: Element's background color could not be determined because it partially overlaps other elements"
         }
       ]
     }
   ],
-  "passes": 35,
+  "passes": 36,
   "version": "4.11.0",
   "small": []
 }

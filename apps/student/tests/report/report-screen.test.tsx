@@ -802,6 +802,20 @@ describe("export to the device (#42)", () => {
     ).toBeVisible();
   });
 
+  it("makes Export the leave dialog's primary action, the ways out secondary and Keep reading quiet (#60 F-7)", async () => {
+    await openReport("scored-standard");
+    await fireEvent.press(screen.getByRole("button", { name: copy.W62 }));
+    expect(
+      screen.getByRole("button", { name: copy.leaveDialog.export }),
+    ).toHaveStyle({ backgroundColor: palette.teal });
+    expect(
+      screen.getByRole("button", { name: copy.leaveDialog.toScores }),
+    ).toHaveStyle({ backgroundColor: palette.sage, borderColor: palette.teal });
+    expect(
+      screen.getByRole("button", { name: copy.leaveDialog.cancel }),
+    ).toHaveStyle({ backgroundColor: palette.white, borderColor: palette.teal });
+  });
+
   it("sweeps leftover exports when the report opens, and releases this one when the student leaves", async () => {
     await openReport("scored-standard");
     await fireEvent.press(screen.getByRole("button", { name: copy.W61 }));

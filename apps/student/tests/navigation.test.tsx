@@ -123,13 +123,23 @@ describe('student navigation preview after sign-in', () => {
     expect(await screen.findByRole('heading', { name: historyCopy.title })).toBeVisible();
     await fireEvent.press(screen.getByRole('button', { name: 'Account' }));
     expect(screen).toHavePathname('/account');
-    expect(screen.getByRole('header', { name: 'Account' })).toBeVisible();
+    expect(screen.getByRole('heading', { name: 'Your account' })).toBeVisible();
     await fireEvent.press(screen.getByRole('button', { name: 'Library' }));
     expect(screen).toHavePathname('/library');
     expect(screen.getByRole('heading', { name: libraryHeading })).toBeVisible();
     await fireEvent.press(await screen.findByRole('button', { name: viewRoutineIntake }));
     await testRouter.back();
     expect(screen).toHavePathname('/library');
+  });
+
+  it('keeps the native bottom tabs as they were: labels only, no web header (#60 F-3)', async () => {
+    await renderRouter('./src/app', { initialUrl: '/library' });
+    await screen.findByRole('button', { name: viewRoutineIntake });
+    expect(screen.queryByTestId('web-header')).toBeNull();
+    for (const icon of ['library', 'history', 'account']) {
+      expect(screen.queryByTestId(`icon-${icon}`, { includeHiddenElements: true })).toBeNull();
+    }
+    expect(screen.getByRole('button', { name: 'Library', selected: true })).toBeVisible();
   });
 
   it('shows Score history as the real screen, not a preview (#41)', async () => {
@@ -139,12 +149,19 @@ describe('student navigation preview after sign-in', () => {
     expect(screen.getByRole('button', { name: 'Score history', selected: true })).toBeVisible();
   });
 
-  it.each([
-    ['/account', 'Account'],
-  ])('discloses preview limitations when %s opens directly', async (path, title) => {
-    await renderRouter('./src/app', { initialUrl: path });
-    expect(screen.getByRole('header', { name: title })).toBeVisible();
-    expect(screen.getByText(previewNotice)).toBeVisible();
+  it('shows Account as the real screen: its two rows and no preview notice (#60 F-4)', async () => {
+    await renderRouter('./src/app', { initialUrl: '/account' });
+    // The eyebrow above the title, besides the tab's own label.
+    expect(screen.getAllByText('Account')).toHaveLength(2);
+    expect(screen.getByRole('heading', { name: 'Your account' })).toBeVisible();
+    // No name, email or other identity (owner, 2026-12-14: "Figma rows, no identity").
+    expect(screen.queryByText(/@/)).toBeNull();
+    expect(screen.getByText('Leave your account on this device.')).toBeVisible();
+    expect(screen.getByText('Ask to delete your account and saved scores.')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Sign out' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Delete account' })).toBeVisible();
+    expect(screen.queryByText(previewNotice)).toBeNull();
+    expect(screen.queryByText('Preview')).toBeNull();
     expect(screen.queryByRole('textbox')).toBeNull();
     expect(screen.queryByRole('button', { name: /sign in|start practice|submit|finish/i })).toBeNull();
   });

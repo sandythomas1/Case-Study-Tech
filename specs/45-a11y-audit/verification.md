@@ -18,7 +18,8 @@ checks.
 - **Harness:** the text-spacing check skips elements of 1 px or less, which hold words for screen readers only.
 - **Changed announcements:** the wait now says "Preparing your feedback." (#228). When the time runs out, "Time is
   up" reaches two live regions, the timer's and the wait's. That comes from `dev` and is followed up in #253.
-- `results/` and `axe-results.md` are from this run. `screenshots/` are from 2026-12-14, except
+- `results/` and `axe-results.md` are from a second run the same day, on this code plus #60's header and Account
+  screen: 112 passed again. `screenshots/` are from 2026-12-14, except
   `*session-waiting*` and the three live voice states.
 
 The rest of this file is the 2026-12-14 run.

@@ -73,7 +73,7 @@ test('AC1 · the core flow completes with the keyboard only on web', async ({ pa
   await beat(page, 250);
   await tabTo(page, /^Account$/, 'demo history');
   await press(page, 'Enter');
-  await expectScreen(page, 'Account');
+  await expectScreen(page, 'Your account');
   await tabTo(page, /^Delete account$/, 'demo account');
   await press(page, 'Enter');
   await expectFocusOn(page, /^Cancel$/, 'Cancel');

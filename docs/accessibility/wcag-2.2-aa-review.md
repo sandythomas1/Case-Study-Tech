@@ -1,7 +1,7 @@
 # WCAG 2.2 AA review: student web app
 
 Issue #45 · RC-11, RC-12 · DD-08 · reviewed 2026-12-14, and again in full on 2027-01-01 against `dev` 6de5350 plus the
-#45 fixes.
+#45 fixes, and then with the #60 header and Account screen.
 
 This is the accessibility record for the web build of `apps/student`. It covers the core flow for the two
 shipped scenarios, `routine_intake` and `resistant_client`. The crisis scenario ships switched off (CD-6), and
@@ -34,7 +34,7 @@ the same change and are covered by regression tests.
 | B2 | best practice | No `main` landmark | **Fixed.** Every screen has one `main`, including the admin request queue (#76) |
 | B3 | best practice | History categories put a label on an element with no role | **Fixed.** They are now a list of list items |
 | B4 | informational | Dialog titles are level-1 headings | Accepted. axe accepts this, and screen readers announce the dialog name |
-| B5 | best practice (axe `region`) | The bottom tab bar sits outside any landmark | Accepted for now. Closing it needs a navigation landmark with a new spoken name (user-visible text), so it's left to #60's header-navigation work |
+| B5 | best practice (axe `region`) | The bottom tab bar sits outside any landmark | **Fixed on wide screens** (700 px and up) by #60: the header is a banner landmark, with the sections as links in a navigation landmark named "Main". Accepted on narrow screens, which keep the bottom tab bar |
 
 ## Platform checks outside this web review
 

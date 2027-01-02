@@ -43,3 +43,5 @@ D1, D6 and D8 were the lead's recommended defaults. The owner kept them.
   and 6; and Issues #18, #29, #30, #34, #41, #42, #70 and #72 (threat model §5).
 - New Issues: the first-use notice, transcript read, export and delete endpoints, and KMS envelope
   encryption.
+- App copy that must name saved transcripts once they are stored (DAT-3): `apps/student/src/account/copy.ts`
+  (the delete row and its dialog) and the deletion message in `apps/student/src/auth/session.ts`.
