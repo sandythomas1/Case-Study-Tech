@@ -177,7 +177,8 @@ resource "google_service_account" "identity" {
   depends_on   = [google_project_service.required]
 }
 
-# Agent Platform: inference only. roles/aiplatform.user also grants dataset, model,
+# Agent Platform: inference only, on any model endpoint in the project. Keep no endpoint here that
+# isn't pinned above (#296, #297). roles/aiplatform.user also grants dataset, model,
 # training-job and endpoint management, which neither service needs. This role is
 # also part of the zero-retention controls (#65): without cachedContents.create or
 # batchPredictionJobs.create, neither service can create an explicit context cache

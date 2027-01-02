@@ -69,7 +69,7 @@ from .persona.agent_platform import (
     AgentPlatformPersona,
     PersonaConfigError,
 )
-from .scenarios import load_catalogue
+from .scenarios import Catalogue, load_catalogue
 from .scenarios.prompts import load_prompts
 from .state import StateCodec, decode_signing_key
 
@@ -188,11 +188,14 @@ def grading_ports(settings: Settings) -> tuple[GraderPort, GradingRecords | None
     return grader, grading_records(settings, grading)
 
 
-def tuned_endpoint(settings: Settings) -> str | None:
+def tuned_endpoint(settings: Settings, catalogue: Catalogue) -> str | None:
     """The tuned persona's endpoint, or ``None`` for the prompted persona (#296).
 
-    Only the development project may use a tuned model, until Google confirms
-    that the no-retention settings cover it (``persona-fine-tuning.md``).
+    Only the development project may use a tuned model. Using it anywhere else
+    needs Google's confirmation on retention and the owner's decision at the
+    release gate (#70). One persona serves every scenario, and the crisis
+    client stays untuned, so the two are never on together
+    (``persona-fine-tuning.md``).
     """
     if settings.persona_backend == "prompted":
         return None
@@ -203,6 +206,10 @@ def tuned_endpoint(settings: Settings) -> str | None:
     if not settings.persona_tuned_endpoint:
         raise PersonaConfigError(
             "CST_PERSONA_BACKEND=tuned needs CST_PERSONA_TUNED_ENDPOINT."
+        )
+    if any(scenario.crisis for scenario in catalogue.library()):
+        raise PersonaConfigError(
+            "CST_PERSONA_BACKEND=tuned is refused while a crisis scenario is released."
         )
     return settings.persona_tuned_endpoint
 
@@ -327,6 +334,7 @@ def sessions(settings: Settings) -> Sessions:
         decode_signing_key(settings.state_signing_key.get_secret_value())
     )
     grader, records = grading_ports(settings)
+    catalogue = load_catalogue()
     tokens = AdcTokenSource()
     persona = AgentPlatformPersona(
         project=settings.project_id,
@@ -334,10 +342,10 @@ def sessions(settings: Settings) -> Sessions:
         model=settings.persona_model,
         tokens=tokens,
         deadline_s=PERSONA_TURN_DEADLINE_S,
-        tuned_endpoint=tuned_endpoint(settings),
+        tuned_endpoint=tuned_endpoint(settings, catalogue),
     )
     return Sessions(
-        catalogue=load_catalogue(),
+        catalogue=catalogue,
         prompts=load_prompts(),
         codec=codec,
         persona=persona,

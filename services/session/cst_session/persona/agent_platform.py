@@ -64,7 +64,8 @@ def tuned_endpoint_url(*, project: str, location: str, endpoint_id: str) -> str:
     """The ``generateContent`` URL of our tuned model's endpoint (#296).
 
     The setting holds the endpoint's number only, so it can't name another
-    host, region or project.
+    host, region or project. It can name any endpoint in our project, so the
+    number is pinned and checked first (``agent-platform-governance.md``).
     """
     if _ENDPOINT_ID.fullmatch(endpoint_id) is None:
         raise PersonaConfigError(

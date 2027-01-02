@@ -26,7 +26,7 @@ from cst_session.persona.agent_platform import (
     endpoint_url,
     tuned_endpoint_url,
 )
-from tests.lifecycle_fakes import OWNER
+from tests.lifecycle_fakes import OWNER, crisis_released_catalogue
 from tests.test_agent_platform import FixedToken, ok
 from tests.test_conduct_agent_platform import verdict
 from tests.test_session_main import ENV as BASE_ENV
@@ -219,6 +219,17 @@ def test_r4_tuned_is_refused_outside_the_development_project(
 
 
 @pytest.mark.usefixtures("clean_env")
+def test_r8_tuned_is_refused_while_a_crisis_scenario_is_released(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(main, "load_catalogue", crisis_released_catalogue)
+
+    built(monkeypatch, {})
+    with pytest.raises(PersonaConfigError, match="crisis scenario"):
+        built(monkeypatch, TUNED)
+
+
+@pytest.mark.usefixtures("clean_env")
 @pytest.mark.parametrize("backend", ["", "Tuned", "gemma", "prompted "])
 def test_r4_an_unknown_backend_stops_startup(
     monkeypatch: pytest.MonkeyPatch, backend: str
@@ -272,3 +283,7 @@ def test_r6_the_committed_deployment_runs_the_prompted_persona() -> None:
     # Empty until the owner decides in #297. That change updates this test.
     assert pin is not None and pin.group(1) == ""
     assert all(name in source for name in TUNED)
+    # With no endpoint pinned, a Terraform test can't tell this check from the
+    # one on the endpoint, so its text is checked. #297 adds a real run.
+    dev_only = f'var.persona_backend != "tuned" || var.project_id == "{BENCH_PROJECT}"'
+    assert dev_only in switch
