@@ -1,5 +1,5 @@
 import { useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { ActivityIndicator, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AccountActions } from '../account/AccountActions';
 import { AdminEntry } from '../admin/AdminEntry';
@@ -52,11 +52,8 @@ export function AccessScreen() {
   const setHold = useContext(AccessHold);
   const mode = useLayoutMode();
   const heading = useRef<FocusTarget>(null);
-  const requestButton = useRef<FocusTarget>(null);
-  const checkButton = useRef<FocusTarget>(null);
-  // Where focus goes once the press settles. `everywhere` is for a control that went away, which a
-  // screen reader loses on every platform; a busy button loses focus only in a web browser.
-  const refocus = useRef<{ target: FocusTarget | null; everywhere: boolean } | null>(null);
+  // Set when Request access goes away on the same screen, so focus goes to the heading.
+  const toHeading = useRef(false);
   const shown = useRef<AccessView>('checking');
   const signedIn = state.status === 'authenticated' ? state : undefined;
   // Approval held behind an open dialog, or a sign-out on its way, keeps the last screen.
@@ -75,37 +72,25 @@ export function AccessScreen() {
     setFocusedView(view);
   }, [view]);
 
-  // A busy button is disabled, so a web browser drops its focus. When the press leaves the student
-  // on the same screen, focus goes back to that button; a new screen focuses its heading instead.
+  // A button that stays on screen keeps its focus while it works, and a new screen focuses its heading.
   useEffect(() => {
-    if (busy || !refocus.current) return;
-    const { target, everywhere } = refocus.current;
-    refocus.current = null;
-    if (everywhere || Platform.OS === 'web') moveFocus(target);
+    if (busy || !toHeading.current) return;
+    toHeading.current = false;
+    moveFocus(heading.current);
   }, [busy]);
-
-  const stillShowing = (pressedOn: AccessView) => {
-    const now = session.state;
-    return now.status === 'authenticated' && now.access === pressedOn;
-  };
 
   async function requestAccess() {
     setBusy('request');
     await session.requestAccess();
-    if (stillShowing(view)) {
-      // An account that can't ask loses the button, so the heading takes focus instead.
-      const blocked = session.state.status === 'authenticated' && session.state.requestBlocked === true;
-      refocus.current = blocked
-        ? { target: heading.current, everywhere: true }
-        : { target: requestButton.current, everywhere: false };
-    }
+    // An account that can't ask loses the button.
+    const now = session.state;
+    toHeading.current = now.status === 'authenticated' && now.access === view && now.requestBlocked === true;
     setBusy(undefined);
   }
 
   async function checkAgain() {
     setBusy('check');
     const read = await session.checkAccess(true);
-    if (stillShowing(view)) refocus.current = { target: checkButton.current, everywhere: false };
     setBusy(undefined);
     // A failed retry keeps focus on the button and reads the alert out again.
     if (read === 'failed' && view === 'error') setFailedRetries((count) => count + 1);
@@ -140,7 +125,6 @@ export function AccessScreen() {
           {view === 'missing' && !signedIn?.requestBlocked ? (
             <View style={pageStyles.actions}>
               <Button
-                ref={requestButton}
                 label={busy === 'request' ? accessCopy.missing.busy : accessCopy.missing.action}
                 busy={busy === 'request'}
                 announceLabel
@@ -151,7 +135,6 @@ export function AccessScreen() {
           {view === 'pending' || view === 'error' ? (
             <View style={pageStyles.actions}>
               <Button
-                ref={checkButton}
                 tone={view === 'pending' ? 'secondary' : 'primary'}
                 label={busy === 'check' ? accessCopy[view].busy : accessCopy[view].action}
                 busy={busy === 'check'}

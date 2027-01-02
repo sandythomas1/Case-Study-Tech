@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { act, useRef, useState } from 'react';
 import { Button } from '../../src/components/Button';
 import { Checkbox } from '../../src/components/Checkbox';
 import { Dialog } from '../../src/components/Dialog';
@@ -11,13 +11,61 @@ afterEach(cleanupWeb);
 
 const noop = () => undefined;
 
-describe('the focus ring of a button that waits', () => {
-  it('goes while the button is busy, and stays off afterwards when the browser dropped its focus', async () => {
+describe('a button that waits (#241)', () => {
+  let stop: () => void = noop;
+  beforeEach(() => {
+    stop = dropFocusWhenDisabled();
+  });
+  afterEach(() => stop());
+
+  it('keeps the focus and the ring while it works and afterwards, and says it is busy', async () => {
+    const { rerender } = await renderWeb(<Button label="Save notes" onPress={noop} />);
+    await tab();
+    const button = buttonNamed('Save notes');
+    await rerender(<Button label="Save notes" busy onPress={noop} />);
+    expect(document.activeElement).toBe(button);
+    expect(ringedNames()).toEqual(['Save notes']);
+    expect(button.getAttribute('aria-busy')).toBe('true');
+    expect(button.getAttribute('aria-disabled')).toBe('true');
+    await rerender(<Button label="Save notes" onPress={noop} />);
+    expect(document.activeElement).toBe(button);
+    expect(ringedNames()).toEqual(['Save notes']);
+    expect(button.getAttribute('aria-disabled')).not.toBe('true');
+  });
+
+  it('ignores Enter, Space and clicks while it works', async () => {
+    const onPress = jest.fn();
+    const { rerender } = await renderWeb(<Button label="Save notes" busy onPress={onPress} />);
+    await tab();
+    expect(focusedName()).toBe('Save notes');
+    await press('Enter');
+    await press(' ');
+    await act(async () => buttonNamed('Save notes').click());
+    expect(onPress).not.toHaveBeenCalled();
+    await rerender(<Button label="Save notes" onPress={onPress} />);
+    await press('Enter');
+    expect(onPress).toHaveBeenCalledTimes(1);
+  });
+
+  it('is out of reach, with no ring, when it is disabled as well', async () => {
+    const { rerender } = await renderWeb(<Button label="Save notes" busy onPress={noop} />);
+    await tab();
+    await rerender(<Button label="Save notes" busy disabled onPress={noop} />);
+    const button = buttonNamed('Save notes') as HTMLButtonElement;
+    expect(button.disabled).toBe(true);
+    expect(button.getAttribute('aria-disabled')).toBe('true');
+    expect(document.activeElement).toBe(document.body);
+    expect(ringedNames()).toEqual([]);
+  });
+});
+
+describe('the focus ring of a button that was disabled for a while (#76)', () => {
+  it('stays off afterwards when the browser dropped its focus', async () => {
     const stop = dropFocusWhenDisabled();
     const { rerender } = await renderWeb(<Button label="Save notes" onPress={noop} />);
     await tab();
     expect(ringedNames()).toEqual(['Save notes']);
-    await rerender(<Button label="Save notes" busy onPress={noop} />);
+    await rerender(<Button label="Save notes" disabled onPress={noop} />);
     expect(document.activeElement).toBe(document.body);
     expect(ringedNames()).toEqual([]);
     await rerender(<Button label="Save notes" onPress={noop} />);
@@ -30,7 +78,7 @@ describe('the focus ring of a button that waits', () => {
   it('comes back when the browser kept the focus on the button', async () => {
     const { rerender } = await renderWeb(<Button label="Save notes" onPress={noop} />);
     await tab();
-    await rerender(<Button label="Save notes" busy onPress={noop} />);
+    await rerender(<Button label="Save notes" disabled onPress={noop} />);
     expect(ringedNames()).toEqual([]);
     expect(focusedName()).toBe('Save notes');
     await rerender(<Button label="Save notes" onPress={noop} />);
