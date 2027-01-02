@@ -6,7 +6,7 @@ import { PreparationScreen } from '../../src/preparation/PreparationScreen';
 import type { Online } from '../../src/preparation/startGate';
 import { clearStartRequest, readStartRequest } from '../../src/session/startRequest';
 import { libraryBody } from '../support/scenarios';
-import { buttonNamed, cleanupWeb, expectNoAxeViolations, focusedName, press, renderWeb, tab } from './support/dom';
+import { buttonNamed, cleanupWeb, dropFocusWhenDisabled, expectNoAxeViolations, focusedName, press, renderWeb, tab } from './support/dom';
 
 // The screen reads the app's one session; here it is a real Session over a fake API.
 jest.mock('../../src/auth/runtime', () => {
@@ -262,6 +262,43 @@ describe('the preparation screen on the web', () => {
     await press('Enter');
     expect(recheck).toHaveBeenCalledTimes(1);
     expect(document.activeElement).toBe(buttonNamed('Retry connection'));
+  });
+
+  const failing = () => {
+    throw new ApiError(503);
+  };
+
+  // Opens the screen with a scenario that can't load, presses Try again from the keyboard, and gives
+  // `next` as the answer once `meanwhile` has run.
+  async function retryPreparation(next: () => unknown, meanwhile: () => void = () => undefined) {
+    libraryAnswer = failing;
+    await openPreparation('routine_intake');
+    const stop = dropFocusWhenDisabled();
+    let release: () => void = () => undefined;
+    libraryAnswer = () => new Promise<void>((resolve) => (release = resolve)).then(next);
+    await act(async () => buttonNamed('Try again').focus());
+    await press('Enter');
+    await act(async () => meanwhile());
+    await act(async () => release());
+    await settle();
+    stop();
+  }
+
+  it('keeps focus on Try again when the scenario fails to load again', async () => {
+    await retryPreparation(failing);
+    expect(document.activeElement).toBe(buttonNamed('Try again'));
+  });
+
+  it('moves focus to the heading when a retry brings the scenario', async () => {
+    await retryPreparation(() => libraryBody());
+    expect(focusedName()).toBe('Prepare to meet Jordan');
+  });
+
+  it('leaves a reader who has moved on where they are when a retry brings the scenario (#241)', async () => {
+    const elsewhere = document.body.appendChild(document.createElement('button'));
+    await retryPreparation(() => libraryBody(), () => elsewhere.focus());
+    expect(document.querySelector('h1')?.textContent).toBe('Prepare to meet Jordan');
+    expect(document.activeElement).toBe(elsewhere);
   });
 
   it('links Back to library to the library', async () => {
