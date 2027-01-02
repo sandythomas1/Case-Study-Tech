@@ -1,3 +1,2 @@
 [|polite] Signing in…
-[|assertive] Time is up. The session has ended.
 [|polite] Time is up. The session has ended. Preparing your feedback.

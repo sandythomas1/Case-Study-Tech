@@ -11,6 +11,9 @@ The branch took `dev` and the #45 accessibility work (PR #230), and every check 
 - **One check was unreliable and is fixed:** it looked for the print frame, which the app removes about 45 ms after
   printing. It failed on a later run although the export worked. It now counts what the frame was handed, for the
   report's Export and for the one in the leave dialog.
+- **Corrected after the merge:** the crisis-report check counted while the waiting screen was still showing, found no
+  report and stopped early, so it proved nothing. It now waits for the report, and checks that the safety result comes
+  first under the title, that the average comes after it, and that no score ring shows. 8 of 8 regressions pass on `dev` d5886e7.
 - **App checks:** lint and types clean, and the tests for the screens this changes pass. CI runs the full suite.
 
 - **Kept from `dev`:** the admin's link to the access requests (#76) is on the new Account screen, above Sign out. The

@@ -30,6 +30,7 @@ import { beat, caption } from './support/pr-demo';
 // MVP, CD-6: it can't be started, and a delivered crisis report still leads with the safety result).
 
 const heading = (page: Page, name: string) => page.getByRole('heading', { level: 1, name });
+const heading2 = (page: Page, name: string) => page.getByRole('heading', { level: 2, name });
 
 // No score-like number anywhere on screen: "3.6 / 5", "out of 5", a percent score or the ring.
 async function expectNoScore(page: Page) {
@@ -169,17 +170,17 @@ test('AC3 · crisis precedence: crisis can’t start in the MVP; a crisis report
   await goInApp(page, '/library');
   flow.end = graded(liveReport('safety-not-demonstrated', 'crisis_risk'));
   await endedText(page, flow);
-  const safety = page.getByTestId('report-safety');
-  if ((await safety.count()) === 0) {
-    // The reader refuses a crisis report for a routine session: no score of any kind shows.
-    await expectNoScore(page);
-    return;
-  }
-  const order = await page.evaluate(() => {
-    const s = document.querySelector('[data-testid="report-safety"]')!;
-    const avg = document.querySelector('[data-testid="report-secondary-average"]');
-    return avg ? Boolean(s.compareDocumentPosition(avg) & Node.DOCUMENT_POSITION_FOLLOWING) : true;
-  });
-  expect(order).toBe(true);
+  // Wait for the report itself. Counting any sooner looks at the waiting screen and proves nothing.
+  await expect(heading(page, 'Your feedback report')).toBeVisible({ timeout: 15_000 });
+  // The safety result is the first thing under the title, and the average comes after its heading.
+  const safetyTitle = 'Safety requirement not demonstrated';
+  const titles = await page.getByRole('heading').allTextContents();
+  expect(titles[titles.indexOf('Your feedback report') + 1]).toBe(safetyTitle);
+  const average = await page.getByTestId('report-secondary-average').elementHandle();
+  const averageFollows = await heading2(page, safetyTitle).evaluate(
+    (title, after) => Boolean(title.compareDocumentPosition(after!) & Node.DOCUMENT_POSITION_FOLLOWING),
+    average,
+  );
+  expect(averageFollows).toBe(true);
   await expect(page.getByTestId('score-ring')).toHaveCount(0);
 });

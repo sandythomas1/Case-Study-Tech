@@ -15,8 +15,10 @@
   once the dialog closes, so there the words come first (#277).
 - The clock now has one live region, for its warnings.
 - **Accepted:** when an end the student asked for fails after the time ran out, the app ends the session once
-  more by itself. A screen reader hears "We couldn't end the session" and then "Time is up". Both are true, and
-  this is older. An end the app started at the limit is not repeated until the student presses Try again.
+  more by itself. A screen reader hears "We couldn't end the session" and then "Time is up". Both are true. On the
+  web this is older. On iOS and Android it is new: there the clock said the words, and it is off the screen during
+  the wait, so this case was silent. An end the app started at the limit is not repeated until the student presses
+  Try again.
 - The first version of the web test watched only how the page ended up, and passed on the old code. It now
   reads each change, and was run on the old code to prove that it fails there.
 

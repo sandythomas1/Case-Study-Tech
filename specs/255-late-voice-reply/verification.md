@@ -9,7 +9,8 @@
 that failed before its fix.
 
 The check for the very moment failed 3 of 3 times on the first version of the fix (39ccaab) and passes 3 of 3 now.
-QA's timing matrix (the reply 0, 4 and 16 ms after the page says so, at normal speed and with the processor slowed
-six times) is clean too: 10 of 10.
+The lead also ran QA's timing matrix on the final version, and it is clean: 10 of 10. The ten cases are five moments,
+each at normal speed and with the processor slowed six times: in the same step as the page change, in the next message,
+and 0, 4 and 16 ms later. QA then ran it again itself, with the same result.
 
 Not checked: a real iOS or Android device, and the live voice service (every service is mocked).

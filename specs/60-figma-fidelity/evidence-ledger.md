@@ -16,7 +16,7 @@ called a live service.
 | R3 voice: check → Use text instead; microphone denied → retry → continue in text; Mute/Unmute; interrupted → Retry voice / Continue in text with turns kept; lost → new text session / Back to library; conduct warning → ended → Return to scenarios | fixture-based (live browser voice adapter, synthetic microphone, mocked `/v1/sessions/voice-turns`) | `60-navigation.spec.ts` | pass |
 | R3 end failure → Try again; grading failed → Start a new practice; session Back → Leave this session? (stay/leave); offline → Retry connection; empty history → Browse scenarios; tabs; `/library/report` with nothing open | fixture-based | `60-navigation.spec.ts` | pass |
 | R3 no dead controls: each screen's visible controls equal the list the suite presses | fixture-based | `expectControls` in `60-navigation.spec.ts` | pass (one latent dead end, F-6) |
-| R4 history empty state only with no entries; ring centred, one decimal, no percent (1280, 390); grading failed / unavailable shows no score; conduct-ended and lost never reach a report; crisis can't start and a crisis report never shows a ring | fixture-based | `e2e/e2e/60-regressions.spec.ts` | 8/8 pass |
+| R4 history empty state only with no entries; ring centred, one decimal, no percent (1280, 390); grading failed / unavailable shows no score; conduct-ended and lost never reach a report; crisis can't start, and a crisis report leads with the safety result and never shows a ring | fixture-based | `e2e/e2e/60-regressions.spec.ts` | 8/8 pass. The crisis-report half first checked the waiting screen, not the report, so it proved nothing. Corrected and re-run on 2027-01-01, on `dev` d5886e7: 8/8 |
 
 ## Real-integration evidence already on record
 
@@ -38,8 +38,10 @@ called a live service.
 |---|---|---|
 | iOS captures of every state (no Mac in this environment) | owner device check; #103, #50 | Open owner check |
 | VoiceOver walk-through of the core flow | #45 | Open: an owner device check. The web audit merged in PR #230 |
-| Android emulator captures | Lead (#60) | Pending Lead |
+| TalkBack walk-through of the core flow | #45 | Open: waits for the Android OAuth client (owner), which an Android build needs to sign in |
+| Android emulator captures | Lead (#60) | Pending Lead: waits for the same client |
 | Native parity and release builds | #69 | Open |
 | Live voice recovery (interrupted, lost, Continue in text) and live conduct ending | #44, #33, #219 | Fixture-only so far |
+| Crisis screens (states 05, 06 and 22) | #34 | Open, and approved as out of the MVP (CD-6) |
 | Live score records (flag off) and live history beyond seeded samples | #40, #47 | Re-decided at #47 |
 | Grading screen during a live end (F-1) and stale Preview notice (F-2) | see `verification.md` | Closed: F-1 by #228, F-2 here |

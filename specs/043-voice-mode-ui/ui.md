@@ -115,7 +115,7 @@ Side card has no stops. Everything works by keyboard; dialogs trap and return fo
   consistent alternative "{name} is speaking" would be NEW.
 
 ## Review additions (owner approved 2026-12-03: "Approve all four drafts (Recommended)")
-- Spoken turn failed (retryable or rejected): warning banner "Your last turn didn't go through." / "Your conversation is still here. Say it again when you're ready. If it keeps happening, check your internet connection." No "Try again" button; listening resumes. Not shown once the time is up (#255).
+- Spoken turn failed (retryable or rejected): warning banner "Your last turn didn't go through." / "Your conversation is still here. Say it again when you're ready. If it keeps happening, check your internet connection." No "Try again" button; listening resumes. Not shown once the time is up or at the message limit, because the student can't speak again (#255).
 - Offline during the voice session: listening is held as with Mute; warning banner "You're offline." / "Practice requires an internet connection. Your conversation is still here, and the time keeps running. You can keep talking when you're back online." Listening resumes when back online.
 - Mute is shown only while the student can talk (hidden after time is up, at the turn limit and while ending).
 - The native settings line is built from `productName`.

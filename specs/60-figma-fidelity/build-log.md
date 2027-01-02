@@ -51,3 +51,14 @@
 - qa-tester not sent again: its harness is the evidence and was re-run in full.
 - policy-reviewer: "Is the copy approved on 2026-12-14 still true now that live grading has shipped?"
 - pr-reviewer before the merge: "Was anything from `dev` lost in the merge, and does the PR claim only what it proves?"
+
+## 2027-01-01: Evidence follow-up after the merge (Lead)
+- pr-reviewer on PR #231 found that the crisis-report check never reached the report. It now does, and it fails when an
+  ordinary report is served instead. The ledger, `matrix.md` and `verification.md` are corrected.
+- Also corrected, from the reviews of #253 and #255: the records of #43, #45, #253 and #255. The #45 "time up" log is a new
+  recording, not an edit.
+- Plans whose PRs are merged are removed from `docs/current_feature_plans/`, and `specs/` keeps the history. #69 itself
+  stays open for Android and iOS parity.
+- pr-reviewer on PR #285 (3cd47f5): FAIL, one blocking finding. The ledger's gaps for #56 left out the TalkBack check.
+  Added, with the crisis screens (#34). The order check also compares the safety heading now, not the card around it.
+- No qa-tester or policy-reviewer: one test and records change, and no app code.

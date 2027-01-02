@@ -31,3 +31,7 @@
 - qa-tester on 39ccaab: PASS, 2 of 2, and it reproduced that gap in Chromium. Late conduct ends, lost sessions, a new
   voice session, the microphone and the graded state all still work. Fixed after it: the gap, and "Say it again" at
   the message limit.
+- qa-tester on 7711f14: PASS, 2 of 2. It could no longer make a late reply show. Two small screen-reader repeats
+  after a failed end went to #280.
+- pr-reviewer on 7711f14: PASS, nothing blocking. Its notes on the records are corrected in the #60 follow-up PR.
+- Merged as PR #282 (d5886e7) on 2027-01-01. Follow-ups: #278, #280, #281.
