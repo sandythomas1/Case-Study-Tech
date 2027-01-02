@@ -5,22 +5,18 @@ import { radii } from '../theme/radii';
 import { spacing } from '../theme/spacing';
 import { typography } from '../theme/typography';
 
-export type TimerAnnouncement = { message: string; assertive: boolean };
-
 type SessionTimerProps = {
   remainingSeconds: number;
-  // Seconds left at which to say how much time remains. Reaching zero is always announced.
+  // Seconds left at which to say how much time remains. Reaching zero is the screen's to say.
   announceAt?: readonly number[];
   // While true, a warning waits and is said once this turns false, so it never talks over the
-  // client's voice (#43). The clock still updates at once, and "Time is up" is never held.
+  // client's voice (#43). The clock still updates at once.
   holdAnnouncements?: boolean;
 };
 
 // 5 minutes for pacing and 2 minutes to leave room to close the session, as #32 settled (D-17);
 // the anchor spec scores closing with a summary and next step.
 const defaultThresholds = [300, 120] as const;
-
-export const timeIsUp = 'Time is up. The session has ended.';
 
 function wholeSeconds(seconds: number) {
   return Number.isFinite(seconds) ? Math.max(0, Math.floor(seconds)) : 0;
@@ -44,34 +40,33 @@ export function spokenDuration(seconds: number) {
 // What to announce when the time left goes from `before` to `after`, or null to stay quiet.
 // A tick that lands on a threshold says it ("5 minutes remaining."). A late tick that skips past one
 // still warns, on the first tick below it ("Less than 5 minutes remaining."). When one update
-// passes several thresholds, only the lowest is announced, so the student hears one warning.
+// passes several thresholds, only the lowest is announced, so the student hears one warning. Zero is
+// quiet: the screen says the time is up, because this timer can be gone when it happens (issue 253).
 export function thresholdCrossed(
   before: number,
   after: number,
   announceAt: readonly number[],
-): TimerAnnouncement | null {
+): string | null {
   const from = wholeSeconds(before);
   const to = wholeSeconds(after);
-  if (to >= from) return null;
-  if (to === 0) return { message: timeIsUp, assertive: true };
+  if (to >= from || to === 0) return null;
   const crossed = announceAt.filter((threshold) => threshold > 0 && from > threshold && to <= threshold);
   if (crossed.length === 0) return null;
   const lowest = Math.min(...crossed);
-  const message = to === lowest ? `${spokenDuration(to)} remaining.` : `Less than ${spokenDuration(lowest)} remaining.`;
-  return { message, assertive: false };
+  return to === lowest ? `${spokenDuration(to)} remaining.` : `Less than ${spokenDuration(lowest)} remaining.`;
 }
 
 // Thresholds the time left has already reached or started below, which are never announced again.
 const reached = (thresholds: readonly number[], seconds: number) => thresholds.filter((threshold) => threshold >= seconds);
 
 // Shows the time left in a session. The clock is never a live region, so screen readers are not
-// interrupted every second; they hear only the thresholds and the end.
+// interrupted every second; they hear only the thresholds.
 export function SessionTimer({ remainingSeconds, announceAt = defaultThresholds, holdAnnouncements = false }: SessionTimerProps) {
   const seconds = wholeSeconds(remainingSeconds);
   const [previous, setPrevious] = useState(seconds);
   // The last announcement said, and a warning waiting for the hold to end.
-  const [announcement, setAnnouncement] = useState<TimerAnnouncement | null>(null);
-  const [held, setHeld] = useState<TimerAnnouncement | null>(null);
+  const [announcement, setAnnouncement] = useState<string | null>(null);
+  const [held, setHeld] = useState<string | null>(null);
   // A threshold already passed when the timer appears is never announced, and none is announced
   // twice, even if the time left goes back up (a server correction) and down past it again.
   const [spent, setSpent] = useState(() => reached(announceAt, seconds));
@@ -81,8 +76,9 @@ export function SessionTimer({ remainingSeconds, announceAt = defaultThresholds,
     setPrevious(seconds);
     const unspent = announceAt.filter((threshold) => !spent.includes(threshold));
     const crossed = thresholdCrossed(previous, seconds, unspent);
-    if (crossed && holdAnnouncements && !crossed.assertive) setHeld(crossed);
-    else if (crossed) {
+    if (crossed && holdAnnouncements) setHeld(crossed);
+    else if (crossed || seconds === 0) {
+      // At zero no warning is left to say, not even a held one.
       setAnnouncement(crossed);
       setHeld(null);
     }
@@ -94,12 +90,9 @@ export function SessionTimer({ remainingSeconds, announceAt = defaultThresholds,
   }
 
   useEffect(() => {
-    // On web the live regions below speak; announceForAccessibility does nothing there.
+    // On web the live region below speaks; announceForAccessibility does nothing there.
     if (!announcement || Platform.OS === 'web') return;
-    AccessibilityInfo.announceForAccessibilityWithOptions(announcement.message, {
-      queue: !announcement.assertive,
-      priority: announcement.assertive ? 'high' : 'default',
-    });
+    AccessibilityInfo.announceForAccessibilityWithOptions(announcement, { queue: true, priority: 'default' });
   }, [announcement]);
 
   return (
@@ -110,14 +103,9 @@ export function SessionTimer({ remainingSeconds, announceAt = defaultThresholds,
         </Text>
       </View>
       {Platform.OS === 'web' ? (
-        <>
-          <Text accessibilityLiveRegion="polite" style={styles.visuallyHidden}>
-            {announcement && !announcement.assertive ? announcement.message : ''}
-          </Text>
-          <Text accessibilityLiveRegion="assertive" style={styles.visuallyHidden}>
-            {announcement?.assertive ? announcement.message : ''}
-          </Text>
-        </>
+        <Text accessibilityLiveRegion="polite" style={styles.visuallyHidden}>
+          {announcement ?? ''}
+        </Text>
       ) : null}
     </View>
   );

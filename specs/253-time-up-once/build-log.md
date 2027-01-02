@@ -1,0 +1,26 @@
+# Build log · 253-time-up-once
+
+- Owner, 2027-01-01 (/build loop, picking the next work): "3 small app bugs (Recommended)" = #241, #253, #255.
+- Gates: Ready, no blockers, no open decision. Cost and approval: not applicable.
+
+## Decisions
+
+- **The practice screen says it, not the clock.** The clock is taken away while the student waits and comes
+  back at 00:00 if the end fails, so it can't know whether the words were said. The practice screen is there
+  for the whole session. The option that lost was to keep the clock hidden during the wait: it would also have
+  said "Time is up" while an end the student asked for could still succeed.
+- **The web keeps two live regions.** At the limit the waiting screen usually opens at once and moves focus,
+  which can cut speech off, so the words are said after that, together with the wait. If a last message is
+  still on its way nothing moves, so they are said at once.
+- The clock now has one live region, for its warnings.
+- **Accepted:** when an end fails after the time ran out, the app ends the session again by itself. A screen
+  reader hears "We couldn't end the session" and then "Time is up". Both are true, and this is older.
+- The first version of the web test watched only how the page ended up, and passed on the old code. It now
+  reads each change, and was run on the old code to prove that it fails there.
+
+## Dispatches
+
+- qa-tester (verify). Routing: "is there any order of time running out, a turn landing, an end failing and a
+  session starting again in which the words are said twice, or never?"
+- policy-reviewer: no. The words are the approved ones; only when they are said changes.
+- pr-reviewer before the merge (mandatory).
