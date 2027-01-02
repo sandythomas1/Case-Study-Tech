@@ -35,3 +35,7 @@
 - pr-reviewer on 990fcd7: PASS, nothing blocking. Fixed from its notes, each with a test that failed first: focus left
   the question when the End question behind it closed, and no focus moves ran after a question the session overtook.
   Added a test that an old question isn't asked again in the next session, and narrowed requirement 3.
+- qa-tester on e21ea0d: PASS, 3 of 3. The words were right on every frame it checked. With the End question still open,
+  Back stacks a second question with focus on the leaving button: older, filed as #286.
+- pr-reviewer on e21ea0d: PASS, nothing blocking.
+- Merged as PR #283 (dd8bb61) on 2027-01-01. Follow-ups: #280, #284, #286.

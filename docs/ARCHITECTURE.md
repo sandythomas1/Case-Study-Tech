@@ -44,7 +44,7 @@ file differ, this file records the decisions and the code as built (plan PA-11).
 | AD-1 | **The app holds the conversation and the session service signs it** (resolves plan OD-1). Each reply returns a signed state the app sends back with the next turn. | Stateless services survive Cloud Run restarts, scale-in and rerouting. The SDD already keeps recoverable turn state on the device (§5.1, RC-08). An external session store is forbidden (RC-03). | Signing code, a signing key and requests that grow to tens of KB by minute 10. |
 | AD-2 | **Rewind is an accepted MVP risk.** A stateless server cannot detect an app resending an older signed state. | Only the student's own developmental score is affected. Threats, slurs and harassment still end the session at once for an unmodified app. A per-turn Firestore counter would add latency and a dependency to every turn. | A student could undo a turn or reset the one conduct warning. After End session or a persona-model failure, a kept earlier state can still send turns until the time limit, and each session is graded at most once (#68; owner, 2026-11-25). After a session ends for conduct (#33), a kept earlier state can also send turns until the time limit. A conduct ending creates the session's grading record, so that session is never graded (owner, 2026-12-10; built in #68). If End session and a conduct-ending turn race, the first to create the record wins and the app disables End while a turn is sending (owner, 2026-12-11). Revisit before any instructor feature makes scores matter to others. |
 | AD-3 | **The session service calls the grader privately** and returns the report on the end-session response. | The grader has no public surface and receives only transcripts the session service has verified. | The end-session request waits for grading, so its timeouts must cover it. |
-| AD-4 | **One API Gateway config with per-route backends** for the accounts and session services. | One host, one JWT and CORS setup, one base URL for the app. | Every service deploy touches one shared gateway config. |
+| AD-4 | **One API Gateway config with per-route backends** for the accounts and session services. | One host, one JWT and CORS setup, one base URL for the app. | Every service deploy touches one shared gateway config. **Approved exception, not built yet (owner, 2027-01-01, #178):** a second gateway, in development only, that carries just the streaming voice route, because API Gateway fixes streaming when a gateway is created (`docs/decisions/voice-latency.md`, #290). |
 | AD-5 | **Two GCP projects.** The existing development project serves the `dev` and `staging` branches with synthetic data only. A separate production project serves `main` and is created before the release gate review (#77). | Real student data never shares a project, credentials or logs with test data. | A second Terraform environment to build and keep in step. |
 
 ## 3. Components
@@ -90,6 +90,9 @@ file differ, this file records the decisions and the code as built (plan PA-11).
    from Agent Platform. It synthesizes speech if needed and returns the reply with a new signed state.
    The state covers the owner UID, scenario, start time, every turn and the conduct-warning count.
    Text mode makes no speech calls. Any instance can serve any turn.
+   Approved for spoken turns, not built yet (owner, 2027-01-01, #178): the safeguard and the persona
+   run together and the reply waits for the safeguard (#287), then it streams back sentence by
+   sentence, with the signed state last (#291).
 4. **End and grade (AD-3).** Manual end or the time limit closes the session. The session service
    verifies the final signed state is complete, claims the session's grading record (a session already
    claimed, including by a conduct ending, is never graded) and calls the grading service privately, with its
@@ -151,10 +154,10 @@ Do not replace these without an owner decision and a new decision record.
 | Backend | Python 3.12, FastAPI, one private Cloud Run service per responsibility | PA-7, DD-09 |
 | Session state | Client-held, server-signed; no server-side session store | AD-1, AD-2 |
 | Cloud | GCP, `us-central1`, managed services only; development and production projects. Three exceptions run in the `us` multi-region: Google Speech-to-Text Chirp 3, if used (Google serves it only in `us` and `eu`); Google Cloud Text-to-Speech, if used, only through `us-texttospeech.googleapis.com`; and Agent Platform, only for models that Google's data-residency table lists under "US multi-region" (both pinned models returned HTTP 404 on `us-central1` in the #65 probe). Data stays in the US; for Agent Platform that rests on Google's documented ML-processing boundary for those models, not on a contract. Neither Text-to-Speech nor Agent Platform uses `global`, which may process a request anywhere. | DD-09, AD-5, owner decisions 2026-11-22 (`docs/decisions/provider-zero-retention.md`, `docs/decisions/agent-platform-governance.md`) and 2026-12-01 (Text-to-Speech, a standing exception, not benchmark-only: "Permanent exception (Recommended)"; `docs/decisions/speech-provider.md` D-5) |
-| Edge | One API Gateway config, per-route backends | AD-4 |
+| Edge | One API Gateway config, per-route backends; a second, streaming gateway for spoken turns is approved for development, not built yet (#290) | AD-4 |
 | Identity | Identity Platform with Google sign-in only; server-side token exchange | RC-01, DD-05, ADR 0001 |
 | Models | Hosted models on Agent Platform with a prompt harness; no fine-tuning or self-hosting | DD-01, SDD §2.3 |
-| Speech | Replaceable interface; Google Speech-to-Text Chirp 3 and Text-to-Speech Chirp 3 HD, one request per turn (2026-12-06 ADR) | RC-16, PA-2 (MVP exception) |
+| Speech | Replaceable interface; Google Speech-to-Text Chirp 3 and Text-to-Speech Chirp 3 HD, one request per turn (2026-12-06 ADR). A streamed reply is approved, not built yet (2027-01-01, `docs/decisions/voice-latency.md`) | RC-16, PA-2 (MVP exception) |
 | Data | Firestore: score records, saved transcripts encrypted at the application layer with a Cloud KMS key, and one access record per account (POLICY DAT-1 and DAT-2 exceptions); the content-free once-per-session grading record in the separate `grading-records` database (owner, 2026-12-11, #68) | DD-03, RC-04, PA-12, owner decision 2026-11-18 (`docs/decisions/transcript-storage.md`) |
 | Infrastructure | Terraform under `infra/`; gateway config generated from a template. After bootstrap, the deploy workflow rolls images and gateway configs with gcloud (owner decision 2026-11-22, #105; `docs/runbooks/ci-deploy.md` "Who owns what") | PA-11 |
 | Report export | PDF built on the device; no server render endpoint | PA-6 |
@@ -232,7 +235,7 @@ Cloud Run (plan IR-5).
 
 | ID | Question | Blocks | Settled by |
 |---|---|---|---|
-| OQ-01 | Speech vendor and turn transport (one request per turn, or streaming) | Voice session work | **Closed 2026-12-06** (#20, `docs/decisions/speech-provider.md`, Accepted). Google, one request per turn, for the MVP. The PA-2 miss is an owner exception; streaming is #178 |
+| OQ-01 | Speech vendor and turn transport (one request per turn, or streaming) | Voice session work | **Closed 2026-12-06** (#20, `docs/decisions/speech-provider.md`, Accepted). Google, one request per turn, for the MVP. The PA-2 miss is an owner exception. Streaming was decided on 2027-01-01 (#178, `docs/decisions/voice-latency.md`) |
 | OD-3 | Which email provider sends the owner's access-request emails | Owner notification email (#74) | Owner decision with a data-use record (POLICY DAT-5) |
 
 Known risk: AD-2 (rewind). Revisit it before any instructor or cohort feature.
