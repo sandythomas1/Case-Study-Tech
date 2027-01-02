@@ -24,7 +24,9 @@
 
 - qa-tester (verify). Routing: "is there any order of time running out, a turn landing, an end failing and a
   session starting again in which the words are said twice, or never?"
-- policy-reviewer: no. The words are the approved ones; only when they are said changes.
+- policy-reviewer: first judged not needed, since the words are the approved ones and only when they are said
+  changes. Run after all, before the merge: the diff touches what the student is told, and the project names
+  that reviewer for it.
 - pr-reviewer before the merge (mandatory).
 
 ## Outcomes
@@ -35,3 +37,6 @@
   them off (filed as #277, needs a real screen reader); a voice turn interrupted after the time is up never
   lets the session end, which today's adapters can't cause (filed as #278); two statements here were too
   broad (corrected above).
+- pr-reviewer on 264d74d: PASS, nothing blocking. Fixed from its notes: the README still said the clock says
+  the words, ui.md left out the open-dialog case, one test helper's comment claimed too much, and no test held
+  the last-turn region to "assertive".
