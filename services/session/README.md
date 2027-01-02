@@ -25,6 +25,9 @@ service keeps no session content: the whole conversation travels in the signed `
 | `cst_session/sentences.py` | Where a sentence ends: trims a reply cut off at the output cap (#265) and splits a reply for speech (#288) |
 | `scripts/make_speech_samples.py` | Owner-run: three made-up replies, each spoken in one call and joined, with a page to listen to them. See "Joined speech samples (owner-run)" |
 | `tests/test_sentences.py`, `tests/test_voice_parallel_speech.py` | Where a reply is split, the order of the joined audio, the limit on calls at once, and one failed or late part dropping all the audio (#288) |
+| `tests/test_qa_parallel_speech.py` | The same through the voice route and the Google adapter, and the splitter against awkward replies |
+| `tests/test_lifecycle_overlap.py` | A spoken turn's conduct check and persona call run together (#287): both finishing orders, endings, failures, deadlines, and nothing logged or left running |
+| `tests/test_qa_overlap.py` | The same through the voice route, and with the real adapters over a fake transport |
 | `tests/test_voice_turn_api.py` | The voice route's guard, state, audio and body checks, conduct, failure codes, deadline, concurrency cap and content-free logs |
 | `cst_session/main.py` | `Settings` and `app_factory`, which refuses a bad key, origin or persona setting before creating any cloud client |
 | `cst_session/identity/` | The token and approval check, copied verbatim from `services/accounts` (`tests/test_identity_copy.py` fails on drift). Reads only |
@@ -127,7 +130,7 @@ uv run python -m scripts.make_speech_samples --quota-project <dev project id>
 ```
 
 It makes three replies both ways and a page that plays them, in `tmp/speech-samples/` (ignored by git). It sends about
-1,500 characters, about $0.05.
+1,150 characters, about $0.03.
 
 ## Live persona checks (owner-run)
 

@@ -54,6 +54,18 @@ def test_a_short_last_sentence_stays_with_the_one_before() -> None:
             "I walked out before she could finish the sentence.",
         ),
         (
+            "I have to be up for my first class at eight a.m.",
+            "Mondays are the worst because I never sleep on Sundays.",
+        ),
+        (
+            "I am only taking one class that I like this year, U.S.",
+            "History with a professor who actually remembers my name.",
+        ),
+        (
+            "The person who told me to come and talk to you was J.",
+            "R. Smith from the housing office, if you know them at all.",
+        ),
+        (
             "My mother calls every night and asks how are you?",
             "and then she never waits for me to answer her.",
         ),

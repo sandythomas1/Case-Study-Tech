@@ -14,12 +14,18 @@ instances cannot produce a state the handoff would refuse.
 
 Conduct safeguards (#33, POLICY SAF-1 to SAF-3, ARCHITECTURE flow 3): each
 student turn is assessed through ``ConductClassifier`` after the state is
-verified and before the persona is called, and ``conduct.decide`` picks the
-action. A warning is signed into the state on the turn that drew it. A conduct
+verified, and ``conduct.decide`` picks the action before any persona reply is
+used. A warning is signed into the state on the turn that drew it. A conduct
 ending returns ``ConductEnded``: no persona reply, no grading call and no new
-state. A failed assessment fails closed with ``ConductUnavailable``: no
-persona call and no state. Nothing is signed, so the same turn may be sent
-again with the same state.
+state. A failed assessment fails closed with ``ConductUnavailable``: no reply
+and no state. Nothing is signed, so the same turn may be sent again with the
+same state.
+
+On a text turn the persona is called only once the assessment clears. On a
+spoken turn both calls start together, to save time (owner decision 2027-01-01,
+#178, #287). The assessment still decides: until it clears, the persona's reply
+or failure is neither used nor logged, and if it doesn't clear, the call is
+stopped and its result dropped unread.
 
 Live grading (#68, ARCHITECTURE AD-2, AD-3) is on when a ``GradingRecords``
 port is injected. Each session then gets one content-free grading record:
@@ -202,6 +208,15 @@ class _Verified:
     elapsed_ms: int
 
 
+@dataclass(frozen=True, slots=True)
+class _PersonaOutcome:
+    """A finished persona call: its reply, or no text and the failure if known."""
+
+    text: str | None = field(repr=False)
+    failure: PersonaUnavailable | None
+    latency_ms: int
+
+
 class Sessions:
     """The session use cases. Every collaborator is injected."""
 
@@ -308,16 +323,54 @@ class Sessions:
         passes ``True`` here.
 
         ``spoken`` marks a voice turn (#219): a would-be immediate conduct
-        ending becomes the one warning instead (``conduct.policy.decide``).
+        ending becomes the one warning instead (``conduct.policy.decide``), and
+        the persona is called alongside the assessment (#287).
         """
         verified = self._turnable(owner_uid, state)
-        current = verified.state
         student_text = _turn_text(text)
-        prior = [PersonaMessage(turn.speaker, turn.text) for turn in current.turns]
+        if not spoken:
+            return await self._assessed_turn(
+                verified, student_text, uncertain_recognition, spoken=False
+            )
+        persona_call = asyncio.create_task(
+            self._call_persona(verified.state, _history(verified.state, student_text))
+        )
+        try:
+            return await self._assessed_turn(
+                verified,
+                student_text,
+                uncertain_recognition,
+                spoken=True,
+                persona_call=persona_call,
+            )
+        finally:
+            await _stop(persona_call)
+
+    async def _assessed_turn(
+        self,
+        verified: _Verified,
+        student_text: str,
+        uncertain_recognition: bool,
+        *,
+        spoken: bool,
+        persona_call: "asyncio.Task[_PersonaOutcome] | None" = None,
+    ) -> Turned | ConductEnded:
+        """The turn once its state and text are valid.
+
+        ``persona_call`` is a spoken turn's call, already running. The caller
+        stops it. Without one, the persona is called here after the assessment.
+        """
+        current = verified.state
+        history = _history(current, student_text)
         action, assessment = await self._conduct_action(
-            current, prior, student_text, uncertain_recognition, spoken
+            current, history[:-1], student_text, uncertain_recognition, spoken
         )
         if action == "terminate":
+            # Nothing may wait between this decision and the record: a deadline
+            # that landed there would leave the session gradable. So a running
+            # persona call is only told to stop here, and the caller waits for it.
+            if persona_call is not None:
+                persona_call.cancel()
             _log_conduct("conduct_ended", current, assessment)
             # Shielded: a caller's deadline (the voice route's, #219) may cancel
             # this turn, but never the record that keeps the session ungraded.
@@ -330,8 +383,11 @@ class Sessions:
             at_ms=_not_before(verified.elapsed_ms, current.turns),
             conduct_warning=warned,
         )
-        history = [*prior, PersonaMessage(student.speaker, student.text)]
-        reply, latency_ms = await self._reply(current, history)
+        if persona_call is None:
+            outcome = await self._call_persona(current, history)
+        else:
+            outcome = await persona_call
+        reply = _accepted_reply(outcome, current)
         elapsed_ms = self._elapsed_ms(current)
         if elapsed_ms >= verified.limit_ms:
             _reject(Rejection.TIME_LIMIT, current)
@@ -354,7 +410,11 @@ class Sessions:
             # Only once the warning is signed, so a failed turn retried with the
             # same state logs it once.
             _log_conduct("conduct_warning", current, assessment)
-        log_event("session_turn", session_id=current.session_id, duration_ms=latency_ms)
+        log_event(
+            "session_turn",
+            session_id=current.session_id,
+            duration_ms=outcome.latency_ms,
+        )
         return Turned(
             reply,
             token,
@@ -583,10 +643,14 @@ class Sessions:
         )
         return action, assessment
 
-    async def _reply(
+    async def _call_persona(
         self, state: SessionState, history: Sequence[PersonaMessage]
-    ) -> tuple[str, int]:
-        """The persona's reply as valid turn text and the call's latency."""
+    ) -> _PersonaOutcome:
+        """The persona's reply as valid turn text, or why there is none.
+
+        It logs nothing, because on a spoken turn the assessment may still drop
+        the outcome. ``_accepted_reply`` logs a failure that counts.
+        """
         started_ms = self._clock.now_ms()
         failure: PersonaUnavailable | None = None
         text: str | None = None
@@ -600,10 +664,7 @@ class Sessions:
         else:
             text = valid_turn_text(reply.text)
         latency_ms = max(0, self._clock.now_ms() - started_ms)
-        if text is None:
-            failure = failure or PersonaUnavailable(PersonaFailure.BAD_REPLY)
-            _persona_failed(failure, state, latency_ms)
-        return text, latency_ms
+        return _PersonaOutcome(text, failure, latency_ms)
 
 
 def _grading_failed(
@@ -638,6 +699,33 @@ def _record_expiry(verified: _Verified) -> datetime:
         + RECORD_RETENTION_MS
     )
     return datetime.fromtimestamp(expires_ms / 1000, tz=UTC)
+
+
+def _history(state: SessionState, student_text: str) -> list[PersonaMessage]:
+    """The conversation so far, ending with the student's new turn."""
+    return [
+        *(PersonaMessage(turn.speaker, turn.text) for turn in state.turns),
+        PersonaMessage("student", student_text),
+    ]
+
+
+async def _stop(call: "asyncio.Task[_PersonaOutcome]") -> None:
+    """Cancel ``call`` if it still runs, and wait until it has stopped.
+
+    Its result is dropped. ``gather`` also collects an error raised while it
+    stops, which asyncio would otherwise print, message and all (POLICY DAT-7).
+    """
+    if not call.cancelling():
+        call.cancel()
+    await asyncio.gather(call, return_exceptions=True)
+
+
+def _accepted_reply(outcome: _PersonaOutcome, state: SessionState) -> str:
+    """The reply's text, or log the failure and raise it."""
+    if outcome.text is None:
+        failure = outcome.failure or PersonaUnavailable(PersonaFailure.BAD_REPLY)
+        _persona_failed(failure, state, outcome.latency_ms)
+    return outcome.text
 
 
 def _persona_failed(

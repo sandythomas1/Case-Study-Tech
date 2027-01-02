@@ -11,8 +11,8 @@ time and joined by the service's own code. It writes six WAV files and a page
 that plays them to ``tmp/speech-samples/``, which git ignores. Nothing is
 written unless every clip works.
 
-About 1,500 characters are sent, which costs about $0.05 at the Chirp 3 HD
-price. Like the bench clips, it refuses any project but the bench project. It
+About 1,150 characters are sent, which costs about $0.03 at the Chirp 3 HD
+price. Like the bench clips, it refuses any project but the development one. It
 prints times and lengths only, never a reply or a token (DAT-7).
 """
 
@@ -37,8 +37,9 @@ from cst_session.speech.adapters.google import (
 )
 from cst_session.speech.interface import BYTES_PER_SAMPLE, SYNTHESIS_FORMAT
 from cst_session.voice import spoken_audio
-from scripts.make_bench_clips import QUOTA_PROJECT_ENV, QUOTA_PROJECT_MESSAGE
 
+# Its own names, so this script outlives the bench (#156).
+QUOTA_PROJECT_ENV: Final = "CST_SPEECH_QUOTA_PROJECT"
 OUT_DIR: Final = Path(__file__).resolve().parents[3] / "tmp" / "speech-samples"
 # Longer than any real turn allows, so a slow call is heard and not cut off.
 BUDGET_S: Final = 30.0
@@ -177,7 +178,10 @@ def parse_args(
     )
     args = parser.parse_args(argv)
     if args.quota_project != BENCH_PROJECT:
-        parser.error(QUOTA_PROJECT_MESSAGE)
+        parser.error(
+            f"--quota-project or {QUOTA_PROJECT_ENV} must be the development "
+            f"project, {BENCH_PROJECT}"
+        )
     return args
 
 

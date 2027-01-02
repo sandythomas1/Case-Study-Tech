@@ -26,6 +26,9 @@ MIN_SPOKEN_CHARS: Final = 40
 # A speaker trails off here and goes on, so it is no place to join two clips.
 _TRAILING_OFF: Final = ("...", "\u2026")
 _CLOSERS: Final = "\"'\u201d\u2019)]"
+# "J. R.", "U.S.", "a.m." and "e.g." end in one letter and a period, and the
+# sentence usually goes on. Kept apart from SENTENCE_END, so #265 doesn't change.
+_ABBREVIATION: Final = re.compile(r"(?<![^\W\d_])[^\W\d_]\.$")
 
 
 def spoken_parts(reply: str) -> list[str]:
@@ -50,6 +53,7 @@ def _long_enough(text: str) -> bool:
 
 def _is_a_pause(reply: str, end: re.Match[str]) -> bool:
     """Whether a speaker would stop at ``end``, rather than carry on."""
-    if reply[: end.end()].rstrip(_CLOSERS).endswith(_TRAILING_OFF):
+    said = reply[: end.end()].rstrip(_CLOSERS)
+    if said.endswith(_TRAILING_OFF) or _ABBREVIATION.search(said):
         return False
     return not reply[end.end() :].lstrip()[:1].islower()

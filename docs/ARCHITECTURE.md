@@ -90,9 +90,10 @@ file differ, this file records the decisions and the code as built (plan PA-11).
    from Agent Platform. It synthesizes speech if needed and returns the reply with a new signed state.
    The state covers the owner UID, scenario, start time, every turn and the conduct-warning count.
    Text mode makes no speech calls. Any instance can serve any turn.
-   Approved for spoken turns, not built yet (owner, 2027-01-01, #178): the safeguard and the persona
-   run together and the reply waits for the safeguard (#287), then it streams back sentence by
-   sentence, with the signed state last (#291).
+   On a spoken turn the safeguard and the persona run together, and the reply is held until the
+   safeguard clears it (owner, 2027-01-01, #178; built in #287). If the safeguard objects or fails,
+   the persona call is stopped and its reply dropped. Approved, not built yet: the reply streams back
+   sentence by sentence, with the signed state last (#291).
 4. **End and grade (AD-3).** Manual end or the time limit closes the session. The session service
    verifies the final signed state is complete, claims the session's grading record (a session already
    claimed, including by a conduct ending, is never graded) and calls the grading service privately, with its
@@ -157,7 +158,7 @@ Do not replace these without an owner decision and a new decision record.
 | Edge | One API Gateway config, per-route backends; a second, streaming gateway for spoken turns is approved for development, not built yet (#290) | AD-4 |
 | Identity | Identity Platform with Google sign-in only; server-side token exchange | RC-01, DD-05, ADR 0001 |
 | Models | Hosted models on Agent Platform with a prompt harness; no fine-tuning or self-hosting. One exception is approved in direction only (owner, 2027-01-01, #218): a persona tuned from the pinned Gemini persona model on owner-approved, made-up dialogues, in development only and off by default. Nothing is drafted until the owner approves the plan, and nothing is trained until the owner changes SDD §2.3 and DD-01 (`docs/decisions/persona-fine-tuning.md`) | DD-01, SDD §2.3 |
-| Speech | Replaceable interface; Google Speech-to-Text Chirp 3 and Text-to-Speech Chirp 3 HD, one request per turn (2026-12-06 ADR). A streamed reply is approved, not built yet (2027-01-01, `docs/decisions/voice-latency.md`) | RC-16, PA-2 (MVP exception) |
+| Speech | Replaceable interface; Google Speech-to-Text Chirp 3 and Text-to-Speech Chirp 3 HD. The app sends one request per turn (2026-12-06 ADR), and the service speaks the reply's sentences in separate calls at the same time (#288). A streamed reply is approved, not built yet (2027-01-01, `docs/decisions/voice-latency.md`) | RC-16, PA-2 (MVP exception) |
 | Data | Firestore: score records, saved transcripts encrypted at the application layer with a Cloud KMS key, and one access record per account (POLICY DAT-1 and DAT-2 exceptions); the content-free once-per-session grading record in the separate `grading-records` database (owner, 2026-12-11, #68) | DD-03, RC-04, PA-12, owner decision 2026-11-18 (`docs/decisions/transcript-storage.md`) |
 | Infrastructure | Terraform under `infra/`; gateway config generated from a template. After bootstrap, the deploy workflow rolls images and gateway configs with gcloud (owner decision 2026-11-22, #105; `docs/runbooks/ci-deploy.md` "Who owns what") | PA-11 |
 | Report export | PDF built on the device; no server render endpoint | PA-6 |

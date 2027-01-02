@@ -158,8 +158,9 @@ the GPU alone.
 - **Provider:** Google (Speech-to-Text V2 Chirp 3 sync `recognize`, Text-to-Speech Chirp 3 HD
   `en-US-Chirp3-HD-Aoede`, both on the `us` endpoints), for all MVP scenarios.
 - **Transport:** one POST per turn through API Gateway (D-2). **Changed by the owner on 2027-01-01** (#178,
-  "Overlap and stream"): the reply will stream back as server-sent events through a second, streaming gateway, and
-  the conduct check and the persona will run together on spoken turns. Not built yet. See `voice-latency.md`.
+  "Overlap and stream"): the conduct check and the persona run together on spoken turns (built in #287), and the
+  reply will stream back as server-sent events through a second, streaming gateway (not built yet). See
+  `voice-latency.md`.
 - **PA-2:** missed on web (p50 5.75 s, p95 7.42 s). It's accepted for the MVP and class demo as a
   recorded owner exception (AC3). #178 designs streaming and a new edge before any real-student release. *Done 2027-01-01: `voice-latency.md`. The
   target itself is decided after #289 measures it.*
