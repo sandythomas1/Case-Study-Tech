@@ -11,10 +11,12 @@
   said "Time is up" while an end the student asked for could still succeed.
 - **The web keeps two live regions.** At the limit the waiting screen usually opens at once and moves focus,
   which can cut speech off, so the words are said after that, together with the wait. If a last message is
-  still on its way nothing moves, so they are said at once.
+  still on its way nothing moves, so they are said at once. With a dialog open at the limit, focus moves only
+  once the dialog closes, so there the words come first (#277).
 - The clock now has one live region, for its warnings.
-- **Accepted:** when an end fails after the time ran out, the app ends the session again by itself. A screen
-  reader hears "We couldn't end the session" and then "Time is up". Both are true, and this is older.
+- **Accepted:** when an end the student asked for fails after the time ran out, the app ends the session once
+  more by itself. A screen reader hears "We couldn't end the session" and then "Time is up". Both are true, and
+  this is older. An end the app started at the limit is not repeated until the student presses Try again.
 - The first version of the web test watched only how the page ended up, and passed on the old code. It now
   reads each change, and was run on the old code to prove that it fails there.
 
@@ -24,3 +26,12 @@
   session starting again in which the words are said twice, or never?"
 - policy-reviewer: no. The words are the approved ones; only when they are said changes.
 - pr-reviewer before the merge (mandatory).
+
+## Outcomes
+
+- qa-tester on 2dcde6a: PASS, 2 of 2 criteria. No order of events said the words twice, or left them out once
+  the time was up, by text or voice, in Chromium and on the iOS and Android test presets. Three Low findings,
+  all older than this change: on the web something can follow the words so closely that a screen reader may cut
+  them off (filed as #277, needs a real screen reader); a voice turn interrupted after the time is up never
+  lets the session end, which today's adapters can't cause (filed as #278); two statements here were too
+  broad (corrected above).

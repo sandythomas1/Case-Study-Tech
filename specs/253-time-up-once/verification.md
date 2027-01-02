@@ -8,4 +8,8 @@
 The #45 announcement checks were run again on this code: 17 of 17 pass. One of them expected the old
 assertive words and now expects the words once.
 
-Not checked: a real screen reader, and Android beyond the shared code path (the tests run on the iOS preset).
+QA also ran about 15 orders of events by text and voice (dialogs open, a last turn that fails or is lost, ends
+that fail again and again, a new session after a lost one) in Chromium and on the iOS and Android test presets.
+The words were never said twice.
+
+Not checked: a real screen reader (#277), or a real iOS or Android device.

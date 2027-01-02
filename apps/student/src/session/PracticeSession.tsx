@@ -172,7 +172,8 @@ function ConversationScreen(props: ConversationScreenProps) {
 
   // The web has two live regions. While a last turn is in flight, one says the time is up at once.
   // Otherwise the wait begins at once and moves focus, which can cut speech off, so the other says it
-  // after that, before the words about the wait. Not again if an earlier wait whose end failed said it.
+  // after that, before the words about the wait. With a dialog open, focus moves only once it closes.
+  // Not again if an earlier wait whose end failed said it.
   const lastTurn = byTime && inFlight(conversation);
   const timeUpHeard = useRef(false);
   const [waitingWords, setWaitingWords] = useState('');
