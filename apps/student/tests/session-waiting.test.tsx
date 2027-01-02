@@ -364,24 +364,97 @@ describe('while a session is graded', () => {
     expect(screen).toHavePathname('/library/session');
   });
 
-  it('asks before leaving while it waits; staying keeps the wait, and leaving drops the late report', async () => {
+  // Opens the session from its preparation, so there is a screen to go back to.
+  async function openFromPreparation() {
     await signInForTest('approved');
     await renderRouter('./src/app', { initialUrl: `/library/preparation?scenario=${routine.id}` });
     await waitFor(() => expect(screen.getByRole('button', { name: preparationCopy.start.text })).toBeEnabled());
     await fireEvent.press(screen.getByRole('button', { name: preparationCopy.start.text }));
+  }
+  const goBack = () => act(async () => router.back());
+  const question = (words: { title: string }) => screen.queryByLabelText(words.title);
+  const choose = (words: { title: string }, name: string) =>
+    fireEvent.press(within(screen.getByLabelText(words.title)).getByRole('button', { name }));
+  const { leave, leaveWaiting } = sessionCopy;
+
+  it('asks before leaving in words that fit the wait; staying keeps it, and leaving drops the late report (#251)', async () => {
+    await openFromPreparation();
     await talk();
     await confirmEnd();
-    const choose = async (name: string) => {
-      await act(async () => router.back());
-      await fireEvent.press(within(screen.getByLabelText(sessionCopy.leave.title)).getByRole('button', { name }));
-    };
-    await choose(sessionCopy.leave.cancel);
+    await goBack();
+    expect(question(leave)).toBeNull();
+    expect(within(screen.getByLabelText(leaveWaiting.title)).getByText(leaveWaiting.body)).toBeVisible();
+    const { focus } = spyOnAccessibility();
+    await choose(leaveWaiting, leaveWaiting.cancel);
     expect(screen).toHavePathname('/library/session');
     expectOnlyWaiting();
-    await choose(sessionCopy.leave.confirm);
+    expect(focusedLabels(focus).at(-1)).toBe(reportCopy.W6);
+    await goBack();
+    await choose(leaveWaiting, leaveWaiting.confirm);
     await waitFor(() => expect(screen).toHavePathname('/library/preparation'));
     await act(async () => end.resolve({ outcome: 'report', ended_by: 'student', report: {} }));
     expect(screen).toHavePathname('/library/preparation');
     expect(callsTo('/v1/sessions/end')).toHaveLength(1);
+  });
+
+  it('changes the question with the session: to the wait at the time limit, and back when the end fails (#251)', async () => {
+    jest.useFakeTimers();
+    serve(3000);
+    await openFromPreparation();
+    await waitFor(() => expect(box()).toBeVisible());
+    await goBack();
+    expect(question(leave)).not.toBeNull();
+    await act(async () => {
+      jest.advanceTimersByTime(3500);
+    });
+    expect(question(leave)).toBeNull();
+    expect(question(leaveWaiting)).not.toBeNull();
+    await failEnd();
+    expect(question(leaveWaiting)).toBeNull();
+    const { focus } = spyOnAccessibility();
+    await choose(leave, leave.cancel);
+    expect(focusedLabels(focus).at(-1)).toBe(sessionCopy.endFailed.action);
+  });
+
+  it('closes the question when the session ends with nothing to wait for (#251)', async () => {
+    await openFromPreparation();
+    await talk();
+    await confirmEnd();
+    await goBack();
+    const { focus } = spyOnAccessibility();
+    await act(async () => end.resolve(unscored()));
+    expect(question(leave)).toBeNull();
+    expect(question(leaveWaiting)).toBeNull();
+    expect(screen.getByRole('heading', { name: sessionCopy.ended.student.title })).toBeVisible();
+    expect(focusedLabels(focus).at(-1)).toBe(sessionCopy.ended.student.title);
+  });
+
+  it('keeps focus in the question when the time runs out with the End question open behind it (#251)', async () => {
+    jest.useFakeTimers();
+    serve(3000);
+    await openFromPreparation();
+    await waitFor(() => expect(box()).toBeVisible());
+    await fireEvent.press(endButtons()[0]);
+    await goBack();
+    const { focus } = spyOnAccessibility();
+    await act(async () => {
+      jest.advanceTimersByTime(3500);
+    });
+    expect(question(leaveWaiting)).not.toBeNull();
+    expect(focusedLabels(focus)).not.toContain(reportCopy.W6);
+    await choose(leaveWaiting, leaveWaiting.cancel);
+    expect(focusedLabels(focus).at(-1)).toBe(reportCopy.W6);
+  });
+
+  it('does not ask an old question again in the next session (#251)', async () => {
+    await openFromPreparation();
+    await talk();
+    await confirmEnd();
+    await goBack();
+    await act(async () => end.reject(new ApiError(409, 'state_invalid')));
+    expect(question(leaveWaiting)).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: sessionCopy.lost.restart }));
+    await waitFor(() => expect(box()).toBeVisible());
+    expect(question(leave)).toBeNull();
   });
 });

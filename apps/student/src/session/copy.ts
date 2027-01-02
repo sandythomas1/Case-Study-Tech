@@ -32,6 +32,13 @@ export const sessionCopy = {
     confirm: 'Leave session',
     cancel: 'Keep practicing',
   },
+  // Asked instead of `leave` while the feedback is on its way: the session is over by then (issue 251).
+  leaveWaiting: {
+    title: 'Leave before your feedback is ready?',
+    body: "If you leave now, you won't see the feedback for this session.",
+    confirm: 'Leave',
+    cancel: 'Keep waiting',
+  },
   thread: {
     name: 'Practice conversation',
     ready: (name: string) => `${name} is ready. You start the conversation.`,

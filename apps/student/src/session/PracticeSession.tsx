@@ -211,6 +211,16 @@ function ConversationScreen(props: ConversationScreenProps) {
     controller.endDialog.ask();
   };
 
+  // What the student would lose by leaving changes once the session is over, so the question does too.
+  // It keeps its words while it closes: on the web it fades, and the session may have moved on.
+  const leaveWords = useRef<{ title: string; body: string; confirm: string; cancel: string }>(copy.leave);
+  if (controller.leaveDialog.open) leaveWords.current = ending ? copy.leaveWaiting : copy.leave;
+  const leave = leaveWords.current;
+  const stay = () => {
+    controller.leaveDialog.stay();
+    if (ending) focusWhenFree(() => moveFocus(waitingHeading.current));
+  };
+
   const mode = useLayoutMode();
   const showsEnd = holdsConversation(conversation) && !outOfTime(conversation);
   const header = (
@@ -319,20 +329,20 @@ function ConversationScreen(props: ConversationScreenProps) {
         }}
         onCancel={controller.endDialog.cancel}
         returnFocusTo={endOpener}
-        onClosed={controller.dialogClosed}
+        onClosed={controller.endDialog.closed}
       >
         <BodyText>{inVoice ? copy.voice.confirmEndBody : copy.confirmEnd.body}</BodyText>
       </Dialog>
       <Dialog
         visible={controller.leaveDialog.open}
-        title={copy.leave.title}
-        confirmLabel={copy.leave.confirm}
-        cancelLabel={copy.leave.cancel}
+        title={leave.title}
+        confirmLabel={leave.confirm}
+        cancelLabel={leave.cancel}
         onConfirm={controller.leaveDialog.leave}
-        onCancel={controller.leaveDialog.stay}
-        onClosed={controller.dialogClosed}
+        onCancel={stay}
+        onClosed={controller.leaveDialog.closed}
       >
-        <BodyText>{copy.leave.body}</BodyText>
+        <BodyText>{leave.body}</BodyText>
       </Dialog>
     </SafeAreaView>
   );
