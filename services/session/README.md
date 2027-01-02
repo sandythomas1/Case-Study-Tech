@@ -26,6 +26,8 @@ service keeps no session content: the whole conversation travels in the signed `
 | `tests/test_qa_overlap.py` | The same through the voice route, and with the real adapters over a fake transport |
 | `tests/test_persona_backend.py` | The prompted or tuned persona setting (#296): every model request compared with the setting off and on, and each refused setting |
 | `tests/test_qa_persona_backend.py` | The same over whole sessions, bad persona answers and odd settings |
+| `scripts/voice_timings.py` | Prints p50 and p95 for spoken turns from saved log lines (#289). Owner-run, see `docs/decisions/voice-latency.md` |
+| `tests/test_turn_timings.py`, `tests/test_voice_timings.py` | The check's and the persona's own times on the voice log line, numbers only, and the script on made-up lines |
 | `tests/test_voice_turn_api.py` | The voice route's guard, state, audio and body checks, conduct, failure codes, deadline, concurrency cap and content-free logs |
 | `cst_session/main.py` | `Settings` and `app_factory`, which refuses a bad key, origin or persona setting before creating any cloud client |
 | `cst_session/identity/` | The token and approval check, copied verbatim from `services/accounts` (`tests/test_identity_copy.py` fails on drift). Reads only |

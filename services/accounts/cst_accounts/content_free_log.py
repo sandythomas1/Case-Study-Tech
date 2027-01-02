@@ -32,9 +32,9 @@ a sentence squashed into one word cannot pass as an id:
   was said.
 
 Counts (``completed``, ``failed``, ``overdue``, ``chars``) and the durations
-(``duration_ms`` and the speech stage timings ``stt_ms``, ``persona_ms``,
-``tts_first_chunk_ms``, ``tts_ms``, ``total_ms``, ``audio_ms``) must be
-non-negative and below ``2**63``; ``status_code`` must be 100 to 599.
+(``duration_ms`` and the speech stage timings ``stt_ms``, ``conduct_ms``,
+``persona_ms``, ``tts_first_chunk_ms``, ``tts_ms``, ``total_ms``, ``audio_ms``)
+must be non-negative and below ``2**63``; ``status_code`` must be 100 to 599.
 
 ``ContentFreeErrors`` is a pure ASGI middleware that turns an unhandled
 exception into the generic 500 envelope (or a 1011 close for a websocket) and
@@ -102,6 +102,7 @@ _DURATION_FIELDS = frozenset(
     {
         "duration_ms",
         "stt_ms",
+        "conduct_ms",
         "persona_ms",
         "tts_first_chunk_ms",
         "tts_ms",
