@@ -127,7 +127,7 @@ the browser's page cache. The student sees the Lost card ("Attempt interrupted")
 |---|---|---|
 | New client turn | "{name}: {reply}", the full reply, once per turn | Polite. On web this is a hidden live region next to the thread, and on native `announceForAccessibility` queued. The thread itself is named "Practice conversation" (log role) and doesn't announce: the student's own turns, the "replying" row and the empty-state line are never spoken (D-18) |
 | 5 and 2 minutes left | "5 minutes remaining." and "2 minutes remaining." (`SessionTimer` defaults `[300, 120]`, now owned by #32, D-17) | Polite. No change to the clock's look |
-| Time limit | "Time is up. The session has ended." (`SessionTimer` at zero) | Assertive. Then focus moves to "Time's up", which repeats the meaning if a focus change cuts the live region off. Since #228 the waiting screen replaces the timer at that moment, and on web its own live region says the same words |
+| Time limit | "Time is up. The session has ended.", said once by the practice screen, not by `SessionTimer` (#253) | iOS and Android: assertive, as it happens. Web: with the waiting screen's words, after focus has moved there, so the focus change doesn't cut it off. With a dialog open, focus moves only once the dialog closes, so the words come first (#277). If a last turn is still on its way, at once and assertive |
 | Lost attempt | The heading, through the focus move | Focus only, with no extra live region |
 | Turn, end or start failures | The banner text (`AlertText`) | Assertive |
 | Starting, "Preparing your feedback." (#228), the row-14 note, 200 characters left | The status text | Polite |

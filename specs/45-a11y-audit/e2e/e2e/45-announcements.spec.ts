@@ -23,8 +23,8 @@ test.beforeEach(async ({ page }) => {
   await recordAnnouncements(page);
 });
 
-test('AC2 · timer warnings: 5 minutes and 2 minutes are said politely, time-up assertively', async ({ page }) => {
-  await caption(page, 'AC2 · Timer warnings reach a live region (polite), "Time is up" is assertive', 0);
+test('AC2 · timer warnings: 5 minutes, 2 minutes and time-up are each said once', async ({ page }) => {
+  await caption(page, 'AC2 · Timer warnings and "Time is up" reach a live region, once each', 0);
   const flow = new FlowApi();
   flow.start = started(302_000);
   await toSession(page, flow);
@@ -51,10 +51,11 @@ test('AC2 · timer warnings: 5 minutes and 2 minutes are said politely, time-up 
   flow3.start = started(3_000);
   flow3.end = unscored('grading_unavailable', 'time_limit');
   await toSession(third, flow3);
-  await expectAnnounced(third, /\[\|assertive\] Time is up\. The session has ended\./, 'time is up');
+  await expectAnnounced(third, /Time is up\. The session has ended\. Preparing your feedback\./, 'time is up');
   await expect(third.getByRole('heading', { name: "Time's up" })).toBeVisible({ timeout: 20_000 });
   await expect.poll(async () => (await focused(third))?.name ?? '', { message: 'focus moves to the Time\'s up card' }).toMatch(/Time's up/);
   await shot(third, 'ann-02-time-up');
+  expect((await announcements(third)).filter((line) => line.includes('Time is up'))).toHaveLength(1); // #253
   await log(third, 'timer-time-up');
   await third.close();
   // The clock itself is never a live region (it would talk every second).

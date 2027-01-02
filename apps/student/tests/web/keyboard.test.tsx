@@ -300,16 +300,16 @@ describe('keyboard use on the web build', () => {
     expect(document.querySelector('[role="dialog"]')).not.toBeNull();
   });
 
-  it('speaks timer thresholds through live regions on web, never every tick', async () => {
+  it('speaks timer warnings through one live region on web, never every tick and not at zero', async () => {
     const { rerender } = await renderWeb(<SessionTimer remainingSeconds={302} />);
     const polite = () => document.querySelector('[aria-live="polite"]')?.textContent;
-    const assertive = () => document.querySelector('[aria-live="assertive"]')?.textContent;
     expect(document.querySelector('[role="timer"]')?.getAttribute('aria-live')).not.toBe('polite');
     await rerender(<SessionTimer remainingSeconds={301} />);
-    expect([polite(), assertive()]).toEqual(['', '']);
+    expect(polite()).toBe('');
     await rerender(<SessionTimer remainingSeconds={300} />);
-    expect([polite(), assertive()]).toEqual(['5 minutes remaining.', '']);
+    expect(polite()).toBe('5 minutes remaining.');
     await rerender(<SessionTimer remainingSeconds={0} />);
-    expect([polite(), assertive()]).toEqual(['', 'Time is up. The session has ended.']);
+    expect(polite()).toBe('');
+    expect(document.querySelectorAll('[aria-live]')).toHaveLength(1);
   });
 });

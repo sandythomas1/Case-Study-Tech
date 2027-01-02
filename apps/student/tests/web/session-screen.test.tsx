@@ -6,7 +6,7 @@ import { reportCopy } from '../../src/report/copy';
 import { sessionCopy } from '../../src/session/copy';
 import { SessionScreen } from '../../src/session/SessionScreen';
 import type { StartRequest } from '../../src/session/startRequest';
-import { buttonNamed, cleanupWeb, expectNoAxeViolations, finishModalAnimations, focusedName, press, renderWeb } from './support/dom';
+import { buttonNamed, cleanupWeb, expectNoAxeViolations, finishModalAnimations, focusedName, press, recordSpoken, renderWeb } from './support/dom';
 
 // The screen talks to the app's one session; here it is a real Session over a fake API.
 jest.mock('../../src/auth/runtime', () => {
@@ -359,7 +359,7 @@ describe('while a session is graded, on the web', () => {
     expect(unloadIsHeld()).toBe(false);
   });
 
-  const timeUp = 'Time is up. The session has ended.';
+  const timeUp = sessionCopy.timeUp;
   const until = async (done: () => boolean) => {
     const deadline = Date.now() + 4000;
     while (!done() && Date.now() < deadline)
@@ -370,25 +370,31 @@ describe('while a session is graded, on the web', () => {
   };
   const waiting = () => announcer()?.textContent !== '';
 
-  it('says the time is up with the wait at the time limit, and not again when the end is tried again', async () => {
+  // Watches every live region on the page for the words.
+  function listen() {
+    const { said, stop } = recordSpoken();
+    return { said, timeUps: () => said.filter((each) => each.includes(timeUp)), stop };
+  }
+
+  it('says the time is up once, then that the feedback is on its way, and not again when the end is tried again', async () => {
     startRemaining = 300;
     endAnswer = () => {
       throw new TypeError('Network request failed');
     };
-    const said: string[] = [];
     await openSession();
-    const watch = new MutationObserver(() => said.push(announcer()?.textContent ?? ''));
-    watch.observe(announcer() as Element, { childList: true, characterData: true, subtree: true });
+    const { said, timeUps, stop } = listen();
     await until(() => focusedName() === sessionCopy.endFailed.action);
-    expect(said.filter(Boolean)).toEqual([`${timeUp} ${reportCopy.W10}`]);
+    expect(timeUps()).toEqual([`${timeUp} ${reportCopy.W10}`]);
     endAnswer = () => new Promise(() => undefined);
     await press('Enter');
     await until(waiting);
     expect(announcer()?.textContent).toBe(reportCopy.W10);
-    watch.disconnect();
+    expect(timeUps()).toHaveLength(1);
+    expect(said.at(-1)).toBe(reportCopy.W10);
+    stop();
   });
 
-  it('leaves the time-up words to the timer when a last turn was in flight at the limit', async () => {
+  it('says the time is up at once while a last turn is in flight, and only the wait after it', async () => {
     startRemaining = 600;
     let land!: (value: unknown) => void;
     turnAnswer = () => new Promise((resolve) => (land = resolve));
@@ -397,10 +403,34 @@ describe('while a session is graded, on the web', () => {
     await typeInBox('Synthetic question');
     await act(async () => buttonNamed(sessionCopy.composer.sendName).focus());
     await press('Enter');
-    await until(() => document.body.textContent?.includes(timeUp) ?? false);
+    const { said, timeUps, stop } = listen();
+    await until(() => timeUps().length > 0);
+    expect(timeUps()).toEqual([timeUp]);
+    // Nothing else is said or moves, so it is said at once.
+    expect(document.querySelector('[data-testid="time-up-announcer"]')?.getAttribute('aria-live')).toBe('assertive');
     expect(announcer()?.textContent).toBe('');
     await act(async () => land({ reply: 'Late.', state: 'state-1', remaining_ms: 0, conduct: 'none' }));
     await until(waiting);
-    expect(announcer()?.textContent).toBe(reportCopy.W10);
+    expect(timeUps()).toHaveLength(1);
+    expect(said.at(-1)).toBe(reportCopy.W10);
+    stop();
+  });
+
+  it('says the time is up once when it ran out during a wait that then failed (#253)', async () => {
+    startRemaining = 1500;
+    let fail!: (error: Error) => void;
+    endAnswer = () => new Promise((_, reject) => (fail = reject));
+    await openSession();
+    const { timeUps, stop } = listen();
+    await endFromKeyboard();
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 1700));
+    });
+    expect(timeUps()).toEqual([]);
+    endAnswer = () => new Promise(() => undefined);
+    await act(async () => fail(new TypeError('Network request failed')));
+    await until(waiting);
+    expect(timeUps()).toEqual([`${timeUp} ${reportCopy.W10}`]);
+    stop();
   });
 });

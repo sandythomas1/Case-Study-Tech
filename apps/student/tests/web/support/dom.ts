@@ -130,6 +130,37 @@ export function focusedName() {
   return element?.getAttribute('aria-label') ?? element?.textContent ?? null;
 }
 
+const liveRegion = '[aria-live]:not([aria-live="off"]), [role="alert"], [role="status"], [role="log"]';
+
+// Collects every change of words in every live region, in order, until `stop` is called. It reads each
+// change, not the page as it ends up: several updates can land before a test looks, and a region can go
+// away with its words still in it, but a screen reader is given them all the same. It doesn't catch a
+// region added together with its words, such as a new alert.
+export function recordSpoken() {
+  const said: string[] = [];
+  const hear = (text: string | null) => {
+    if (text) said.push(text);
+  };
+  const read = (records: MutationRecord[]) =>
+    records.forEach((record, index) => {
+      if (!(record.target instanceof Element ? record.target : record.target.parentElement)?.closest(liveRegion)) return;
+      // What a text node said after this change: what its next change replaced, or what it says now.
+      const wordsOf = (node: Node) =>
+        records.slice(index + 1).find((later) => later.type === 'characterData' && later.target === node)?.oldValue ?? node.textContent;
+      if (record.type === 'characterData') hear(wordsOf(record.target));
+      else Array.from(record.addedNodes).forEach((node) => hear(wordsOf(node)));
+    });
+  const observer = new MutationObserver(read);
+  observer.observe(document.body, { childList: true, characterData: true, characterDataOldValue: true, subtree: true });
+  return {
+    said,
+    stop: () => {
+      read(observer.takeRecords());
+      observer.disconnect();
+    },
+  };
+}
+
 export function buttonNamed(name: string) {
   const matches = Array.from(document.querySelectorAll<HTMLElement>('button, [role="button"]'))
     .filter((element) => (element.getAttribute('aria-label') ?? element.textContent) === name);

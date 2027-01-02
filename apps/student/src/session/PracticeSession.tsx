@@ -9,7 +9,7 @@ import { Dialog } from '../components/Dialog';
 import { focusStyles } from '../components/foundation';
 import { BodyText, moveFocus, StatusText, styles as pageStyles, type FocusTarget } from '../components/Page';
 import { SessionHeader } from '../components/presentation/SessionHeader';
-import { SessionTimer, timeIsUp } from '../components/SessionTimer';
+import { SessionTimer } from '../components/SessionTimer';
 import type { TextFieldInput } from '../components/TextField';
 import { useDocumentTitle } from '../components/useDocumentTitle';
 import type { ScenarioId } from '../library/scenarios';
@@ -162,15 +162,23 @@ function ConversationScreen(props: ConversationScreenProps) {
     if (silent) voice?.release();
   }, [silent, voice]);
 
-  // What a screen reader hears on the web as the wait begins. The timer goes with the wait, so its
-  // "Time is up" is said here, unless it was already heard: from the timer while a last turn was in
-  // flight, or from an earlier wait whose end failed.
+  // "Time is up" is said here, once, and never by the timer: the timer goes with the wait, and comes
+  // back at 00:00 if the end fails (issue 253). iOS and Android are told as it happens.
   const byTime = outOfTime(conversation);
+  useEffect(() => {
+    if (!byTime || Platform.OS === 'web') return;
+    AccessibilityInfo.announceForAccessibilityWithOptions(copy.timeUp, { queue: false, priority: 'high' });
+  }, [byTime]);
+
+  // The web has two live regions. While a last turn is in flight, one says the time is up at once.
+  // Otherwise the wait begins at once and moves focus, which can cut speech off, so the other says it
+  // after that, before the words about the wait. With a dialog open, focus moves only once it closes.
+  // Not again if an earlier wait whose end failed said it.
   const lastTurn = byTime && inFlight(conversation);
   const timeUpHeard = useRef(false);
   const [waitingWords, setWaitingWords] = useState('');
   useEffect(() => {
-    if (ending) setWaitingWords(byTime && !timeUpHeard.current ? `${timeIsUp} ${reportCopy.W10}` : reportCopy.W10);
+    if (ending) setWaitingWords(byTime && !timeUpHeard.current ? `${copy.timeUp} ${reportCopy.W10}` : reportCopy.W10);
     else setWaitingWords('');
     if (!byTime) timeUpHeard.current = false;
     else if (ending || lastTurn) timeUpHeard.current = true;
@@ -212,7 +220,7 @@ function ConversationScreen(props: ConversationScreenProps) {
       avatarTone={request.avatarTone}
       headingRef={heading}
       timer={
-        // Gone while waiting, not only hidden: on iOS and Android it would still say "Time is up".
+        // Gone while waiting, not only hidden: on iOS and Android it would still say its warnings.
         holdsConversation(conversation) && !ending ? (
           <SessionTimer remainingSeconds={controller.remainingSeconds} holdAnnouncements={inVoice && speaking} />
         ) : undefined
@@ -235,10 +243,15 @@ function ConversationScreen(props: ConversationScreenProps) {
     <SafeAreaView role="main" style={pageStyles.safeArea} edges={['top', 'left', 'right', 'bottom']}>
       <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         {Platform.OS === 'web' ? (
-          // A live region is read only when its text changes, so this one is here from the start (D-15).
-          <Text testID="waiting-announcer" accessibilityLiveRegion="polite" style={styles.visuallyHidden}>
-            {waitingWords}
-          </Text>
+          // A live region is read only when its text changes, so these are here from the start (D-15).
+          <>
+            <Text testID="time-up-announcer" accessibilityLiveRegion="assertive" style={styles.visuallyHidden}>
+              {lastTurn ? copy.timeUp : ''}
+            </Text>
+            <Text testID="waiting-announcer" accessibilityLiveRegion="polite" style={styles.visuallyHidden}>
+              {waitingWords}
+            </Text>
+          </>
         ) : null}
         {ending ? <Waiting crisis={request.scenarioId === 'crisis_risk'} headingRef={waitingHeading} /> : null}
         {/* Kept, out of sight, while the session ends: a failed end brings it back as it was. */}

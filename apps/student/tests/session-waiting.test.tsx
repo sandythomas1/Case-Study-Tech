@@ -174,7 +174,7 @@ describe('while a session is graded', () => {
       jest.advanceTimersByTime(3500);
     });
     expectOnlyWaiting();
-    expect(spoken.mock.calls.map(([message]) => message)).toEqual(['Time is up. The session has ended.']);
+    expect(spoken.mock.calls).toEqual([[sessionCopy.timeUp, { queue: false, priority: 'high' }]]);
   });
 
   it('never says the time is up while an ended session waits', async () => {
@@ -309,6 +309,30 @@ describe('while a session is graded', () => {
     await tryAgain();
     expectOnlyWaiting();
     expect(spoken.mock.calls.filter(([message]) => /Time is up/.test(message))).toHaveLength(1);
+  });
+
+  it('says the time is up once when it ran out during a wait that then failed (#253)', async () => {
+    jest.useFakeTimers();
+    serve(5000);
+    const spoken = spyOnAnnouncements();
+    const timeUps = () => spoken.mock.calls.filter(([message]) => message === sessionCopy.timeUp);
+    await open();
+    await waitFor(() => expect(box()).toBeVisible());
+    await confirmEnd();
+    await act(async () => {
+      jest.advanceTimersByTime(8000);
+    });
+    // The student ended it before the limit, so nothing is said while that end can still succeed.
+    expect(timeUps()).toEqual([]);
+    await failEnd();
+    expect(timeUps()).toEqual([[sessionCopy.timeUp, { queue: false, priority: 'high' }]]);
+    // The app ends it itself at the limit. That end fails too, and is tried again: not said again.
+    expectOnlyWaiting();
+    await failEnd();
+    expect(screen.getByRole('timer')).toHaveTextContent(/^00:00/);
+    await tryAgain();
+    expectOnlyWaiting();
+    expect(timeUps()).toHaveLength(1);
   });
 
   // By text a turn can't be in flight here: End session waits for it. A voice adapter may still settle

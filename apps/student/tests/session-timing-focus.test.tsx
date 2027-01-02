@@ -27,15 +27,15 @@ describe('a late tick past a warning (QA O2)', () => {
     [121, 118, 'Less than 2 minutes remaining.'],
     [310, 299, 'Less than 5 minutes remaining.'],
   ])('going from %i to %i still says "%s"', (before, after, message) => {
-    expect(thresholdCrossed(before, after, [300, 120])).toEqual({ message, assertive: false });
+    expect(thresholdCrossed(before, after, [300, 120])).toBe(message);
   });
 
   it('says only the lowest threshold when one tick passes both, never both', () => {
-    expect(thresholdCrossed(301, 100, [300, 120])).toEqual({ message: 'Less than 2 minutes remaining.', assertive: false });
+    expect(thresholdCrossed(301, 100, [300, 120])).toBe('Less than 2 minutes remaining.');
   });
 
   it('keeps the exact wording for a tick that lands on the threshold', () => {
-    expect(thresholdCrossed(301, 300, [300, 120])).toEqual({ message: '5 minutes remaining.', assertive: false });
+    expect(thresholdCrossed(301, 300, [300, 120])).toBe('5 minutes remaining.');
   });
 
   it('warns once, on the first tick below the threshold, and not on the ticks after it', async () => {
@@ -61,7 +61,7 @@ describe('a late tick past a warning (QA O2)', () => {
     expect(await tickThrough(300, [299, 298])).toEqual([]);
   });
 
-  it('still says time is up, assertively, when a tick jumps straight to zero', async () => {
-    expect(await tickThrough(305, [0])).toEqual([['Time is up. The session has ended.', { queue: false, priority: 'high' }]]);
+  it('stays quiet when a tick jumps straight to zero, since the screen says the time is up', async () => {
+    expect(await tickThrough(305, [0])).toEqual([]);
   });
 });

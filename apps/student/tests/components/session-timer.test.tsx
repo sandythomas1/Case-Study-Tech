@@ -55,23 +55,23 @@ describe('thresholdCrossed', () => {
     [121, 120, '2 minutes remaining.'],
     [400, 250, 'Less than 5 minutes remaining.'],
   ])('politely announces going from %i to %i', (before, after, message) => {
-    expect(thresholdCrossed(before, after, thresholds)).toEqual({ message, assertive: false });
+    expect(thresholdCrossed(before, after, thresholds)).toBe(message);
   });
 
   it('announces only the lowest threshold when one tick skips past several', () => {
-    expect(thresholdCrossed(400, 30, thresholds)).toEqual({ message: 'Less than 2 minutes remaining.', assertive: false });
+    expect(thresholdCrossed(400, 30, thresholds)).toBe('Less than 2 minutes remaining.');
   });
 
   it('says "1 minute" for a one-minute threshold', () => {
-    expect(thresholdCrossed(61, 60, [60])).toEqual({ message: '1 minute remaining.', assertive: false });
+    expect(thresholdCrossed(61, 60, [60])).toBe('1 minute remaining.');
   });
 
   it.each([
     [1, 0],
     [400, 0],
     [5, -3],
-  ])('assertively announces that time is up going from %i to %i', (before, after) => {
-    expect(thresholdCrossed(before, after, thresholds)).toEqual({ message: 'Time is up. The session has ended.', assertive: true });
+  ])('stays quiet at zero, going from %i to %i, since the screen says the time is up (#253)', (before, after) => {
+    expect(thresholdCrossed(before, after, thresholds)).toBeNull();
   });
 
   it.each([
@@ -120,7 +120,7 @@ describe('SessionTimer', () => {
     expect(announce).not.toHaveBeenCalled();
   });
 
-  it('by default announces politely at 5 minutes and 2 minutes, and assertively at zero, once each', async () => {
+  it('by default announces politely at 5 minutes and 2 minutes, once each, and not at zero', async () => {
     const announce = spyOnAnnouncements();
     const { rerender } = await render(<SessionTimer remainingSeconds={302} />);
     for (const seconds of [301, 300, 299, 121, 120, 119, 61, 60, 59, 1, 0, 0]) {
@@ -129,7 +129,6 @@ describe('SessionTimer', () => {
     expect(announce.mock.calls).toEqual([
       ['5 minutes remaining.', { queue: true, priority: 'default' }],
       ['2 minutes remaining.', { queue: true, priority: 'default' }],
-      ['Time is up. The session has ended.', { queue: false, priority: 'high' }],
     ]);
   });
 
@@ -185,14 +184,13 @@ describe('SessionTimer holding its warnings (#43, while the client speaks)', () 
     expect(announce.mock.calls).toEqual([['2 minutes remaining.', { queue: true, priority: 'default' }]]);
   });
 
-  it('never holds "Time is up", and drops a held warning it replaces', async () => {
+  it('drops a held warning once the time is up', async () => {
     const announce = spyOnAnnouncements();
     const { rerender } = await render(timer(121, true));
     await rerender(timer(120, true));
     await rerender(timer(0, true));
-    expect(announce.mock.calls).toEqual([['Time is up. The session has ended.', { queue: false, priority: 'high' }]]);
     await rerender(timer(0, false));
-    expect(announce).toHaveBeenCalledTimes(1);
+    expect(announce).not.toHaveBeenCalled();
   });
 
   it('announces as before when not held', async () => {

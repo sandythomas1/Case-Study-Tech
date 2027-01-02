@@ -66,6 +66,8 @@ export const sessionCopy = {
     title: 'This conversation has reached its message limit.',
     body: "Your last message wasn't sent. End the session when you're ready.",
   },
+  // Said to screen readers once, when the time runs out.
+  timeUp: 'Time is up. The session has ended.',
   timeUpClosed: "Time's up. You can't send more messages.",
   endFailed: {
     title: "We couldn't end the session.",
