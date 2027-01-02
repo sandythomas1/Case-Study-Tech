@@ -19,7 +19,10 @@ recommendations the sources leave open.
 - **No tab bar while a session is open.** Row 17 shows none, and a tab press would silently drop the
   conversation (R5). OWNER CHECK: Android back and in-app back open a "Leave this session?" dialog:
   "Your conversation will be cleared and won't be scored." The buttons are "Leave session" and
-  "Keep practicing". Browser back on web can't be stopped reliably.
+  "Keep practicing". Browser back on web can't be stopped reliably. While the feedback is on its way the
+  question has its own words (owner, 2027-01-01, #251): "Leave before your feedback is ready?" / "If you leave
+  now, you won't see the feedback for this session.", with "Leave" and "Keep waiting". The question follows the
+  session while it is open, and closes by itself once there is nothing left to lose.
 - **Thread.** Client bubbles (sage) sit on the left, the student's bubbles (lavender) on the right.
   Each has a small label: "Alex · turn 3" or "You · turn 2". This uses the client's name, where the
   capture says "Client", so it matches the announcements and the placeholder. Turn numbers stay,

@@ -162,9 +162,9 @@ test('AC1 · nothing behind the waiting screen can be reached, and leaving still
   for (const hidden of [REPLY, 'Your response', 'Practice conversation', 'End session']) expect(names).not.toContain(hidden);
 
   await title(page).focus();
-  const leave = page.getByRole('dialog', { name: 'Leave this session?' });
+  const leave = page.getByRole('dialog', { name: 'Leave before your feedback is ready?' }); // its own words since #251
   await page.evaluate(() => history.back());
-  await leave.getByRole('button', { name: 'Keep practicing' }).click();
+  await leave.getByRole('button', { name: 'Keep waiting' }).click();
   await expect(leave).toBeHidden();
   await expectWaiting(page);
   await answerEnd(graded(liveNarrativeReport()));

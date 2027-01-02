@@ -225,15 +225,20 @@ export function useConversation(request: StartRequest, stage: Stage) {
     if (endNow) finish();
   }, [endNow, finish]);
 
+  const holding = holdsConversation(conversation);
   // Back, a swipe or the Android back button while a conversation is held asks first (R5). Signing
   // out or losing access still leaves at once.
-  usePreventRemove(holdsConversation(conversation) && !leaving, ({ data }) => {
+  usePreventRemove(holding && !leaving, ({ data }) => {
     dialogOpen.current = true;
     setBlockedLeave(data.action);
   });
   useEffect(() => {
     if (leaving && blockedLeave) navigation.dispatch(blockedLeave);
   }, [leaving, blockedLeave, navigation]);
+  // Nothing is left to lose once the session is over, so a question still open then closes itself.
+  useEffect(() => {
+    if (!holding) setBlockedLeave(undefined);
+  }, [holding]);
 
   // On the web, leaving the page for another site drops the conversation and its state first, so a
   // page the browser keeps for Back holds none of it (DAT-1). Coming back shows the lost card.
@@ -276,7 +281,7 @@ export function useConversation(request: StartRequest, stage: Stage) {
       },
     },
     leaveDialog: {
-      open: blockedLeave !== undefined && !leaving,
+      open: blockedLeave !== undefined && !leaving && holding,
       stay: () => setBlockedLeave(undefined),
       leave: () => setLeaving(true),
     },
