@@ -11,25 +11,41 @@ waits for the slower one. One after the other, it would have waited for both.
 So each timed turn gives both totals: the measured one, and the measured one
 plus the faster call's time.
 
-It reads numbers only and prints numbers and fixed words only (DAT-7). The
-times are the service's own. They leave out the network, the gateway and the
-pause the app waits for before it sends.
+It prints numbers and fixed words only (DAT-7). The times are the service's own.
+They leave out the network, the gateway, the sign-in check and the pause the app
+waits for before it sends.
+
+Turns that failed or ended have no time. They are counted by their reason. A
+turn refused for its audio, its scenario or its text writes no line, so the
+counts can fall short of the turns spoken. In rare cases a turn writes two.
 """
 
 import argparse
 import json
 import math
 import sys
+from collections import Counter
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Final
 
 TURN_EVENT: Final = "voice_turn"
-# A failed turn writes exactly one of these and no ``voice_turn`` line.
-FAILED_EVENTS: Final = frozenset(
-    {"voice_turn_failed", "conduct_unavailable", "persona_failed"}
-)
+# A turn with no reply writes one of these and no ``voice_turn`` line. A typed
+# turn can write some of them too.
+UNTIMED: Final = {
+    "voice_turn_unheard": "nothing was heard",
+    "voice_turn_busy": "the service was busy",
+    "voice_turn_failed": "speech failed, or the turn hit its time limit",
+    "conduct_unavailable": "the conduct check failed",
+    "persona_failed": "the persona failed",
+    "voice_turn_conduct_ended": "the session ended for conduct",
+    "unhandled_error": "an unexpected error",
+}
+_REFUSED_PREFIX: Final = "state_rejected_"
+_REFUSED: Final = "the session was refused, such as out of time"
+_TIME_MISSING: Final = "a time is missing"
+_TIME_LIMIT_MS: Final = 2**63  # as in content_free_log
 _UTF16_MARKS: Final = (b"\xff\xfe", b"\xfe\xff")
 
 
@@ -58,11 +74,13 @@ class Turn:
 
 @dataclass(frozen=True, slots=True)
 class Summary:
-    """``rows`` maps a label to its p50 and p95, in milliseconds."""
+    """``untimed`` counts turns by why they have no time.
+
+    ``rows`` maps a label to its p50 and p95, in milliseconds.
+    """
 
     timed: int
-    left_out: int
-    failed: int
+    untimed: dict[str, int]
     rows: dict[str, tuple[float, float]]
 
 
@@ -89,7 +107,8 @@ def nearest_rank(values: Sequence[float], percent: int) -> float:
 def _milliseconds(value: object) -> float | None:
     if isinstance(value, bool) or not isinstance(value, int | float):
         return None
-    return value if math.isfinite(value) and value >= 0 else None
+    # False for NaN and infinity too, and safe for a whole number of any size.
+    return value if 0 <= value < _TIME_LIMIT_MS else None
 
 
 def _turn(fields: dict[str, Any]) -> Turn | None:
@@ -104,28 +123,32 @@ def _turn(fields: dict[str, Any]) -> Turn | None:
     return Turn(*known) if len(known) == len(names) else None
 
 
+def _why_untimed(event: str) -> str | None:
+    return _REFUSED if event.startswith(_REFUSED_PREFIX) else UNTIMED.get(event)
+
+
 def summary(entries: Iterable[dict[str, Any]]) -> Summary:
     turns: list[Turn] = []
-    left_out = failed = 0
+    untimed: Counter[str] = Counter()
     for entry in entries:
         fields = entry.get("jsonPayload")
         if not isinstance(fields, dict):
             continue
         event = fields.get("event")
-        if event in FAILED_EVENTS:
-            failed += 1
-        elif event == TURN_EVENT:
-            turn = _turn(fields)
-            if turn is None:
-                left_out += 1
-            else:
-                turns.append(turn)
+        if not isinstance(event, str):
+            continue
+        turn = _turn(fields) if event == TURN_EVENT else None
+        why = _TIME_MISSING if event == TURN_EVENT else _why_untimed(event)
+        if turn is not None:
+            turns.append(turn)
+        elif why is not None:
+            untimed[why] += 1
     rows = {
         label: (nearest_rank(values, 50), nearest_rank(values, 95))
         for label, pick in _ROWS
         if (values := [pick(turn) for turn in turns])
     }
-    return Summary(len(turns), left_out, failed, rows)
+    return Summary(len(turns), dict(untimed), rows)
 
 
 def read_entries(path: Path) -> list[dict[str, Any]]:
@@ -134,18 +157,21 @@ def read_entries(path: Path) -> list[dict[str, Any]]:
     encoding = "utf-16" if raw.startswith(_UTF16_MARKS) else "utf-8-sig"
     try:
         entries = json.loads(raw.decode(encoding))
-    except ValueError:
+    except (ValueError, RecursionError):
         raise NotLogLinesError from None
     if not isinstance(entries, list) or not all(isinstance(e, dict) for e in entries):
         raise NotLogLinesError
     return entries
 
 
+def _untimed_lines(result: Summary) -> list[str]:
+    return [f"Not timed, {why}: {count}" for why, count in result.untimed.items()]
+
+
 def _report(result: Summary) -> str:
     lines = [
         f"Turns timed: {result.timed}",
-        f"Left out, a time is missing: {result.left_out}",
-        f"Failed: {result.failed}",
+        *_untimed_lines(result),
         "",
         f"{'Seconds':<46}{'p50':>7}{'p95':>7}",
     ]
@@ -171,8 +197,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _refuse(str(error))
     if not result.timed:
         return _refuse(
-            "No timed spoken turn in the file. "
-            f"Left out, a time is missing: {result.left_out}. Failed: {result.failed}."
+            "\n".join(["No timed spoken turn in the file.", *_untimed_lines(result)])
         )
     sys.stdout.write(_report(result) + "\n")
     return 0

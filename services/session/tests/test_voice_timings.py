@@ -98,17 +98,30 @@ def test_turns_without_every_time_are_left_out_and_counted() -> None:
     result = summary([turn(conduct=2_000, persona=1_500), unspoken, older])
 
     assert result.timed == 1
-    assert result.left_out == 2
+    assert result.untimed == {"a time is missing": 2}
     assert result.rows["Speech to text"] == (600, 600)
 
 
 @pytest.mark.parametrize(
-    "event", ["voice_turn_failed", "conduct_unavailable", "persona_failed"]
+    ("event", "why"),
+    [
+        ("voice_turn_unheard", "nothing was heard"),
+        ("voice_turn_busy", "the service was busy"),
+        ("voice_turn_failed", "speech failed, or the turn hit its time limit"),
+        ("conduct_unavailable", "the conduct check failed"),
+        ("persona_failed", "the persona failed"),
+        ("voice_turn_conduct_ended", "the session ended for conduct"),
+        ("state_rejected_time_limit", "the session was refused, such as out of time"),
+        ("state_rejected_turn_limit", "the session was refused, such as out of time"),
+        ("unhandled_error", "an unexpected error"),
+    ],
 )
-def test_failed_turns_are_counted_not_timed(event: str) -> None:
+def test_a_turn_that_was_not_timed_is_counted_by_its_reason(
+    event: str, why: str
+) -> None:
     result = summary([turn(conduct=1, persona=1), line(event, duration_ms=8_000)])
 
-    assert (result.timed, result.failed, result.left_out) == (1, 1, 0)
+    assert (result.timed, result.untimed) == (1, {why: 1})
 
 
 def test_other_lines_are_ignored() -> None:
@@ -116,16 +129,25 @@ def test_other_lines_are_ignored() -> None:
 
     result = summary([*others, {}, {"jsonPayload": None}, {"textPayload": CANARY}])
 
-    assert (result.timed, result.failed, result.left_out) == (0, 0, 0)
+    assert (result.timed, result.untimed) == (0, {})
     assert result.rows == {}
 
 
-@pytest.mark.parametrize("bad", [True, "2000", None, -1, float("nan"), float("inf")])
+@pytest.mark.parametrize(
+    "bad", [True, "2000", None, -1, float("nan"), float("inf"), 10**400, [1]]
+)
 def test_a_time_that_is_not_a_real_number_is_never_used(bad: object) -> None:
     broken = turn(conduct=1, persona=1)
     broken["jsonPayload"]["conduct_ms"] = bad
 
     assert summary([broken]).timed == 0
+
+
+@pytest.mark.parametrize("event", [["voice_turn"], {"voice_turn": 1}, None, 5])
+def test_an_event_that_is_not_a_name_is_ignored(event: object) -> None:
+    entry = {"jsonPayload": {"event": event}}
+
+    assert summary([entry]).untimed == {}
 
 
 # --- The file ----------------------------------------------------------------------
@@ -151,7 +173,7 @@ def test_it_prints_numbers_and_fixed_words_only(
     out, err = capsys.readouterr()
     assert code == 0 and err == ""
     assert CANARY not in out
-    assert "Turns timed: 1" in out
+    assert "Turns timed: 1" in out and "Not timed" not in out
     assert "3.60" in out and "5.10" in out
 
 
@@ -163,6 +185,7 @@ def test_it_prints_numbers_and_fixed_words_only(
         b'{"jsonPayload": {}}',
         f'["{CANARY}"]'.encode(),
         b"\xff\xfe\x00",
+        b"[" * 200_000,
     ],
 )
 def test_a_file_that_is_not_log_lines_is_refused_without_quoting_it(
@@ -193,4 +216,18 @@ def test_no_timed_turn_is_said_plainly(
     err = capsys.readouterr().err
     assert code == 1
     assert "No timed spoken turn" in err
-    assert "missing: 1" in err and "Failed: 1" in err
+    assert "Not timed, a time is missing: 1" in err
+    assert "Not timed, the persona failed: 1" in err
+
+
+def test_the_report_names_each_turn_it_did_not_time(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    entries = [turn(conduct=1, persona=1), *[line("voice_turn_unheard")] * 2]
+
+    code, _ = run(tmp_path, json.dumps(entries).encode())
+
+    out = capsys.readouterr().out
+    assert code == 0
+    assert "Turns timed: 1" in out
+    assert "Not timed, nothing was heard: 2" in out

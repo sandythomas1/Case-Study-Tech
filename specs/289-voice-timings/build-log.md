@@ -16,3 +16,10 @@
 - Dispatch: qa-tester, to test the log line and the script as the owner will use them, and that #287's behavior is the same.
 - Dispatch: policy-reviewer, because the log line and its allow-list changed (DAT-7).
 - No security-reviewer: no auth, access, secret or student data changes. The one new log field takes a number only.
+- policy-reviewer on 966782a: nothing blocking, 6 notes. All used: the calculated total isn't the December app, turns the
+  script didn't count, the bench did time playback, the baseline's method, the field list in the accounts README, and the
+  Issue's old text.
+- qa-tester on 966782a: R5 only partly met, the rest proven. Several kinds of untimed turn weren't counted. Now each one
+  that writes a log line is counted by its reason. In 64 turns the calculated total equalled the real old order exactly.
+- The documented steps were run for real against the development project, read-only.
+- After these fixes: 2,976 session tests pass, 4 skipped. 24 deliberate mistakes are each caught.

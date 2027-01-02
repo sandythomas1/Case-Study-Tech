@@ -10,7 +10,7 @@ decision are the owner's.
 - R3. A turn whose reply wasn't spoken has no speech time, so it can't pass as a fast one.
 - R4. A script reads saved log lines and prints p50 and p95 for each stage and for the whole turn: measured, and as it
   would have been with one call after the other.
-- R5. The script says how many turns failed or were left out. It never prints anything from the file but numbers.
+- R5. The script counts the turns it couldn't time, by reason. It never prints anything from the file but numbers.
 - R6. The steps for the run are written down, and the log command has been tried.
 
 ## Not in this part

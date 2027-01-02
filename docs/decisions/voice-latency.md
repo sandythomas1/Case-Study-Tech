@@ -35,7 +35,8 @@ DAT-1, DAT-4, DAT-7.
 | **Request total** | **5.75 s** (p95 7.42 s) | **6.3, 8.2 and 6.7 s** | |
 
 - **A larger live sample, read from the logs on 2027-01-02:** 26 spoken turns on 14 and 15 December (UTC), in the old
-  order and with default thinking. Inside the service, without network time:
+  order and with default thinking. They include the 3 turns above. All 26 were spoken, and the logs show no
+  failed turn. Nearest-rank percentiles, inside the service, without network time:
 
   | Seconds | p50 | p95 | Slowest |
   |---|---|---|---|
@@ -180,13 +181,14 @@ timing.
 Owner only, after the deploy that has #287, #288 and #289. About $0.20 for speech, plus the model calls.
 
 1. On the development web app, speak 30 made-up turns with a test account. Use the first 30 lines
-   in `services/session/cst_session/bench/script.py`, in two sessions of 15, because a session lasts 10 minutes. If the client
-   replies in a way that doesn't fit the next line, say the line anyway.
+   in `services/session/cst_session/bench/script.py`: 15 in a routine intake session, then 15 in a resistant client
+   session, because a session lasts 10 minutes. If the client's reply doesn't fit the next line, say the line anyway. If a
+   turn fails, go on to the next line. Type nothing during the run.
 2. Save the log lines. `--freshness` must cover the run and nothing before it. In PowerShell, from the repo root:
 
    ```powershell
    New-Item -ItemType Directory -Force tmp | Out-Null
-   gcloud.cmd logging read 'resource.labels.service_name=session AND jsonPayload.event=(voice_turn OR voice_turn_failed OR conduct_unavailable OR persona_failed)' --project=casestudy-tech-dev-2e03d0 --freshness=1h --limit=500 '--format=json(jsonPayload)' > tmp\voice-timings.json
+   gcloud.cmd logging read 'resource.labels.service_name=session AND (jsonPayload.event:voice_turn OR jsonPayload.event:state_rejected OR jsonPayload.event=(conduct_unavailable OR persona_failed OR unhandled_error))' --project=casestudy-tech-dev-2e03d0 --freshness=1h --limit=500 '--format=json(jsonPayload)' > tmp\voice-timings.json
    ```
 
 3. Work out the numbers:
@@ -195,15 +197,19 @@ Owner only, after the deploy that has #287, #288 and #289. About $0.20 for speec
    uv run --directory services/session python -m scripts.voice_timings ../../tmp/voice-timings.json
    ```
 
-4. Record the output in this file, as numbers only.
+4. Record the output in this file, as numbers only, with the date, the persona setting (`persona_backend_prompted` or
+   `persona_backend_tuned` in the startup logs), and whether #265 and #288 were live. Then delete the saved file.
 
 **How to read it:**
 
 - "One after the other" is calculated: the measured turn plus the faster call's time. It isn't observed.
-- The times are the service's own. PA-2 also counts the network, about 0.36 s on the bench. Nobody has measured how long
-  the app takes to start playing.
-- A turn that fails is counted, not timed. So is a turn whose reply wasn't spoken. Typed turns in the same hour can add to
-  the failed count.
+- **It isn't the December app.** It shows what #287 alone saves. Both totals also have LOW thinking (#265) and sentences
+  spoken at the same time (#288), if those are live. The 26 December turns had none of the three.
+- The times are the service's own. They leave out the sign-in check and the network, about 0.36 s on the bench. PA-2
+  counts both, up to the moment the first audio plays. The bench timed that whole path (5.75 s at p50). The live voice
+  screen doesn't.
+- Turns with no reply have no time. The script counts them by reason. **Check that the counts add up to the turns you
+  spoke.** A turn refused for its audio, its scenario or its text writes no line.
 - **`persona_ms` changed meaning in #289.** On the `voice_turn` line it is now the persona's own time. Before, it was the
   check and the persona together. Older lines have no `conduct_ms`, so the script leaves them out.
 

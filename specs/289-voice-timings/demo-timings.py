@@ -40,8 +40,8 @@ class WaitingProvider(SpyProvider):
             yield chunk
 
 
-def turns(count: int) -> list[dict[str, Any]]:
-    """The log lines of ``count`` spoken turns, each in its own session."""
+def turns(count: int, silent: int = 0) -> list[dict[str, Any]]:
+    """Every log line of ``count`` spoken turns, then ``silent`` turns with no words."""
     chance = random.Random(289)
     h = harness()
     h.clock.now_ms = lambda: round(time.time() * 1000)  # type: ignore[method-assign]
@@ -62,12 +62,14 @@ def turns(count: int) -> list[dict[str, Any]]:
     with contextlib.redirect_stdout(log):
         for _ in range(count):
             assert target.turn(started(h)).status_code == 200
-    lines = [json.loads(line) for line in log.getvalue().splitlines()]
-    return [line for line in lines if line["event"] == "voice_turn"]
+        target.provider.transcript = " "
+        for _ in range(silent):
+            assert target.turn(started(h)).status_code == 422
+    return [json.loads(line) for line in log.getvalue().splitlines()]
 
 
 def line() -> None:
-    (only,) = turns(1)
+    (only,) = [entry for entry in turns(1) if entry["event"] == "voice_turn"]
     for name, value in only.items():
         print(f"{name:<12} {value}")
     assert {"conduct_ms", "persona_ms"} <= set(only)
@@ -76,7 +78,7 @@ def line() -> None:
 def report() -> None:
     with tempfile.TemporaryDirectory() as folder:
         path = Path(folder) / "lines.json"
-        path.write_text(json.dumps([{"jsonPayload": entry} for entry in turns(TURNS)]))
+        path.write_text(json.dumps([{"jsonPayload": entry} for entry in turns(TURNS, silent=1)]))
         assert voice_timings.main([str(path)]) == 0
 
 

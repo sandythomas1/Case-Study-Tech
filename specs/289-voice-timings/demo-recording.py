@@ -23,7 +23,7 @@ SERVICE = HERE.parents[1] / "services" / "session"
 TIMINGS = ("python", str(HERE / "demo-timings.py"))
 TESTS = ("pytest", "-v", "-p", "no:cacheprovider", "--no-header", "tests/test_turn_timings.py",
          "tests/test_voice_timings.py", "-k", "voice_line or never_reach or not_spoken or "
-         "percentiles or old_order or fixed_words or failed_turns")
+         "old_order or fixed_words or not_timed or did_not_time")
 ANY_LINE = re.compile(r".")
 TEST_LINE = re.compile(r"PASSED|FAILED|ERROR|=+ .*(passed|failed)")
 
@@ -31,7 +31,7 @@ TEST_LINE = re.compile(r"PASSED|FAILED|ERROR|=+ .*(passed|failed)")
 SCENES = [
     ("1 · A spoken turn now logs the check's own time. Numbers and fixed names only",
      (*TIMINGS, "line"), ANY_LINE, "demo-timings.py line"),
-    ("2 · One run gives both totals. 30 made-up turns, ten times faster than live",
+    ("2 · One run gives both totals, and counts the turn nobody heard. Ten times faster than live",
      (*TIMINGS, "report"), ANY_LINE, "demo-timings.py report"),
     ("3 · Lines from before this change can't be split, and the script says so",
      (*TIMINGS, "older"), ANY_LINE, "demo-timings.py older"),
