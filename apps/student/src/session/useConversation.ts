@@ -1,5 +1,5 @@
 import { useNavigation, usePreventRemove, useRouter, type NavigationAction } from 'expo-router';
-import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react';
 import { session } from '../auth/runtime';
 import { clearReport, handReport } from '../report/handoff';
 import type { VoicePort, VoiceTurnResult } from '../voice/port';
@@ -64,15 +64,17 @@ export function useConversation(request: StartRequest, stage: Stage) {
   // Set as the time runs out, in step with the reducer, so a turn still on its way knows it is late.
   const timeRanOut = useRef(false);
   // While a dialog is open or still closing, focus moves wait for it to close (on web, React Native
-  // Web's focus trap would pull them back and its close would undo them).
-  const dialogOpen = useRef(false);
+  // Web's focus trap would pull them back and its close would undo them). Both dialogs can be up at
+  // once, so each is counted until it has closed.
+  const dialogsUp = useRef(new Set<'end' | 'leave'>());
   const pendingFocus = useRef<() => void>(undefined);
   const focusWhenFree = useCallback((move: () => void) => {
-    if (dialogOpen.current) pendingFocus.current = move;
+    if (dialogsUp.current.size > 0) pendingFocus.current = move;
     else move();
   }, []);
-  const dialogClosed = useCallback(() => {
-    dialogOpen.current = false;
+  const dialogClosed = useCallback((dialog: 'end' | 'leave') => {
+    dialogsUp.current.delete(dialog);
+    if (dialogsUp.current.size > 0) return;
     const move = pendingFocus.current;
     pendingFocus.current = undefined;
     move?.();
@@ -228,17 +230,24 @@ export function useConversation(request: StartRequest, stage: Stage) {
   const holding = holdsConversation(conversation);
   // Back, a swipe or the Android back button while a conversation is held asks first (R5). Signing
   // out or losing access still leaves at once.
-  usePreventRemove(holding && !leaving, ({ data }) => {
-    dialogOpen.current = true;
-    setBlockedLeave(data.action);
-  });
+  usePreventRemove(holding && !leaving, ({ data }) => setBlockedLeave(data.action));
   useEffect(() => {
     if (leaving && blockedLeave) navigation.dispatch(blockedLeave);
   }, [leaving, blockedLeave, navigation]);
   // Nothing is left to lose once the session is over, so a question still open then closes itself.
   useEffect(() => {
     if (!holding) setBlockedLeave(undefined);
-  }, [holding]);
+  }, [holding, blockedLeave]);
+  const askingToLeave = blockedLeave !== undefined && !leaving && holding;
+
+  // Counted as they are shown, not when they are asked for: a question the session overtook is never
+  // shown, so it never closes. Layout effects run before the effects that move focus.
+  useLayoutEffect(() => {
+    if (confirmingEnd) dialogsUp.current.add('end');
+  }, [confirmingEnd]);
+  useLayoutEffect(() => {
+    if (askingToLeave) dialogsUp.current.add('leave');
+  }, [askingToLeave]);
 
   // On the web, leaving the page for another site drops the conversation and its state first, so a
   // page the browser keeps for Back holds none of it (DAT-1). Coming back shows the lost card.
@@ -250,11 +259,6 @@ export function useConversation(request: StartRequest, stage: Stage) {
     clearReport();
     onAbandon.current?.();
   });
-
-  const askToEnd = useCallback(() => {
-    dialogOpen.current = true;
-    setConfirmingEnd(true);
-  }, []);
 
   return {
     conversation,
@@ -268,22 +272,23 @@ export function useConversation(request: StartRequest, stage: Stage) {
     takeVoiceTurn,
     finish,
     focusWhenFree,
-    dialogClosed,
     // Runs when the page is put away, after everything held is dropped.
     onAbandon,
     endDialog: {
       open: confirmingEnd,
-      ask: askToEnd,
+      ask: () => setConfirmingEnd(true),
       cancel: () => setConfirmingEnd(false),
       confirm: () => {
         setConfirmingEnd(false);
         finish();
       },
+      closed: () => dialogClosed('end'),
     },
     leaveDialog: {
-      open: blockedLeave !== undefined && !leaving && holding,
+      open: askingToLeave,
       stay: () => setBlockedLeave(undefined),
       leave: () => setLeaving(true),
+      closed: () => dialogClosed('leave'),
     },
   };
 }

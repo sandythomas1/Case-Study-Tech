@@ -428,4 +428,33 @@ describe('while a session is graded', () => {
     expect(screen.getByRole('heading', { name: sessionCopy.ended.student.title })).toBeVisible();
     expect(focusedLabels(focus).at(-1)).toBe(sessionCopy.ended.student.title);
   });
+
+  it('keeps focus in the question when the time runs out with the End question open behind it (#251)', async () => {
+    jest.useFakeTimers();
+    serve(3000);
+    await openFromPreparation();
+    await waitFor(() => expect(box()).toBeVisible());
+    await fireEvent.press(endButtons()[0]);
+    await goBack();
+    const { focus } = spyOnAccessibility();
+    await act(async () => {
+      jest.advanceTimersByTime(3500);
+    });
+    expect(question(leaveWaiting)).not.toBeNull();
+    expect(focusedLabels(focus)).not.toContain(reportCopy.W6);
+    await choose(leaveWaiting, leaveWaiting.cancel);
+    expect(focusedLabels(focus).at(-1)).toBe(reportCopy.W6);
+  });
+
+  it('does not ask an old question again in the next session (#251)', async () => {
+    await openFromPreparation();
+    await talk();
+    await confirmEnd();
+    await goBack();
+    await act(async () => end.reject(new ApiError(409, 'state_invalid')));
+    expect(question(leaveWaiting)).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: sessionCopy.lost.restart }));
+    await waitFor(() => expect(box()).toBeVisible());
+    expect(question(leave)).toBeNull();
+  });
 });

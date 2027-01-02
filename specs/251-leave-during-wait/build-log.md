@@ -12,6 +12,9 @@
   offered "Keep practicing".
 - **It keeps its words while it closes.** On the web it fades out, and the words would otherwise change back to
   "Keep practicing" during the fade.
+- **Each dialog is counted until it has closed.** Focus moves wait while a dialog is up. One shared flag did that for
+  both dialogs, so closing the End question let focus leave the leave question, and a question the session overtook
+  would have kept the flag on for good. Counting them as they are shown fixes both.
 - **Left as it is:** after the time is up and a failed end, the conversation's question still offers "Keep
   practicing". That needs words from the owner, so it is on #280.
 
@@ -23,3 +26,12 @@
   are the words exactly the ones the owner approved?"
 - ux-language-advocate: no. The owner chose the words, and no layout changes.
 - pr-reviewer before the merge (mandatory).
+
+## Outcomes
+
+- policy-reviewer on 990fcd7: nothing blocking. The words match the approved ones. Once scores are saved, a lost answer
+  to End session could make "won't be scored" untrue: filed as #284, before score records are turned on (#47). The
+  "Keep practicing" button now has its own criterion on #280.
+- pr-reviewer on 990fcd7: PASS, nothing blocking. Fixed from its notes, each with a test that failed first: focus left
+  the question when the End question behind it closed, and no focus moves ran after a question the session overtook.
+  Added a test that an old question isn't asked again in the next session, and narrowed requirement 3.

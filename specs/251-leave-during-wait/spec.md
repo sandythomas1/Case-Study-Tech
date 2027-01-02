@@ -17,8 +17,9 @@ they were told their conversation "won't be scored" and offered "Keep practicing
 
 1. During the wait, the question has the approved words. During the conversation it keeps its own.
 2. "Keep waiting" and Escape return to the waiting screen, with focus on its heading.
-3. The question is true the whole time it is open: it changes if the time runs out or an end fails meanwhile,
-   and closes when the session is over and there is nothing left to lose.
+3. What the question says about the feedback and the score is true the whole time it is open: it changes if the
+   wait starts or an end fails meanwhile, and closes when the session is over and there is nothing left to lose.
+4. Focus stays in the question while it is open, and goes to the right place once it closes.
 
 ## Acceptance criteria
 
@@ -29,5 +30,6 @@ they were told their conversation "won't be scored" and offered "Keep practicing
 ## Not in scope
 
 - Reloading or closing the tab during the wait: the browser asks that question in its own words (#228).
-- After the time is up and a failed end, the conversation's question still offers "Keep practicing", which the
-  student can't do (#280).
+- The conversation's question still offers "Keep practicing" when the student can't take another turn: after the
+  time is up, with a turn still on its way or after a failed end, and at the message limit (#280).
+- Once scores are saved, a lost answer to End session could make "won't be scored" untrue (#284).

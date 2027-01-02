@@ -1,7 +1,9 @@
+import { usePreventRemove } from 'expo-router';
 import { act } from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { ApiError } from '../../src/auth/transport';
 import { ConnectivityContext } from '../../src/preparation/connectivity';
+import { reportCopy } from '../../src/report/copy';
 import { sessionCopy } from '../../src/session/copy';
 import { SessionScreen } from '../../src/session/SessionScreen';
 import type { StartRequest } from '../../src/session/startRequest';
@@ -104,8 +106,8 @@ function recordFocus() {
 const nameOf = (element: Element | null) => element?.getAttribute('aria-label') ?? element?.textContent ?? null;
 const endDialog = () => document.querySelector(`[role="dialog"][aria-label="${sessionCopy.confirmEnd.title}"]`);
 
-it('keeps focus off the closing dialog after End is confirmed, then moves it to "Session ended"', async () => {
-  await openSession();
+// Opens the end confirmation and puts focus on its End button.
+async function askToEnd() {
   await act(async () => buttonNamed(sessionCopy.end.label).focus());
   await press('Enter');
   await finishModalAnimations();
@@ -116,6 +118,12 @@ it('keeps focus off the closing dialog after End is confirmed, then moves it to 
     (button) => button.textContent === sessionCopy.confirmEnd.confirm,
   );
   await act(async () => confirm!.focus());
+  return dialog;
+}
+
+it('keeps focus off the closing dialog after End is confirmed, then moves it to "Session ended"', async () => {
+  await openSession();
+  const dialog = await askToEnd();
 
   const focus = recordFocus();
   await press('Enter');
@@ -133,6 +141,32 @@ it('keeps focus off the closing dialog after End is confirmed, then moves it to 
     expect(nameOf(element)).not.toBe(sessionCopy.confirmEnd.confirm);
     expect(nameOf(element)).not.toBe(sessionCopy.end.label);
   }
+});
+
+it('moves focus to "Session ended" when the student goes back in the very moment the session ends (#251)', async () => {
+  let land!: () => void;
+  endAnswer = () =>
+    new Promise((resolve) => {
+      land = () => resolve({ outcome: 'unscored', reason: 'grading_unavailable', ended_by: 'student' });
+    });
+  await openSession();
+  await askToEnd();
+  await press('Enter');
+  await finishModalAnimations();
+  await settle();
+  expect(focusedName()).toBe(reportCopy.W6);
+
+  // Both land before the screen is drawn again, so the question never shows.
+  const [, goBack] = jest.mocked(usePreventRemove).mock.calls.at(-1)!;
+  await act(async () => {
+    goBack!({ data: { action: { type: 'GO_BACK' } }, repeat: () => undefined });
+    land();
+    for (let step = 0; step < 20; step += 1) await Promise.resolve();
+  });
+  await finishModalAnimations();
+  await settle();
+  expect(document.querySelector('[role="dialog"]')).toBeNull();
+  expect(focusedName()).toBe(sessionCopy.ended.student.title);
 });
 
 it('still returns focus to End session when the confirmation is cancelled', async () => {

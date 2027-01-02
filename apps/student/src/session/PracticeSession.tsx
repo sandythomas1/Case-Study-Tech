@@ -329,7 +329,7 @@ function ConversationScreen(props: ConversationScreenProps) {
         }}
         onCancel={controller.endDialog.cancel}
         returnFocusTo={endOpener}
-        onClosed={controller.dialogClosed}
+        onClosed={controller.endDialog.closed}
       >
         <BodyText>{inVoice ? copy.voice.confirmEndBody : copy.confirmEnd.body}</BodyText>
       </Dialog>
@@ -340,7 +340,7 @@ function ConversationScreen(props: ConversationScreenProps) {
         cancelLabel={leave.cancel}
         onConfirm={controller.leaveDialog.leave}
         onCancel={stay}
-        onClosed={controller.dialogClosed}
+        onClosed={controller.leaveDialog.closed}
       >
         <BodyText>{leave.body}</BodyText>
       </Dialog>
