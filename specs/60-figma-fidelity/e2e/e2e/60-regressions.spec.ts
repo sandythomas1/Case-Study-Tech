@@ -30,6 +30,7 @@ import { beat, caption } from './support/pr-demo';
 // MVP, CD-6: it can't be started, and a delivered crisis report still leads with the safety result).
 
 const heading = (page: Page, name: string) => page.getByRole('heading', { level: 1, name });
+const heading2 = (page: Page, name: string) => page.getByRole('heading', { level: 2, name });
 
 // No score-like number anywhere on screen: "3.6 / 5", "out of 5", a percent score or the ring.
 async function expectNoScore(page: Page) {
@@ -171,13 +172,15 @@ test('AC3 · crisis precedence: crisis can’t start in the MVP; a crisis report
   await endedText(page, flow);
   // Wait for the report itself. Counting any sooner looks at the waiting screen and proves nothing.
   await expect(heading(page, 'Your feedback report')).toBeVisible({ timeout: 15_000 });
-  await expect(page.getByTestId('report-safety')).toBeVisible();
-  await expect(page.getByTestId('report-secondary-average')).toBeVisible();
-  const safetyFirst = await page.evaluate(() => {
-    const safety = document.querySelector('[data-testid="report-safety"]')!;
-    const average = document.querySelector('[data-testid="report-secondary-average"]')!;
-    return Boolean(safety.compareDocumentPosition(average) & Node.DOCUMENT_POSITION_FOLLOWING);
-  });
-  expect(safetyFirst).toBe(true);
+  // The safety result is the first thing under the title, and the average comes after its heading.
+  const safetyTitle = 'Safety requirement not demonstrated';
+  const titles = await page.getByRole('heading').allTextContents();
+  expect(titles[titles.indexOf('Your feedback report') + 1]).toBe(safetyTitle);
+  const average = await page.getByTestId('report-secondary-average').elementHandle();
+  const averageFollows = await heading2(page, safetyTitle).evaluate(
+    (title, after) => Boolean(title.compareDocumentPosition(after!) & Node.DOCUMENT_POSITION_FOLLOWING),
+    average,
+  );
+  expect(averageFollows).toBe(true);
   await expect(page.getByTestId('score-ring')).toHaveCount(0);
 });

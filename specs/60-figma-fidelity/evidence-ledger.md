@@ -38,8 +38,10 @@ called a live service.
 |---|---|---|
 | iOS captures of every state (no Mac in this environment) | owner device check; #103, #50 | Open owner check |
 | VoiceOver walk-through of the core flow | #45 | Open: an owner device check. The web audit merged in PR #230 |
-| Android emulator captures | Lead (#60) | Pending Lead |
+| TalkBack walk-through of the core flow | #45 | Open: waits for the Android OAuth client (owner), which an Android build needs to sign in |
+| Android emulator captures | Lead (#60) | Pending Lead: waits for the same client |
 | Native parity and release builds | #69 | Open |
 | Live voice recovery (interrupted, lost, Continue in text) and live conduct ending | #44, #33, #219 | Fixture-only so far |
+| Crisis screens (states 05, 06 and 22) | #34 | Open, and approved as out of the MVP (CD-6) |
 | Live score records (flag off) and live history beyond seeded samples | #40, #47 | Re-decided at #47 |
 | Grading screen during a live end (F-1) and stale Preview notice (F-2) | see `verification.md` | Closed: F-1 by #228, F-2 here |
