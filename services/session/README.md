@@ -21,7 +21,11 @@ service keeps no session content: the whole conversation travels in the signed `
 | `cst_session/handoff/export.py` | Writes `handoff/completed-session.v1.schema.json`. Run `uv run python -m cst_session.handoff.export` after changing the models |
 | `tests/test_handoff_contract.py`, `tests/test_handoff_logging.py`, `tests/test_handoff_schema.py` | Run every fixture in `handoff/fixtures/v1/`, prove validation logs no turn text or UID, and fail when the committed schema is stale |
 | `cst_session/api.py` | `create_app`: `/health`, `GET /v1/scenarios`, `POST /v1/sessions`, `/v1/sessions/turns` and `/v1/sessions/end`, the approval guard, the fixed error codes, and `RequestLimits` (no query string, 1 MiB body cap) |
-| `cst_session/voice.py` | `POST /v1/sessions/voice-turns` (#219): 16 kHz PCM in, transcription with the selected speech provider, the same `Sessions.turn` as text (conduct safeguards included), the reply as text plus 24 kHz PCM. Exists only when `CST_SPEECH_PROVIDER` is set. Refuses the crisis scenario (CD-6), caps audio at 20 s, has a 26 s deadline, and logs numbers only |
+| `cst_session/voice.py` | `POST /v1/sessions/voice-turns` (#219): 16 kHz PCM in, transcription with the selected speech provider, the same `Sessions.turn` as text (conduct safeguards included), the reply as text plus 24 kHz PCM, its sentences spoken at the same time and joined in order (#288). Exists only when `CST_SPEECH_PROVIDER` is set. Refuses the crisis scenario (CD-6), caps audio at 20 s, has a 26 s deadline, and logs numbers only |
+| `cst_session/sentences.py` | Where a sentence ends: trims a reply cut off at the output cap (#265) and splits a reply for speech (#288) |
+| `scripts/make_speech_samples.py` | Owner-run: three made-up replies, each spoken in one call and joined, with a page to listen to them. See "Joined speech samples (owner-run)" |
+| `tests/test_sentences.py`, `tests/test_voice_parallel_speech.py` | Where a reply is split, the order of the joined audio, the limit on calls at once, and one failed or late part dropping all the audio (#288) |
+| `tests/test_qa_parallel_speech.py` | The same through the voice route and the Google adapter, and the splitter against awkward replies |
 | `tests/test_lifecycle_overlap.py` | A spoken turn's conduct check and persona call run together (#287): both finishing orders, endings, failures, deadlines, and nothing logged or left running |
 | `tests/test_qa_overlap.py` | The same through the voice route, and with the real adapters over a fake transport |
 | `tests/test_voice_turn_api.py` | The voice route's guard, state, audio and body checks, conduct, failure codes, deadline, concurrency cap and content-free logs |
@@ -114,6 +118,19 @@ opt-in and safeguards stay in place and tested; tests that exercise them use a c
 `released = true` in `cst_session/scenarios/configs/crisis_risk.toml` with the owner's approval, and
 run the live persona checks (`uv run pytest -m live`) on that branch before it merges: they skip the
 crisis scripts while the scenario is held back.
+
+## Joined speech samples (owner-run)
+
+A reply's sentences are spoken in separate calls and joined (#288). A test can't tell whether a join sounds natural, so
+the owner listens before the change is deployed, and again after a change of voice or of `sentences.py`. Signed in with
+`gcloud auth application-default login`, from `services/session`:
+
+```
+uv run python -m scripts.make_speech_samples --quota-project <dev project id>
+```
+
+It makes three replies both ways and a page that plays them, in `tmp/speech-samples/` (ignored by git). It sends about
+1,150 characters, about $0.03.
 
 ## Live persona checks (owner-run)
 

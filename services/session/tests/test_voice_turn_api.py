@@ -243,7 +243,8 @@ def test_a_conduct_end_returns_what_was_heard_and_nothing_else() -> None:
         "conduct": "ended",
         "audio": None,
     }
-    # The persona answered the warned turn only; the ending turn reached no one.
+    # The persona answered the warned turn only. In production an ending turn may
+    # reach it, and its reply is dropped (#287, tests/test_lifecycle_overlap.py).
     assert len(target.h.persona.calls) == 1
     assert len(target.provider.spoken) == 1
 

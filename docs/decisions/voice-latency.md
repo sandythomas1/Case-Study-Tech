@@ -1,6 +1,6 @@
 # Faster voice replies: overlap first, then stream
 
-**Status:** Accepted, 2027-01-01, #178. The overlap is built (#287) and not deployed yet. The rest isn't built; the
+**Status:** Accepted, 2027-01-01, #178. Step 1 is built (#287, #288) and not deployed yet. The rest isn't built; the
 build Issues are at the end. It changes when the persona is called on a spoken turn and adds a second gateway
 (ARCHITECTURE AD-4, `speech-provider.md` D-2).
 
@@ -54,6 +54,12 @@ calls already go to the same model, project and region, so no new party sees the
 owner's decision to **spoken turns only**, because #178 is about voice. Text turns keep the check first.
 
 **Cost:** one wasted persona call on a turn that ends the session or whose check fails. No fixed cost.
+
+**Speech calls (#288).** Each sentence of a reply is its own short speech call, usually two to four in place of one, and
+never more than four at once in a turn. A very short sentence is spoken with its neighbor. Google charges by the
+character and no character is sent twice, so the price stays the same. The number of calls does count towards Google's
+limit on requests per minute, which hasn't been checked for this voice. Past the limit, the reply comes back as text.
+Check it before many students speak at once (#70).
 
 ## Step 2: stream the reply (second gateway)
 
@@ -155,7 +161,7 @@ carries session content (#19, #115). Today's route stays, as the fallback.
 |---|---|---|
 | #287 | Run the conduct check and the persona together on a spoken turn | This record |
 | #288 | Speak a reply's sentences in parallel | This record |
-| #289 | Time 30 live turns, old order and new, then decide the PA-2 target | The code: nothing. The runs: #287, deployed, and again after #288 |
+| #289 | Time 30 live turns, old order and new, then decide the PA-2 target | The code: nothing. The run: #287 and #288, deployed |
 | #290 | A streaming gateway in development | This record; the owner creates it |
 | #291 | Stream the reply from the session service | #287, #290 |
 | #292 | Play the streamed reply in the app | #278, #291 |

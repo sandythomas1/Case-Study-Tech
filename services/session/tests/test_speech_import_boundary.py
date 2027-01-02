@@ -42,6 +42,7 @@ CONTENT_HANDLING_MODULES = (
     "cst_session/handoff/validation.py",
     "cst_session/state.py",
     "cst_session/lifecycle.py",
+    "cst_session/sentences.py",
     "cst_session/grading.py",
     "cst_session/persona/port.py",
     "cst_session/persona/agent_platform.py",
