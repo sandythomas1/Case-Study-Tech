@@ -417,7 +417,13 @@ class StoppingSessions:
             raise self.turn_error
         if self.conduct_ended:
             return ConductEnded()
-        return Turned(PASSING["routine_intake"][0], "state-1", 500_000)
+        return Turned(
+            PASSING["routine_intake"][0],
+            "state-1",
+            500_000,
+            conduct_ms=0,
+            persona_ms=0,
+        )
 
     async def end(self, **kwargs: Any) -> None:
         if self.end_error is not None:

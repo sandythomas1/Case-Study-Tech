@@ -158,6 +158,10 @@ class Turned:
     state: str
     remaining_ms: int
     conduct: Literal["none", "warning"] = "none"
+    # How long each model call took, for the logs only (#289). On a spoken turn
+    # the two overlap, so the turn waited for the slower one.
+    conduct_ms: int = field(kw_only=True)
+    persona_ms: int = field(kw_only=True)
 
 
 @dataclass(frozen=True, slots=True)
@@ -362,7 +366,7 @@ class Sessions:
         """
         current = verified.state
         history = _history(current, student_text)
-        action, assessment = await self._conduct_action(
+        action, assessment, conduct_ms = await self._conduct_action(
             current, history[:-1], student_text, uncertain_recognition, spoken
         )
         if action == "terminate":
@@ -420,6 +424,8 @@ class Sessions:
             token,
             max(0, verified.limit_ms - elapsed_ms),
             "warning" if warned else "none",
+            conduct_ms=conduct_ms,
+            persona_ms=outcome.latency_ms,
         )
 
     def check(self, *, owner_uid: str, state: object) -> Checked:
@@ -615,8 +621,8 @@ class Sessions:
         text: str,
         uncertain_recognition: bool,
         spoken: bool = False,
-    ) -> tuple[ConductAction, Assessment]:
-        """The SAF action for ``text`` and the assessment it came from.
+    ) -> tuple[ConductAction, Assessment, int]:
+        """The SAF action for ``text``, its assessment and how long that took.
 
         Any failure of the classifier, including a result that is not an
         ``Assessment``, fails closed with ``ConductUnavailable`` (R7).
@@ -632,8 +638,8 @@ class Sessions:
             failure = error
         else:
             assessment = result if isinstance(result, Assessment) else None
+        latency_ms = max(0, self._clock.now_ms() - started_ms)
         if assessment is None:
-            latency_ms = max(0, self._clock.now_ms() - started_ms)
             _conduct_failed(failure or ConductUnavailable(), state, latency_ms)
         action = decide(
             assessment,
@@ -641,7 +647,7 @@ class Sessions:
             warnings_so_far=state.conduct_warnings,
             spoken=spoken,
         )
-        return action, assessment
+        return action, assessment, latency_ms
 
     async def _call_persona(
         self, state: SessionState, history: Sequence[PersonaMessage]

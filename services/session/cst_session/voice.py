@@ -15,7 +15,9 @@ with ``audio`` null, so the app shows it as text (#43 R5).
 Audio and text stay in memory. The logs carry stage timings, the audio length,
 and the reply length; an unspoken reply or a conduct end has its own event
 name, because the log allow-list takes numbers and fixed ids only (POLICY
-DAT-1, DAT-7).
+DAT-1, DAT-7). ``conduct_ms`` and ``persona_ms`` are each call's own time. They
+overlap (#287), so ``scripts/voice_timings.py`` can also work out the turn with
+one after the other (#289).
 """
 
 import asyncio
@@ -243,9 +245,12 @@ def register_voice_routes(
         turned = await sessions.turn(
             owner_uid=owner_uid, state=state, text=heard, spoken=True
         )
-        persona_ms = _elapsed_ms(stage)
         if isinstance(turned, ConductEnded):
-            log_event("voice_turn_conduct_ended", stt_ms=stt_ms, persona_ms=persona_ms)
+            log_event(
+                "voice_turn_conduct_ended",
+                stt_ms=stt_ms,
+                duration_ms=_elapsed_ms(stage),
+            )
             return VoiceTurnResponse(
                 heard=heard,
                 reply=None,
@@ -264,8 +269,11 @@ def register_voice_routes(
         log_event(
             "voice_turn",
             stt_ms=stt_ms,
-            persona_ms=persona_ms,
-            tts_ms=tts_ms,
+            conduct_ms=turned.conduct_ms,
+            persona_ms=turned.persona_ms,
+            # Left out when nothing was spoken: speech that fails at once would
+            # look like fast speech.
+            tts_ms=None if reply_audio is None else tts_ms,
             total_ms=_elapsed_ms(started),
             audio_ms=len(audio) // _BYTES_PER_MS,
             chars=len(turned.reply),

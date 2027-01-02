@@ -190,6 +190,7 @@ def test_a_voice_turn_logs_numbers_only(capsys: pytest.CaptureFixture[str]) -> N
         "message",
         "event",
         "stt_ms",
+        "conduct_ms",
         "persona_ms",
         "tts_ms",
         "total_ms",

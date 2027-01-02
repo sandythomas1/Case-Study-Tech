@@ -459,6 +459,7 @@ def test_other_scopes_pass_through_untouched():
 
 SPEECH_DURATIONS = (
     "stt_ms",
+    "conduct_ms",
     "persona_ms",
     "tts_first_chunk_ms",
     "tts_ms",

@@ -34,6 +34,17 @@ DAT-1, DAT-4, DAT-7.
 | Text to speech | 1.26 s | 1.7 s | One call for the whole reply |
 | **Request total** | **5.75 s** (p95 7.42 s) | **6.3, 8.2 and 6.7 s** | |
 
+- **A larger live sample, read from the logs on 2027-01-02:** 26 spoken turns on 14 and 15 December (UTC), in the old
+  order and with default thinking. They include the 3 turns above. All 26 were spoken, and the logs show no
+  failed turn. Nearest-rank percentiles, inside the service, without network time:
+
+  | Seconds | p50 | p95 | Slowest |
+  |---|---|---|---|
+  | Speech to text | 0.69 | 1.14 | 1.20 |
+  | Conduct check, then persona | 4.68 | 7.00 | 8.62 |
+  | Text to speech | 1.18 | 1.82 | 2.16 |
+  | **Whole turn** | **6.57** | **8.89** | **11.23** |
+
 - The app also waits for about 1 s of quiet before it decides the student has finished. PA-2 doesn't count
   that, but the student feels it.
 - Since then #265 set the persona to LOW thinking. That should shorten its reply, but **it hasn't been
@@ -155,15 +166,52 @@ carries session content (#19, #115). Today's route stays, as the fallback.
 |---|---|---|
 | #287 | Run the conduct check and the persona together on a spoken turn | This record |
 | #288 | Speak a reply's sentences in parallel | This record |
-| #289 | Time 30 live turns, old order and new, then decide the PA-2 target | The code: nothing. The runs: #287, deployed, and again after #288 |
+| #289 | Time 30 live turns, old order and new, then decide the PA-2 target | The code: nothing. The run: #287 and #288, deployed together |
 | #290 | A streaming gateway in development | This record; the owner creates it |
 | #291 | Stream the reply from the session service | #287, #290 |
 | #292 | Play the streamed reply in the app | #278, #291 |
 
-**No "before" run is needed.** #289 logs the check's own time. A turn in the new order waits for the slower of the
+**No "before" run is needed.** The logs already hold 26 turns in the old order (above), with default thinking. And #289 logs the check's own time. A turn in the new order waits for the slower of the
 two calls, and in the old order it would have waited for both, so each timed turn shows both numbers. The old order's
 time is calculated, not observed. LOW thinking (#265) isn't deployed yet either, so the run also gives its first live
 timing.
+
+## How to time a run (#289)
+
+Owner only, after the deploy that has #287, #288 and #289. About $0.20 for speech, plus the model calls.
+
+1. On the development web app, speak 30 made-up turns with a test account. Use the first 30 lines
+   in `services/session/cst_session/bench/script.py`: 15 in a routine intake session, then 15 in a resistant client
+   session, because a session lasts 10 minutes. If the client's reply doesn't fit the next line, say the line anyway. If a
+   turn fails, go on to the next line. Type nothing during the run.
+2. Save the log lines. `--freshness` must cover the run and nothing before it. In PowerShell, from the repo root:
+
+   ```powershell
+   New-Item -ItemType Directory -Force tmp | Out-Null
+   gcloud.cmd logging read 'resource.labels.service_name=session AND (jsonPayload.event:voice_turn OR jsonPayload.event:state_rejected OR jsonPayload.event=(conduct_unavailable OR persona_failed OR unhandled_error))' --project=casestudy-tech-dev-2e03d0 --freshness=1h --limit=500 '--format=json(jsonPayload)' > tmp\voice-timings.json
+   ```
+
+3. Work out the numbers:
+
+   ```powershell
+   uv run --directory services/session python -m scripts.voice_timings ../../tmp/voice-timings.json
+   ```
+
+4. Record the output in this file, as numbers only, with the date, the persona setting (`persona_backend_prompted` or
+   `persona_backend_tuned` in the startup logs), and whether #265 and #288 were live. Then delete the saved file.
+
+**How to read it:**
+
+- "One after the other" is calculated: the measured turn plus the faster call's time. It isn't observed.
+- **It isn't the December app.** It shows what #287 alone saves. Both totals also have LOW thinking (#265) and sentences
+  spoken at the same time (#288), if those are live. The 26 December turns had none of the three.
+- The times are the service's own. They leave out the sign-in check and the network, about 0.36 s on the bench. PA-2
+  counts both, up to the moment the first audio plays. The bench timed that whole path (5.75 s at p50). The live voice
+  screen doesn't.
+- Turns with no reply have no time. The script counts them by reason. **Check that the counts add up to the turns you
+  spoke.** A turn refused for its audio, its scenario or its text writes no line.
+- **`persona_ms` changed meaning in #289.** On the `voice_turn` line it is now the persona's own time. Before, it was the
+  check and the persona together. Older lines have no `conduct_ms`, so the script leaves them out.
 
 ## Sources
 
