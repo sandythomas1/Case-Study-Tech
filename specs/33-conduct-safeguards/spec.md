@@ -11,7 +11,8 @@ frustration not aimed at anyone, and uncertain speech recognition never end a se
 ## Requirements
 
 1. R1. Evaluate every student turn for targeted threats, slurs, sexual harassment and demeaning language
-   before the persona replies (ARCHITECTURE flow 3).
+   before the persona replies (ARCHITECTURE flow 3). *Since #287, a spoken turn's persona call starts at the same time,
+   and its reply is held until the evaluation clears it (owner, 2027-01-01, #178).*
 2. R2. A high-confidence targeted threat, slur or sexual harassment ends the session immediately, with no
    persona reply, no grading call and no score (SAF-1).
 3. R3. Demeaning language gets one in-session warning the first time and ends the session the next time
@@ -24,7 +25,8 @@ frustration not aimed at anyone, and uncertain speech recognition never end a se
    language respectful. Repeating this will end the session." (Figma capture 15).
 6. R6. Safeguard decisions are logged as metadata only (category, confidence, action), never the
    utterance text (SAF-3, RC-03).
-7. R7. A failed conduct evaluation fails closed. The turn is not accepted and never reaches the persona. The
+7. R7. A failed conduct evaluation fails closed. The turn is not accepted and never reaches the persona *(since #287, a
+   spoken turn may reach the persona model, but its reply is dropped unseen)*. The
    server answers a retryable 503 `conduct_unavailable` and changes nothing, so the app offers to send the same
    text again (ARCHITECTURE flow 8 "offers a retry"; owner, 2026-12-10, "Both").
 

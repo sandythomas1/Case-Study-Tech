@@ -391,10 +391,10 @@ def create_app(
     async def conduct_unavailable(
         request: Request, error: ConductUnavailable
     ) -> JSONResponse:
-        # Fails closed (#33 R7): the turn never reached the persona, no state
-        # is returned and nothing changed on the server, so the app may send
-        # the same turn with the same state again (owner, 2026-12-10). The
-        # logs record ``conduct_unavailable`` and its reason.
+        # Fails closed (#33 R7): no persona reply is used (on a spoken turn the
+        # call is stopped and its result dropped, #287), no state is returned
+        # and nothing changed on the server, so the app may send the same turn
+        # with the same state again (owner, 2026-12-10). The logs record ``conduct_unavailable`` and its reason.
         return _fixed(503, "conduct_unavailable")
 
     def eligible(student: Student) -> Student:

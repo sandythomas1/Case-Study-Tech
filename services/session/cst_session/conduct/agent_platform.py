@@ -1,6 +1,6 @@
 """The conduct classifier on Gemini Enterprise Agent Platform, over REST (#33, owner decision 1A).
 
-One assessment per student turn, before the persona replies (ARCHITECTURE
+One assessment per student turn, before any persona reply is used (ARCHITECTURE
 flow 3): a ``generateContent`` call, hedged by at most one identical second
 call (below). It uses the pinned persona model on the same closed
 ``us`` host map, the persona adapter's endpoint check, text cleaning, token
@@ -76,7 +76,7 @@ from cst_session.persona.agent_platform import (
 )
 from cst_session.persona.port import PersonaMessage
 
-# The assessment runs before the persona on the same turn, so the two share the
+# The assessment runs before the persona on a text turn, so the two share the
 # 20 s the persona alone had (``persona.agent_platform.PERSONA_DEADLINE_S``):
 # ``main`` gives the persona the rest (12 s). 8 s covers the token fetch and
 # both calls: a 42-turn probe timed out 7% of turns at 5 s and 2.4% at 8 s
