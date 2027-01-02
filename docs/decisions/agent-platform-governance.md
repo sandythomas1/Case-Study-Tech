@@ -58,7 +58,9 @@ before a model or region changes.
     most two calls.
   - The check has 8 s of the 20 s turn, and the persona has 12 s (owner, 2026-12-10, "Both").
   - A failed check is retryable (503 `conduct_unavailable`), and the turn never reaches the persona
-    unchecked.
+    unchecked. **Approved change for spoken turns (owner, 2027-01-01, #178, not built yet):** the check and the
+    persona start together, and the reply is held until the check clears it. If it objects or fails, the reply is
+    dropped unseen (`voice-latency.md`, #287).
   - Settings 4–6 are covered by the adapter's request-shape tests. The persona request keeps the
     default filters.
 - **Persona request, implementation choices (#265, Lead, not owner decisions).** Thinking is capped

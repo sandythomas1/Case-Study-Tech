@@ -50,7 +50,7 @@ All five were settled on 2026-12-01 and are quoted verbatim from `build-log.md` 
 | ID | Question | Owner's answer | What it means |
 |---|---|---|---|
 | D-1 | Google client: REST or SDK | "Follow the transport (Recommended)" | REST over the existing `httpx` and ADC token code now, with no new Python dependency. The Google gRPC SDK is used only if a streaming path is ever approved. |
-| D-2 | Turn transport | "POST now, stream if it misses (Recommended)" | One POST per turn through API Gateway. Streaming is not measured. This record estimates its saving from the per-stage timings (see "Streaming estimate"). If PA-2 is missed, the owner decides on a WebSocket path and a new edge, because API Gateway can't carry WebSockets (Google issuetracker 176472002). |
+| D-2 | Turn transport | "POST now, stream if it misses (Recommended)" | One POST per turn through API Gateway. Streaming is not measured. This record estimates its saving from the per-stage timings (see "Streaming estimate"). If PA-2 is missed, the owner decides on a WebSocket path and a new edge, because API Gateway can't carry WebSockets (Google issuetracker 176472002). *Out of date since October 2026: a gateway created for streaming can, in preview (`voice-latency.md`).* |
 | D-3 | Benchmark route | Settled by the D-2 answer | A dev-only `/v1/sessions/speech-bench/*` route that wraps the signed-state text turn, gated to the development project (threat model T2). |
 | D-4 | Client audio playback | "react-native-audio-api (Recommended)" | In-memory PCM playback on device and web, with no file written and no microphone capture. |
 | D-5, D-6 | TTS endpoint and voices | "lets test with 1" | `us-texttospeech.googleapis.com` with one Chirp 3 HD persona voice, against Deepgram Aura-2 `thalia`. If the `us` endpoint can't serve the chosen voice, work stops and goes back to the Lead. It never falls back to the `global` endpoint. The `us` exception in ARCHITECTURE §6 is standing, not benchmark-only: "Permanent exception (Recommended)" (2026-12-01). |
@@ -157,9 +157,12 @@ the GPU alone.
 
 - **Provider:** Google (Speech-to-Text V2 Chirp 3 sync `recognize`, Text-to-Speech Chirp 3 HD
   `en-US-Chirp3-HD-Aoede`, both on the `us` endpoints), for all MVP scenarios.
-- **Transport:** one POST per turn through API Gateway (D-2).
+- **Transport:** one POST per turn through API Gateway (D-2). **Changed by the owner on 2027-01-01** (#178,
+  "Overlap and stream"): the reply will stream back as server-sent events through a second, streaming gateway, and
+  the conduct check and the persona will run together on spoken turns. Not built yet. See `voice-latency.md`.
 - **PA-2:** missed on web (p50 5.75 s, p95 7.42 s). It's accepted for the MVP and class demo as a
-  recorded owner exception (AC3). #178 designs streaming and a new edge before any real-student release.
+  recorded owner exception (AC3). #178 designs streaming and a new edge before any real-student release. *Done 2027-01-01: `voice-latency.md`. The
+  target itself is decided after #289 measures it.*
 - **IR-3:** web only for now, by owner exception. Device numbers come from #177 (Google only: cancel
   the run when the Deepgram block starts; a cancel keeps what was measured).
 
@@ -200,5 +203,6 @@ gap here holds the release.
     entries in `.github/synthetic-fixtures.allow`.
 - #43 sets the maximum turn length. Google sync recognition refuses audio over 60 s.
 - `react-native-audio-api` is a new client dependency (D-4).
-- The Google gRPC SDK is the escape hatch if streaming is approved (D-1).
+- The Google gRPC SDK is the escape hatch if streaming is approved (D-1). The approved design doesn't need it: speech
+  stays on REST, one short call per sentence.
 - If Deepgram is neither selected nor kept as the CD-1 alternate, the owner revokes its key (T11).
