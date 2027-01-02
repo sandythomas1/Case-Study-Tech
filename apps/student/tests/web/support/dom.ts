@@ -76,14 +76,16 @@ export async function tab({ shift = false } = {}) {
 
 // Presses a key on the focused element. Like a browser, Enter activates a native button, or a link
 // with an address, on keydown and Space a button on keyup, unless the page prevented the default.
-export async function press(key: string) {
+// `repeat` is the key still held down from an earlier press.
+export async function press(key: string, { repeat = false } = {}) {
   const target = (document.activeElement ?? document.body) as HTMLElement;
   const isButton = target instanceof HTMLButtonElement && !target.disabled;
   const isLink = target instanceof HTMLAnchorElement && target.hasAttribute('href');
   await act(async () => {
-    const down = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
+    const down = new KeyboardEvent('keydown', { key, repeat, bubbles: true, cancelable: true });
     target.dispatchEvent(down);
     if ((isButton || isLink) && key === 'Enter' && !down.defaultPrevented) target.click();
+    if (repeat) return;
     const up = new KeyboardEvent('keyup', { key, bubbles: true, cancelable: true });
     target.dispatchEvent(up);
     if (isButton && key === ' ' && !down.defaultPrevented && !up.defaultPrevented) target.click();

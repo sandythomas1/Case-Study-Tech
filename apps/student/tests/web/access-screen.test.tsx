@@ -80,7 +80,7 @@ const heading = () => document.querySelector('h1')?.textContent;
 
 // Presses `name` from the keyboard and settles the held call. The button keeps the focus while it
 // works, in a browser that takes focus from a disabled one (#241).
-async function pressAndSettle(name: string, path: string) {
+async function pressAndSettle(name: string, path: string, meanwhile: () => void = () => undefined) {
   const held: { path: string; release?: () => void } = { path };
   holdNext = held;
   const button = buttonNamed(name);
@@ -88,6 +88,7 @@ async function pressAndSettle(name: string, path: string) {
   await act(async () => button.focus());
   await press('Enter');
   expect(document.activeElement).toBe(button);
+  await act(async () => meanwhile());
   await act(async () => held.release?.());
   await settle();
   stop();
@@ -161,6 +162,18 @@ describe('when this account cannot ask for access', () => {
     );
     expect(document.querySelectorAll('button')).toHaveLength(2);
     expect(document.activeElement).toBe(document.querySelector('h1'));
+  });
+});
+
+describe('a reader who has moved on while access is asked for (#241)', () => {
+  it('stays where they are when Request access goes away', async () => {
+    await openAccess(() => ({ state: 'missing' }));
+    requestAnswer = () => {
+      throw new ApiError(403, 'profile_unusable');
+    };
+    await pressAndSettle('Request access', '/v1/access/request', () => buttonNamed('Sign out').focus());
+    expect(document.querySelectorAll('button')).toHaveLength(2);
+    expect(document.activeElement).toBe(buttonNamed('Sign out'));
   });
 });
 

@@ -9,6 +9,18 @@ import { Icon, type IconName } from './icons/Icon';
 
 export type ButtonTone = 'primary' | 'secondary' | 'danger' | 'quiet';
 
+// Enter held down presses a web button again and again, so one that keeps its focus would resend a failing
+// request until the key comes up. Only the first press counts. React Native's Pressable props omit
+// onKeyDown, but the web build passes it through.
+const heldEnterPressesOnce: object =
+  Platform.OS === 'web'
+    ? {
+        onKeyDown: (event: { nativeEvent: KeyboardEvent; preventDefault(): void }) => {
+          if (event.nativeEvent.repeat && event.nativeEvent.key === 'Enter') event.preventDefault();
+        },
+      }
+    : {};
+
 type ButtonProps = {
   label: string;
   onPress(): void;
@@ -91,6 +103,7 @@ export function Button({
       aria-disabled={inert}
       aria-busy={busy}
       disabled={inert}
+      {...heldEnterPressesOnce}
       onPress={() => {
         if (!unavailable) onPress();
       }}

@@ -217,6 +217,48 @@ test('AC1 · A session that could not start: Try again keeps focus', async ({ pa
   await expectPlaceKept(page, /^button "Try again"$/, 'start, failed again');
 });
 
+test('AC1 · A reader who moved on stays where they are when the retry works', async ({ page }) => {
+  const flow = new FlowApi();
+  flow.scenarios = () => outage;
+  await signInAs(page, flow);
+  const again = page.getByRole('button', { name: 'Try again' });
+  await expect(again).toBeVisible();
+  flow.scenarios = () => ok(library);
+  flow.api.delayMs = 1000;
+  await again.focus();
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Shift+Tab');
+  const moved = describeStop(await focused(page));
+  expect(moved).toMatch(/"Account"$/);
+  await expect(page.getByRole('button', { name: /View scenario: Jordan/ })).toBeVisible();
+  await page.waitForTimeout(350);
+  await expectPlaceKept(page, /"Account"$/, 'library, the reader moved on');
+});
+
+test('AC1 · Enter held down sends one request, however often it fails', async ({ page }) => {
+  const flow = new FlowApi();
+  flow.scores = () => outage;
+  await toLibrary(page, flow);
+  await openSection(page, 'Score history');
+  const again = page.getByRole('button', { name: 'Try again' });
+  await expect(again).toBeVisible();
+  flow.api.delayMs = 150;
+  const before = flow.count('/v1/scores');
+  await again.focus();
+  // A key held for two seconds: after the first, each keydown is a repeat.
+  for (let held = 0; held < 40; held += 1) {
+    await page.keyboard.down('Enter');
+    await page.waitForTimeout(50);
+  }
+  await page.keyboard.up('Enter');
+  await page.waitForTimeout(400);
+  if (PROBE) console.log(`PROBE held Enter: ${flow.count('/v1/scores') - before} requests`);
+  else expect(flow.count('/v1/scores')).toBe(before + 1);
+  await expectPlaceKept(page, /^button "Try again"$/, 'history, Enter held down');
+  await page.keyboard.press('Enter');
+  await expect.poll(() => flow.count('/v1/scores')).toBe(before + 2);
+});
+
 test('AC2 · A busy button keeps its place, says it is busy and ignores more presses', async ({ page }) => {
   const flow = new FlowApi();
   flow.scores = () => outage;

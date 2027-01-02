@@ -23,10 +23,14 @@
   five more places, and the next screen could forget it.
 - `aria-disabled` is set on the element by hand, because React Native Web turns an `aria-disabled` prop into
   a real `disabled` attribute. Tests check both states and the change between them.
-- The refocus code in the library, preparation, access and admin screens is removed. It is no longer needed,
-  and in the library, preparation and access screens it also pulled a reader back who had moved on.
-- A button that is disabled as well as busy (an admin row's other actions, Send with an empty box) is still
-  out of reach, as before.
+- The code that put focus back on the button in the library, preparation, access and admin screens is
+  removed. It is no longer needed, and in the first three it also pulled a reader back who had moved on.
+- Where the button goes away, those three screens still move focus to the heading, but now only if the
+  reader is still there (QA finding D1; older than this change).
+- Enter held down presses a button once. The button now keeps its focus, so the key's repeats would have
+  resent a failing request until the key came up (QA finding D2; new in the first version of this change).
+- A button that is disabled is still out of reach, as before, even if it is also busy (Send while a message
+  is on its way).
 - Sign in takes focus through the existing arrival flag when a signed-in session ends, for any reason.
   The web only: on iOS and Android the system moves the screen reader to the new screen.
 - Changed behavior for the admin: approving a request and then pressing Refresh now leaves focus on Refresh
@@ -40,3 +44,11 @@
 - No policy-reviewer, security-reviewer or UX dispatch: no wording, layout, service, contract, data or access
   rule changes.
 - pr-reviewer before the merge (mandatory).
+
+## QA result (on d5cb636)
+
+Both criteria passed in 57 scenarios compared with the build from before this change. Two defects, both
+fixed with tests that failed first (D1, D2 above). After the fixes, QA's own scenarios were run again on the
+new build: 41 passed and 8 failed. None of the 8 is a regression. Two expect the wrong words, and the other
+six give the same result on the old build. Two of those became Issues: #274 (two quick presses can start two
+sessions) and #275 (focus on the page after opening a section, signing in again or leaving the report).

@@ -47,6 +47,26 @@ describe('a button that waits (#241)', () => {
     expect(onPress).toHaveBeenCalledTimes(1);
   });
 
+  it('is pressed once by a key that is held down, so a failing request is not sent over and over', async () => {
+    const onPress = jest.fn();
+    await renderWeb(<Button label="Save notes" onPress={onPress} />);
+    await tab();
+    await press('Enter');
+    await press('Enter', { repeat: true });
+    await press('Enter', { repeat: true });
+    expect(onPress).toHaveBeenCalledTimes(1);
+    await press('Enter');
+    expect(onPress).toHaveBeenCalledTimes(2);
+  });
+
+  it('still lets a held arrow key scroll the page', async () => {
+    await renderWeb(<Button label="Save notes" onPress={noop} />);
+    await tab();
+    const held = new KeyboardEvent('keydown', { key: 'ArrowDown', repeat: true, bubbles: true, cancelable: true });
+    await act(async () => document.activeElement?.dispatchEvent(held));
+    expect(held.defaultPrevented).toBe(false);
+  });
+
   it('is out of reach, with no ring, when it is disabled as well', async () => {
     const { rerender } = await renderWeb(<Button label="Save notes" busy onPress={noop} />);
     await tab();

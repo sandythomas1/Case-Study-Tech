@@ -7,6 +7,7 @@ import { session } from '../auth/runtime';
 import type { AccessNotice, AccessState } from '../auth/session';
 import { Banner } from '../components/Banner';
 import { Button } from '../components/Button';
+import { pressedFrom, readerStayed, type PressedFrom } from '../components/focusAfterWork';
 import { colors, moveFocus, StatusText, styles as pageStyles, type FocusTarget } from '../components/Page';
 import { Brand } from '../components/presentation/Brand';
 import { Notice } from '../components/presentation/Notice';
@@ -52,8 +53,9 @@ export function AccessScreen() {
   const setHold = useContext(AccessHold);
   const mode = useLayoutMode();
   const heading = useRef<FocusTarget>(null);
-  // Set when Request access goes away on the same screen, so focus goes to the heading.
-  const toHeading = useRef(false);
+  // Set when Request access goes away on the same screen, so focus goes to the heading unless the
+  // reader has moved on.
+  const toHeading = useRef<PressedFrom>(null);
   const shown = useRef<AccessView>('checking');
   const signedIn = state.status === 'authenticated' ? state : undefined;
   // Approval held behind an open dialog, or a sign-out on its way, keeps the last screen.
@@ -74,17 +76,19 @@ export function AccessScreen() {
 
   // A button that stays on screen keeps its focus while it works, and a new screen focuses its heading.
   useEffect(() => {
-    if (busy || !toHeading.current) return;
-    toHeading.current = false;
-    moveFocus(heading.current);
+    const from = toHeading.current;
+    if (busy || !from) return;
+    toHeading.current = null;
+    if (readerStayed(from)) moveFocus(heading.current);
   }, [busy]);
 
   async function requestAccess() {
+    const from = pressedFrom();
     setBusy('request');
     await session.requestAccess();
     // An account that can't ask loses the button.
     const now = session.state;
-    toHeading.current = now.status === 'authenticated' && now.access === view && now.requestBlocked === true;
+    if (now.status === 'authenticated' && now.access === view && now.requestBlocked) toHeading.current = from;
     setBusy(undefined);
   }
 
