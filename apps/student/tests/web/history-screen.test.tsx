@@ -3,7 +3,8 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import fixture from '../../../../report/fixtures/v1/history.json';
 import { HistoryScreen } from '../../src/history/HistoryScreen';
 import { respond, resetSession, signInForTest, testApi } from '../support/auth';
-import { cleanupWeb, expectNoAxeViolations, renderWeb } from './support/dom';
+import { buttonNamed, cleanupWeb, dropFocusWhenDisabled, expectNoAxeViolations, focusedName, press, renderWeb, ringedNames } from './support/dom';
+import { historyCopy } from '../../src/history/copy';
 
 jest.mock('../../src/auth/runtime', () => ({ session: jest.requireActual('../support/auth').testSession }));
 jest.mock('expo-router', () => ({ useRouter: () => ({ navigate: jest.fn() }) }));
@@ -72,5 +73,61 @@ describe('the score history screen on the web (#45)', () => {
     for (const item of items) expect(item.getAttribute('role') ?? item.tagName.toLowerCase()).toMatch(/^(listitem|li)$/);
     expect(items[0].getAttribute('aria-label')).toBe('Empathic engagement, 4 out of 5');
     await expectNoAxeViolations();
+  });
+});
+
+describe('Try again after the score history fails to load (#241)', () => {
+  let stop: () => void = () => undefined;
+  let scores: () => Promise<unknown>;
+  beforeEach(async () => {
+    stop = dropFocusWhenDisabled();
+    scores = async () => {
+      throw new Error('synthetic outage');
+    };
+    testApi.mockImplementation(async (path) => (path === '/v1/scores' ? scores() : respond(path)));
+    await act(async () => {
+      await signInForTest('approved');
+    });
+    await renderWeb(
+      <SafeAreaProvider initialMetrics={metrics}>
+        <button>Somewhere else</button>
+        <HistoryScreen />
+      </SafeAreaProvider>,
+    );
+    await settle();
+  });
+  afterEach(() => stop());
+
+  const retry = async () => {
+    await act(async () => buttonNamed(historyCopy.error.action).focus());
+    await press('Enter');
+  };
+
+  it('keeps focus on Try again when it fails again', async () => {
+    await retry();
+    await settle();
+    expect(focusedName()).toBe(historyCopy.error.action);
+    expect(ringedNames()).toEqual([historyCopy.error.action]);
+  });
+
+  it('moves focus to the heading when the scores load, because the button is gone', async () => {
+    scores = async () => fixture;
+    await retry();
+    await settle();
+    expect(focusedName()).toBe(historyCopy.title);
+  });
+
+  it.each(['fails again', 'loads'])('leaves a reader who moved on where they are when it %s', async (result) => {
+    let answer: () => void = () => undefined;
+    scores = () =>
+      new Promise((resolve, reject) => {
+        answer = () => (result === 'loads' ? resolve(fixture) : reject(new Error('synthetic outage')));
+      });
+    await retry();
+    await settle();
+    await act(async () => buttonNamed('Somewhere else').focus());
+    await act(async () => answer());
+    await settle();
+    expect(focusedName()).toBe('Somewhere else');
   });
 });

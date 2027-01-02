@@ -294,17 +294,17 @@ describe('AC4 · focus after a control that waits for an answer', () => {
   const rowsPage = (rows: unknown[], next_cursor: string | null = null) => () => ({ requests: rows, next_cursor });
 
   async function pressEnterOn(control: HTMLElement) {
-    control.focus();
+    await act(async () => control.focus());
     await press('Enter');
-    // While it waits, the browser has dropped focus and no ring is left behind.
-    expect(document.activeElement).toBe(document.body);
-    expect(ringedNames()).toEqual([]);
+    // While it waits, the pressed control keeps the focus, and the only ring (#241).
+    expect(document.activeElement).toBe(control);
+    expect(ringedNames()).toEqual([control.getAttribute('aria-label') ?? control.textContent]);
   }
 
   it.each([
     ['loads', rowsPage([maria])],
     ['fails', fails(503)],
-  ])('Refresh takes focus back, with its ring, when the list %s', async (_, answer) => {
+  ])('Refresh keeps focus, with its ring, when the list %s', async (_, answer) => {
     await openQueue();
     const give = holdNext();
     await pressEnterOn(named(copy.refresh));
@@ -313,7 +313,7 @@ describe('AC4 · focus after a control that waits for an answer', () => {
     expect(ringedNames()).toEqual([copy.refresh]);
   });
 
-  it('Load more moves to the first new email, or back to itself when it fails', async () => {
+  it('Load more moves to the first new email, or keeps focus when it fails', async () => {
     listAnswer = rowsPage([maria], 'bmV4dA');
     await openQueue();
     const giveFailure = holdNext();
@@ -337,7 +337,7 @@ describe('AC4 · focus after a control that waits for an answer', () => {
     expect(document.activeElement?.textContent).toBe(sam.email);
   });
 
-  it('Try again takes focus back when it fails, and gives it to the heading when it works', async () => {
+  it('Try again keeps focus when it fails, and gives it to the heading when it works', async () => {
     await openQueue();
     listAnswer = fails(503);
     named(copy.refresh).focus();
@@ -388,7 +388,8 @@ describe('AC4 · focus after a control that waits for an answer', () => {
     const giveDecision = holdNext();
     await pressEnterOn(action(copy.actions.approve, maria.email));
     const giveList = holdNext();
-    await pressEnterOn(named(copy.refresh));
+    // A click that moves no focus, as in Safari, so the reader is still on the row that goes.
+    await act(async () => named(copy.refresh).click());
     await giveDecision(() => ({ uid: 'uid-maria', state: 'approved', version: 2 }));
     expect(document.activeElement?.textContent).toBe(copy.done.approve(maria.email));
     // The refresh finishes later, and leaves the reader on that message.
@@ -400,6 +401,7 @@ describe('AC4 · focus after a control that waits for an answer', () => {
     ['Refresh', () => named(copy.refresh), rowsPage([maria])],
     ['Refresh that fails', () => named(copy.refresh), fails(503)],
     ['Approve', () => action(copy.actions.approve, maria.email), () => ({ uid: 'uid-maria', state: 'approved', version: 2 })],
+    ['Approve whose row has left the list', () => action(copy.actions.approve, maria.email), fails(404, 'access_request_not_found')],
     ['Approve with an uncertain outcome', () => action(copy.actions.approve, maria.email), fails(503)],
   ])('%s leaves focus alone when the reader has moved on', async (_, control, answer) => {
     await openQueue();

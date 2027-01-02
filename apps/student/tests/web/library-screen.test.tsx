@@ -3,7 +3,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { ApiError } from '../../src/auth/transport';
 import { LibraryScreen } from '../../src/library/LibraryScreen';
 import { libraryBody } from '../support/scenarios';
-import { buttonNamed, cleanupWeb, expectNoAxeViolations, focusedName, press, renderWeb, tab } from './support/dom';
+import { buttonNamed, cleanupWeb, dropFocusWhenDisabled, expectNoAxeViolations, focusedName, press, renderWeb, tab } from './support/dom';
 
 // The screen reads the app's one session; here it is a real Session over a fake API.
 jest.mock('../../src/auth/runtime', () => {
@@ -89,17 +89,19 @@ async function openLibrary() {
   await settle();
 }
 
-// Presses `name` from the keyboard, drops focus the way a browser does when the busy button is
-// disabled, then settles the held read.
-async function pressAndSettle(name: string) {
+// Presses `name` from the keyboard, then settles the held read. The button keeps the focus while it
+// works, in a browser that takes focus from a disabled one (#241).
+async function pressAndSettle(name: string, meanwhile: () => void = () => undefined) {
   holdNext = true;
-  await act(async () => buttonNamed(name).focus());
+  const button = buttonNamed(name);
+  const stop = dropFocusWhenDisabled();
+  await act(async () => button.focus());
   await press('Enter');
-  await act(async () => {
-    (document.activeElement as HTMLElement).blur();
-  });
+  expect(document.activeElement).toBe(button);
+  await act(async () => meanwhile());
   await act(async () => release?.());
   await settle();
+  stop();
 }
 
 const viewNames = [
@@ -158,6 +160,16 @@ describe('the scenario library on the web', () => {
     await pressAndSettle('Try again');
     expect(document.querySelectorAll('[data-testid="scenario-card"]')).toHaveLength(3);
     expect(document.activeElement).toBe(document.querySelector('h1'));
+  });
+
+  it('leaves a reader who has moved on where they are when a retry brings the cards (#241)', async () => {
+    libraryAnswer = failing;
+    await openLibrary();
+    const elsewhere = document.body.appendChild(document.createElement('button'));
+    libraryAnswer = () => libraryBody();
+    await pressAndSettle('Try again', () => elsewhere.focus());
+    expect(document.querySelectorAll('[data-testid="scenario-card"]')).toHaveLength(3);
+    expect(document.activeElement).toBe(elsewhere);
   });
 
   it('has no axe problems when no scenarios are available, and keeps focus on Check again', async () => {

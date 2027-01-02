@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type Ref } from 'react';
+import { useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react';
 import { Platform, Pressable, StyleSheet, Text } from 'react-native';
 import { palette } from '../theme/palette';
 import { radii } from '../theme/radii';
@@ -8,6 +8,18 @@ import { colors, focusStyles, type FocusTarget } from './foundation';
 import { Icon, type IconName } from './icons/Icon';
 
 export type ButtonTone = 'primary' | 'secondary' | 'danger' | 'quiet';
+
+// Enter held down presses a web button again and again, so one that keeps its focus would resend a failing
+// request until the key comes up. Only the first press counts. React Native's Pressable props omit
+// onKeyDown, but the web build passes it through.
+const heldEnterPressesOnce: object =
+  Platform.OS === 'web'
+    ? {
+        onKeyDown: (event: { nativeEvent: KeyboardEvent; preventDefault(): void }) => {
+          if (event.nativeEvent.repeat && event.nativeEvent.key === 'Enter') event.preventDefault();
+        },
+      }
+    : {};
 
 type ButtonProps = {
   label: string;
@@ -56,32 +68,51 @@ export function Button({
   const [focused, setFocused] = useState(false);
   const [pressed, setPressed] = useState(false);
   const unavailable = disabled || busy;
-  // A web browser drops focus from a button that becomes disabled without telling it, so once it is
+  // A web browser drops focus from a button that becomes disabled, and the student loses their place. So
+  // while a button works it stays focusable there, says it is unavailable, and ignores presses (issue 241).
+  const keepsFocus = Platform.OS === 'web' && busy && !disabled;
+  const inert = unavailable && !keepsFocus;
+  const control = useRef<FocusTarget>(null);
+  useImperativeHandle(ref, () => control.current as FocusTarget, []);
+  useEffect(() => {
+    if (!keepsFocus) return;
+    // Set by hand: React Native Web turns an aria-disabled prop into a disabled button.
+    const element = control.current as unknown as HTMLButtonElement;
+    element.setAttribute('aria-disabled', 'true');
+    return () => {
+      // A button that is disabled by now keeps the attribute, which React has just set.
+      if (!element.disabled) element.removeAttribute('aria-disabled');
+    };
+  }, [keepsFocus]);
+  // The browser doesn't tell a button that becomes disabled that its focus is gone, so once it is
   // available again the button looks whether it is still the focused element before drawing the ring.
   const focusedElement = useRef<Element | null>(null);
   useEffect(() => {
-    if (Platform.OS !== 'web' || unavailable) return;
+    if (Platform.OS !== 'web' || inert) return;
     setFocused(focusedElement.current !== null && focusedElement.current === document.activeElement);
-  }, [unavailable]);
+  }, [inert]);
   const labelColour = unavailable ? palette.muted : labelColours[tone];
   const iconMark = icon ? <Icon name={icon} size={20} color={labelColour} /> : null;
   return (
     <Pressable
-      ref={ref}
+      ref={control}
       accessibilityRole="button"
       aria-label={accessibilityLabel}
       aria-describedby={description?.id}
       accessibilityHint={description?.text}
-      aria-disabled={unavailable}
+      aria-disabled={inert}
       aria-busy={busy}
-      disabled={unavailable}
-      onPress={onPress}
+      disabled={inert}
+      {...heldEnterPressesOnce}
+      onPress={() => {
+        if (!unavailable) onPress();
+      }}
       onFocus={() => {
         if (Platform.OS === 'web') focusedElement.current = document.activeElement;
         setFocused(true);
       }}
       onBlur={() => setFocused(false)}
-      onPressIn={() => setPressed(true)}
+      onPressIn={() => setPressed(!unavailable)}
       onPressOut={() => setPressed(false)}
       style={[
         styles.button,
@@ -90,7 +121,7 @@ export function Button({
         toneStyles[tone],
         pressed && pressedStyles[tone],
         unavailable && styles.unavailable,
-        focused && !unavailable && (onDark ? focusStyles.ringOnDark : focusStyles.ring),
+        focused && !inert && (onDark ? focusStyles.ringOnDark : focusStyles.ring),
       ]}
     >
       {iconPosition === 'leading' ? iconMark : null}

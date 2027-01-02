@@ -7,6 +7,7 @@ import { session } from '../auth/runtime';
 import { ArrivalFocus } from '../components/arrivalFocus';
 import { Banner } from '../components/Banner';
 import { Button } from '../components/Button';
+import { pressedFrom, readerStayed, type PressedFrom } from '../components/focusAfterWork';
 import type { AvatarTone } from '../components/icons/ClientAvatar';
 import { colors, moveFocus, StatusText, styles as pageStyles, type FocusTarget } from '../components/Page';
 import { Notice } from '../components/presentation/Notice';
@@ -49,11 +50,10 @@ export function LibraryScreen() {
   const mode = useLayoutMode();
   const takeArrivalFocus = useContext(ArrivalFocus);
   const heading = useRef<FocusTarget>(null);
-  const retryButton = useRef<FocusTarget>(null);
   const mounted = useRef(false);
-  // Where focus goes once a retry settles: the button again (web only, where a busy button loses
-  // focus), or the heading when the button went away (everywhere).
-  const refocus = useRef<{ target: 'button' | 'heading' } | null>(null);
+  // Set when a retry takes its button away, so focus goes to the heading unless the reader has moved on.
+  // A button that stays keeps its focus.
+  const toHeading = useRef<PressedFrom>(null);
   const [view, setView] = useState<LibraryView>({ kind: 'loading' });
   const [busy, setBusy] = useState(false);
   // Changes when a retry ends where it started, so the banner or notice is read out again.
@@ -80,20 +80,20 @@ export function LibraryScreen() {
   }, []);
 
   useEffect(() => {
-    if (busy || !refocus.current) return;
-    const { target } = refocus.current;
-    refocus.current = null;
-    if (target === 'heading') moveFocus(heading.current);
-    else if (Platform.OS === 'web') moveFocus(retryButton.current);
+    const from = toHeading.current;
+    if (busy || !from) return;
+    toHeading.current = null;
+    if (readerStayed(from)) moveFocus(heading.current);
   }, [busy]);
 
-  async function retry(from: 'error' | 'empty') {
+  async function retry(shown: 'error' | 'empty') {
+    const from = pressedFrom();
     setBusy(true);
     const next = viewFor(await loadScenarios(session));
     if (!mounted.current) return;
     if (next) {
-      refocus.current = { target: next.kind === from ? 'button' : 'heading' };
-      if (next.kind === from) setRepeats((count) => count + 1);
+      if (next.kind !== shown) toHeading.current = from;
+      else setRepeats((count) => count + 1);
       setView(next);
       announceReady(next);
     }
@@ -130,7 +130,6 @@ export function LibraryScreen() {
               </Banner>
               <View style={pageStyles.actions}>
                 <Button
-                  ref={retryButton}
                   label={busy ? libraryCopy.error.busy : libraryCopy.error.action}
                   busy={busy}
                   announceLabel
@@ -146,7 +145,6 @@ export function LibraryScreen() {
               </Notice>
               <View style={pageStyles.actions}>
                 <Button
-                  ref={retryButton}
                   tone="secondary"
                   label={busy ? libraryCopy.empty.busy : libraryCopy.empty.action}
                   busy={busy}

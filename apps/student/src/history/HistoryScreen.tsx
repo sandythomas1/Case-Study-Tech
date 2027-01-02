@@ -7,6 +7,7 @@ import { session } from '../auth/runtime';
 import { ArrivalFocus } from '../components/arrivalFocus';
 import { Banner } from '../components/Banner';
 import { Button } from '../components/Button';
+import { pressedFrom, readerStayed } from '../components/focusAfterWork';
 import { focusStyles } from '../components/foundation';
 import { Icon } from '../components/icons/Icon';
 import { colors, moveFocus, StatusText, styles as pageStyles, type FocusTarget } from '../components/Page';
@@ -84,6 +85,7 @@ export function HistoryScreen() {
   }, []);
 
   async function retry() {
+    const from = pressedFrom();
     setBusy(true);
     const { view: next, names: found } = await load();
     if (!mounted.current) return;
@@ -92,7 +94,7 @@ export function HistoryScreen() {
       setView(next);
       announce(next);
       if (next.kind === 'error') setRepeats((count) => count + 1);
-      moveFocus(next.kind === 'error' ? retryButton.current : heading.current);
+      if (readerStayed(from)) moveFocus(next.kind === 'error' ? retryButton.current : heading.current);
     }
     setBusy(false);
   }

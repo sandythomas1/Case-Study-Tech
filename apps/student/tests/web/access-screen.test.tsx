@@ -4,7 +4,7 @@ import { AccessScreen } from '../../src/access/AccessScreen';
 import { PoliteAnnouncement, useApprovalArrival } from '../../src/access/arrival';
 import type { SessionState } from '../../src/auth/session';
 import { ApiError } from '../../src/auth/transport';
-import { buttonNamed, cleanupWeb, expectNoAxeViolations, press, renderWeb } from './support/dom';
+import { buttonNamed, cleanupWeb, dropFocusWhenDisabled, expectNoAxeViolations, press, renderWeb } from './support/dom';
 
 // The screen reads the app's one session; here it is a real Session over a fake accounts API.
 jest.mock('../../src/auth/runtime', () => {
@@ -78,19 +78,20 @@ async function openAccess(access: Answer) {
 
 const heading = () => document.querySelector('h1')?.textContent;
 
-// Presses `name` from the keyboard, then drops focus the way a browser does when the busy button
-// is disabled, and settles the held call.
-async function pressAndSettle(name: string, path: string) {
+// Presses `name` from the keyboard and settles the held call. The button keeps the focus while it
+// works, in a browser that takes focus from a disabled one (#241).
+async function pressAndSettle(name: string, path: string, meanwhile: () => void = () => undefined) {
   const held: { path: string; release?: () => void } = { path };
   holdNext = held;
-  buttonNamed(name).focus();
+  const button = buttonNamed(name);
+  const stop = dropFocusWhenDisabled();
+  await act(async () => button.focus());
   await press('Enter');
-  await act(async () => {
-    (document.activeElement as HTMLElement).blur();
-  });
-  expect(document.activeElement).toBe(document.body);
+  expect(document.activeElement).toBe(button);
+  await act(async () => meanwhile());
   await act(async () => held.release?.());
   await settle();
+  stop();
 }
 
 // Lets every queued answer and state change finish.
@@ -103,7 +104,7 @@ async function settle() {
 }
 
 describe('focus after a press that leaves the student on the same screen', () => {
-  it('returns to Request access after the request fails', async () => {
+  it('stays on Request access after the request fails', async () => {
     await openAccess(() => ({ state: 'missing' }));
     requestAnswer = () => {
       throw new TypeError('Network request failed');
@@ -113,14 +114,14 @@ describe('focus after a press that leaves the student on the same screen', () =>
     expect(document.activeElement).toBe(buttonNamed('Request access'));
   });
 
-  it('returns to Check again after a check that finds no change', async () => {
+  it('stays on Check again after a check that finds no change', async () => {
     await openAccess(() => ({ state: 'pending' }));
     await pressAndSettle('Check again', '/v1/access');
     expect(document.querySelector('[role="status"]')?.textContent).toContain('Still waiting for approval.');
     expect(document.activeElement).toBe(buttonNamed('Check again'));
   });
 
-  it('returns to Check again after a check that fails', async () => {
+  it('stays on Check again after a check that fails', async () => {
     await openAccess(() => ({ state: 'pending' }));
     accessAnswer = () => {
       throw new ApiError(503);
@@ -130,7 +131,7 @@ describe('focus after a press that leaves the student on the same screen', () =>
     expect(document.activeElement).toBe(buttonNamed('Check again'));
   });
 
-  it('returns to Try again after a retry that fails', async () => {
+  it('stays on Try again after a retry that fails', async () => {
     await openAccess(() => {
       throw new ApiError(503);
     });
@@ -161,6 +162,18 @@ describe('when this account cannot ask for access', () => {
     );
     expect(document.querySelectorAll('button')).toHaveLength(2);
     expect(document.activeElement).toBe(document.querySelector('h1'));
+  });
+});
+
+describe('a reader who has moved on while access is asked for (#241)', () => {
+  it('stays where they are when Request access goes away', async () => {
+    await openAccess(() => ({ state: 'missing' }));
+    requestAnswer = () => {
+      throw new ApiError(403, 'profile_unusable');
+    };
+    await pressAndSettle('Request access', '/v1/access/request', () => buttonNamed('Sign out').focus());
+    expect(document.querySelectorAll('button')).toHaveLength(2);
+    expect(document.activeElement).toBe(buttonNamed('Sign out'));
   });
 });
 
@@ -230,11 +243,13 @@ describe('saying access is approved on the web', () => {
   const waiting: SessionState = { status: 'authenticated', account: 1, access: 'pending' };
   const approved: SessionState = { status: 'authenticated', account: 1, access: 'approved' };
   let move: (state: SessionState) => void = () => undefined;
+  let takeFocus: () => boolean = () => false;
 
   function Harness() {
     const [state, setState] = useState<SessionState>(waiting);
     move = setState;
-    const { announcement } = useApprovalArrival(state, state.status === 'authenticated' && state.access === 'approved', true);
+    const { announcement, takeArrivalFocus } = useApprovalArrival(state, state.status === 'authenticated' && state.access === 'approved', true);
+    takeFocus = takeArrivalFocus;
     return <PoliteAnnouncement text={announcement} />;
   }
 
@@ -252,5 +267,23 @@ describe('saying access is approved on the web', () => {
     await renderWeb(<Harness />);
     await act(async () => move({ status: 'authenticated', account: 2, access: 'approved' }));
     expect(region()?.textContent).toBe('');
+  });
+
+  it('lets the sign-in screen take focus once after a session ends, because the control that had it is gone (#241)', async () => {
+    await renderWeb(<Harness />);
+    await act(async () => move({ status: 'authenticated', account: 2, access: 'approved' }));
+    expect(takeFocus()).toBe(false);
+    await act(async () => move({ status: 'anonymous', notice: 'Your session ended.' }));
+    expect(takeFocus()).toBe(true);
+    expect(takeFocus()).toBe(false);
+  });
+
+  it('leaves focus alone when signing in fails, since no one was signed in', async () => {
+    await renderWeb(<Harness />);
+    await act(async () => move({ status: 'anonymous' }));
+    takeFocus();
+    await act(async () => move({ status: 'loading' }));
+    await act(async () => move({ status: 'error', error: 'Synthetic refusal.' }));
+    expect(takeFocus()).toBe(false);
   });
 });

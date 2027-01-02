@@ -161,7 +161,7 @@ function RowActions({ row, busy, onDecide, onConfirmOpen, refFor }: RowProps) {
         label={shown}
         tone={tone}
         busy={busy === action}
-        disabled={busy !== undefined}
+        disabled={busy !== undefined && busy !== action}
         announceLabel
         accessibilityLabel={copy.actionName(shown, row.email)}
         onPress={onPress}

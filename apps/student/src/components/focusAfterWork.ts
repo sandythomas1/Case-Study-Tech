@@ -1,7 +1,7 @@
 import { Platform } from 'react-native';
 
-// Where the reader was when they pressed a control that then waits for an answer. The control is
-// unavailable meanwhile, so a web browser drops its focus to the page.
+// Where the reader was when they pressed a control that then waits for an answer. They may have gone
+// elsewhere by the time it comes, and a control that is gone by then drops its focus to the page.
 export type PressedFrom = { element: Element | null };
 
 export const pressedFrom = (): PressedFrom => ({ element: Platform.OS === 'web' ? document.activeElement : null });

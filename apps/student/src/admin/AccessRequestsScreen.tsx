@@ -18,7 +18,7 @@ import { spacing } from '../theme/spacing';
 import { typography } from '../theme/typography';
 import type { AccessRequestItem, DecisionAction, DecisionOutcome, QueueFilter } from './api';
 import { adminCopy as copy } from './copy';
-import { pressedFrom, readerStayed, type PressedFrom } from './focusAfterWork';
+import { pressedFrom, readerStayed, type PressedFrom } from '../components/focusAfterWork';
 import { AdminBackLink, FilterGroup } from './QueueControls';
 import { RequestList, type Confirming, type RowRefKey } from './RequestList';
 import { adminStatus } from './runtime';
@@ -39,7 +39,7 @@ const keptUncertain = (messages: Message[]) => messages.filter((message) => mess
 
 // `from` is set when the focus move follows an answer: it is dropped if the reader has moved on.
 type FocusRequest = { from?: PressedFrom } & (
-  | { target: 'heading' | 'message' | 'retry' | 'refresh' | 'more' }
+  | { target: 'heading' | 'message' | 'retry' }
   | { target: RowRefKey; uid: string }
 );
 
@@ -62,8 +62,6 @@ function Queue() {
   const heading = useRef<FocusTarget>(null);
   const newestMessage = useRef<FocusTarget>(null);
   const retryButton = useRef<FocusTarget>(null);
-  const refreshButton = useRef<FocusTarget>(null);
-  const moreButton = useRef<FocusTarget>(null);
   const rowNodes = useRef(new Map<string, Partial<Record<RowRefKey, FocusTarget | null>>>());
   const mounted = useRef(false);
   // Only the newest page-1 load may change the list; a newer one drops older answers.
@@ -115,7 +113,7 @@ function Queue() {
       moveFocus(rowNodes.current.get(focusRequest.uid)?.[focusRequest.target] ?? newestMessage.current);
       return;
     }
-    const targets = { heading, message: newestMessage, retry: retryButton, refresh: refreshButton, more: moreButton };
+    const targets = { heading, message: newestMessage, retry: retryButton };
     moveFocus(targets[focusRequest.target].current);
   }, [focusRequest]);
 
@@ -174,8 +172,6 @@ function Queue() {
         else setFocusRequest({ target: 'heading', from });
         return;
       }
-      // Refresh stays on screen whatever the answer. Only a web browser takes focus from it.
-      if (reason === 'refresh' && Platform.OS === 'web') setFocusRequest({ target: 'refresh', from });
       if (outcome.kind === 'failed') {
         setView({ kind: 'failed' });
         if (reason === 'retry') {
@@ -231,7 +227,6 @@ function Queue() {
     }
     if (outcome.kind === 'failed') {
       setMore({ busy: false, failed: true });
-      if (Platform.OS === 'web') setFocusRequest({ target: 'more', from });
       return;
     }
     const added = outcome.requests.filter((row) => !known.has(row.uid));
@@ -336,7 +331,6 @@ function Queue() {
             <View style={[styles.controls, mode === 'wide' && styles.controlsWide]}>
               <FilterGroup current={filter} onChange={changeFilter} />
               <Button
-                ref={refreshButton}
                 label={loading === 'refresh' ? copy.refreshBusy : copy.refresh}
                 tone="secondary"
                 busy={loading === 'refresh'}
@@ -401,7 +395,6 @@ function Queue() {
               {view.nextCursor !== undefined ? (
                 <View style={pageStyles.actions}>
                   <Button
-                    ref={moreButton}
                     label={more.busy ? copy.loadMoreBusy : copy.loadMore}
                     tone="secondary"
                     busy={more.busy}

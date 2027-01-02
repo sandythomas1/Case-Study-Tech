@@ -7,6 +7,7 @@ import { session } from '../auth/runtime';
 import { ArrivalFocus } from '../components/arrivalFocus';
 import { Banner } from '../components/Banner';
 import { Button } from '../components/Button';
+import { pressedFrom, readerStayed, type PressedFrom } from '../components/focusAfterWork';
 import { Checkbox } from '../components/Checkbox';
 import { focusableFromCode } from '../components/foundation';
 import { ClientAvatar, type AvatarTone } from '../components/icons/ClientAvatar';
@@ -77,9 +78,10 @@ export function PreparationScreen({ scenarioId }: PreparationScreenProps) {
   const mode = useLayoutMode();
   const takeArrivalFocus = useContext(ArrivalFocus);
   const heading = useRef<FocusTarget>(null);
-  const retryButton = useRef<FocusTarget>(null);
   const mounted = useRef(false);
-  const refocus = useRef<{ target: 'button' | 'heading' } | null>(null);
+  // Set when a retry takes its button away, so focus goes to the heading unless the reader has moved on.
+  // A button that stays keeps its focus.
+  const toHeading = useRef<PressedFrom>(null);
   const [view, setView] = useState<PreparationView>(known ? { kind: 'loading' } : { kind: 'unavailable' });
   const [busy, setBusy] = useState(false);
   // Changes when a retry ends where it started, so the alert is read out again.
@@ -120,20 +122,20 @@ export function PreparationScreen({ scenarioId }: PreparationScreenProps) {
   }, [known]);
 
   useEffect(() => {
-    if (busy || !refocus.current) return;
-    const { target } = refocus.current;
-    refocus.current = null;
-    if (target === 'heading') moveFocus(heading.current);
-    else if (Platform.OS === 'web') moveFocus(retryButton.current);
+    const from = toHeading.current;
+    if (busy || !from) return;
+    toHeading.current = null;
+    if (readerStayed(from)) moveFocus(heading.current);
   }, [busy]);
 
   async function retry(id: ScenarioId) {
+    const from = pressedFrom();
     setBusy(true);
     const next = viewFor(await loadScenarios(session), id);
     if (!mounted.current) return;
     if (next) {
-      refocus.current = { target: next.kind === 'error' ? 'button' : 'heading' };
-      if (next.kind === 'error') setRepeats((count) => count + 1);
+      if (next.kind !== 'error') toHeading.current = from;
+      else setRepeats((count) => count + 1);
       setView(next);
       announceSettled(next);
     }
@@ -187,7 +189,6 @@ export function PreparationScreen({ scenarioId }: PreparationScreenProps) {
                   </Banner>
                   <View style={pageStyles.actions}>
                     <Button
-                      ref={retryButton}
                       label={busy ? copy.error.busy : copy.error.action}
                       busy={busy}
                       announceLabel
